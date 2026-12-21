@@ -93,3 +93,29 @@ export const UNFOLD_SHARES: Readonly<Record<number, readonly number[]>> = {
 
 /** Layers in the deepest stack the core can fold (order 12): the paper meshes' instance room. */
 export const MAX_LAYERS = 24;
+
+/**
+ * The reveal's camera: while the stack opens, the camera keeps the bounding circle of
+ * everything unfolded so far in frame, grown by this share of its radius, on the shorter
+ * screen side (the controls are away during the reveal, so the whole canvas is free).
+ */
+export const REVEAL_FIT_MARGIN = 0.14;
+
+/** After the unfold the flake rises this far toward the camera, in paper units (radius 1). */
+export const REVEAL_LIFT = 0.25;
+
+/**
+ * The reveal's segments in seconds, and the turn the lift makes about the screen's vertical
+ * axis, in radians. The first reveal of a session runs 7.0 s with a whole turn; later ones
+ * run 2.6 s with a half turn.
+ */
+export const REVEAL_TIMING = {
+  first: { hush: 0.4, unfold: 3.5, lift: 1.5, present: 1.6, turn: 2 * Math.PI },
+  later: { hush: 0.2, unfold: 1.4, lift: 0.6, present: 0.4, turn: Math.PI },
+} as const;
+
+/**
+ * How the reveal's camera height is planned: sampled this many times over the unfold, then
+ * widened and averaged over this many samples either side so it moves without corners.
+ */
+export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4 } as const;
