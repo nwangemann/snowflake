@@ -1079,3 +1079,56 @@ button:focus-visible {
   background: rgba(255, 244, 230, 0.12);
   outline: 1px solid var(--amber, var(--ink));
 }
+
+/* The message after Share: a pill at the top of the free area, clear of the card. */
+.share-message {
+  position: absolute;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(50% - var(--card-space, 0px) / 2);
+  translate: -50% 0;
+  margin: 0;
+  padding: 0 20px;
+  min-height: 44px;
+  max-width: calc(100% - var(--card-space, 0px) - 32px);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 0.9rem;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+
+.share-message[data-shown='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 160ms ease-out;
+}
+
+@media (min-width: 900px) {
+  .share-message {
+    --card-space: calc(320px + 16px + var(--safe-right));
+  }
+}
+
+@media (max-height: 479px) {
+  .share-message {
+    --card-space: calc(216px + 8px + var(--safe-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-message,
+  .share-message[data-shown='true'] {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}

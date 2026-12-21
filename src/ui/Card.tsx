@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameOf } from '../core/naming.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
-import { CARD_MORE } from './constants.ts';
+import { CARD_MORE, SHARE } from './constants.ts';
+import { linkFor, shareLink, shareMessage } from './share.ts';
 
 /** Today's date in the reader's own words, e.g. "21 December 2026". */
 const today = (): string =>
@@ -13,8 +14,10 @@ const today = (): string =>
  * disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet on a
  * phone, a panel at the right on a wide screen or a phone on its side. Swiping its top down (or
  * the handle) hides it; a small handle brings it back. A sheet with no cuts gets a short line and
- * Keep cutting alone. Focus moves to Keep cutting when it opens. Save picture, Share and the
- * items under More are shown dimmed: they do nothing yet.
+ * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
+ * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
+ * clipboard, or that the flake is too detailed for a link. Save picture and the items under More
+ * are shown dimmed: they do nothing yet.
  */
 export function Card() {
   const open = useStore((s) => s.mode === 'present');
@@ -29,6 +32,10 @@ export function Card() {
   const reopen = useRef<HTMLButtonElement>(null);
   const empty = doc.cuts.length === 0;
   const title = useMemo(() => nameOf(doc), [doc]);
+  // The link for the document on show, made ahead of the tap; null inside: too large to share.
+  const [link, setLink] = useState<{ doc: typeof doc; value: string | null } | null>(null);
+  // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
+  const [message, setMessage] = useState<{ text: string } | null>(null);
 
   // Each opening starts with the card shown (state reset during render, React's pattern for it)
   // and Keep cutting focused.
@@ -42,8 +49,31 @@ export function Card() {
       setHidden(false);
       setDragY(null);
       setDate(today());
-    }
+    } else setMessage(null);
   }
+
+  useEffect(() => {
+    if (!open || empty) return;
+    let live = true;
+    void linkFor(doc).then((value) => {
+      if (live) setLink({ doc, value });
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, empty, doc]);
+
+  useEffect(() => {
+    if (message === null) return;
+    const timer = setTimeout(() => setMessage(null), SHARE.messageMs);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  const share = async () => {
+    const value = link?.doc === doc ? link.value : await linkFor(doc);
+    const text = shareMessage(await shareLink(value, title.name));
+    setMessage(text === null ? null : { text });
+  };
   useEffect(() => {
     if (open) keep.current?.focus({ preventScroll: true });
   }, [open]);
@@ -104,7 +134,7 @@ export function Card() {
               <button type="button" className="card-button" aria-disabled="true">
                 Save picture
               </button>
-              <button type="button" className="card-button" aria-disabled="true">
+              <button type="button" className="card-button" onClick={() => void share()}>
                 Share
               </button>
             </>
@@ -139,6 +169,9 @@ export function Card() {
           </details>
         )}
       </section>
+      <p className="share-message" role="status" data-shown={message !== null}>
+        {message?.text}
+      </p>
       <button
         ref={reopen}
         type="button"

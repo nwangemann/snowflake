@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Share on the card: a link to the snowflake through the device's share sheet, or copied with "Link copied"; a snowflake too detailed for a link says so.
 - Saved work and share links that hold a pattern patch or a stamp larger or smaller than the tools allow are refused, so a short link can no longer freeze or crash the page.
 - Smoother on slower phones: a cut is worked out once instead of three times, a dragged stamp redraws once a frame, the first cut no longer stalls while sound or the falling pieces get ready, and the open flake's idle turn draws at 30 frames a second. `?perf` shows frame time and draw calls.
 - A dark winter-night page with the title, ready for the cutting table.

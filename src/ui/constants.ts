@@ -9,6 +9,19 @@ export const TOAST = {
   undoNewMs: 8000,
 } as const;
 
+/**
+ * Sharing a flake (S9.4, S3.3): the link's hash key, the words the share sheet sends with it, and
+ * the short message after a tap, shown for `messageMs`.
+ */
+export const SHARE = {
+  hashKey: '#f=',
+  text: 'I made you a snowflake.',
+  copied: 'Link copied',
+  tooLong: 'Too detailed to fit in a link.',
+  failed: 'The link could not be copied.',
+  messageMs: 3000,
+} as const;
+
 /** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
 export const POINTS_FADE_MS = 400;
 
