@@ -33,6 +33,16 @@ export const colors = {
   windowBottom: '#1A1320',
 } as const;
 
+/** The print template's inks on white paper, and the fill of the saved drawing. */
+export const print = {
+  ground: '#FFFFFF',
+  ink: '#000000',
+  /** Fold lines. */
+  fold: '#595959',
+  /** The parts of the wedge that fall away. */
+  waste: '#CFCFCF',
+} as const;
+
 export const radii = {
   /** Panels. */
   panel: 14,

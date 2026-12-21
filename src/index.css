@@ -631,6 +631,11 @@ button:focus-visible {
   width: 100%;
 }
 
+/* A last item alone in its row takes the whole row. */
+.card-more li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 /* The handle left when the card is swiped down; it brings the card back. */
 .card-reopen {
   position: absolute;
@@ -1138,5 +1143,35 @@ button:focus-visible {
   .share-message[data-shown='true'] {
     transition-duration: 0s;
     transition-delay: 0s;
+  }
+}
+
+/* The print template: hidden on screen; in print it is the page and the app is not. Its size is in
+   millimetres and fits A4 and Letter inside these margins. */
+.print-template {
+  display: none;
+}
+
+@page {
+  margin: 10mm;
+}
+
+@media print {
+  :root:has(.print-template) {
+    color-scheme: light;
+    background: #fff;
+  }
+
+  :root:has(.print-template) :is(body, #root) {
+    height: auto;
+  }
+
+  :root:has(.print-template) #root {
+    display: none;
+  }
+
+  .print-template {
+    display: block;
+    margin: 0 auto;
   }
 }

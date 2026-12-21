@@ -2,9 +2,12 @@
 // backdrop at the picture's size, with the flake's name and number in the lower left. The PNG
 // goes to the share sheet as a file where the platform can share files, else it is downloaded.
 
-import { colors } from '../design/tokens.ts';
+import { flakeSvg } from '../core/drawing.ts';
+import type { Region } from '../core/paper.ts';
+import type { FoldPlan } from '../core/symmetry.ts';
+import { colors, print } from '../design/tokens.ts';
 import { DEFAULT_BACKDROP, paintBackdrop, type BackdropState } from '../scene/backdrop.ts';
-import { REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
+import { OPEN_SPIN, REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
 import { PICTURE } from './constants.ts';
 
 /** Which picture: the square one, or the phone wallpaper. */
@@ -22,13 +25,13 @@ const WINDOW_BACKDROP: BackdropState = {
 };
 
 /** `snowflake-quiet-pine.png` for "Quiet Pine". */
-export function pictureFileName(name: string): string {
+export function flakeFileName(name: string, extension: 'png' | 'svg'): string {
   const kebab = name
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  return `${PICTURE.filePrefix}${kebab || 'flake'}.png`;
+  return `${PICTURE.filePrefix}${kebab || 'flake'}.${extension}`;
 }
 
 /**
@@ -74,6 +77,20 @@ export function pngOf(canvas: HTMLCanvasElement): Promise<Blob | null> {
 /** What became of a picture: shared, downloaded, the share sheet closed, or none was made. */
 export type PictureOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';
 
+/** Downloads a file named `fileName`. */
+export function downloadFile(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The download has its own copy once it starts; the address is let go a moment later.
+  setTimeout(() => URL.revokeObjectURL(url), PICTURE.revokeMs);
+}
+
 /**
  * Hands a PNG on: to the share sheet as a file where the platform can share files (closing the
  * sheet ends it there), else, or when the sheet fails, as a download named `fileName`.
@@ -92,16 +109,7 @@ export async function deliverPicture(
       if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
     }
   }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // The download has its own copy once it starts; the address is let go a moment later.
-  setTimeout(() => URL.revokeObjectURL(url), PICTURE.revokeMs);
+  downloadFile(blob, fileName);
   return 'saved';
 }
 
@@ -115,5 +123,11 @@ export async function savePicture(
   const canvas = composePicture(snapshot, size, name, label, performance.now() / 1000);
   const blob = canvas ? await pngOf(canvas) : null;
   if (!blob) return 'failed';
-  return deliverPicture(blob, pictureFileName(name), name);
+  return deliverPicture(blob, flakeFileName(name, 'png'), name);
+}
+
+/** Save drawing (S9.2): downloads the open flake's outline, an arm straight up, as an SVG file. */
+export function saveDrawing(plan: FoldPlan, paper: Region, name: string): void {
+  const svg = flakeSvg(plan, paper, OPEN_SPIN, print.ground);
+  downloadFile(new Blob([svg], { type: 'image/svg+xml' }), flakeFileName(name, 'svg'));
 }

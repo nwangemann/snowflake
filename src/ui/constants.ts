@@ -127,8 +127,43 @@ export const CARD = {
   velocityWindowMs: 80,
 } as const;
 
-/** The extra items under the card's More disclosure; they arrive with the variations. */
-export const CARD_MORE = ['Points', 'Twin', 'Print template', 'Save drawing (SVG)'] as const;
+/** The dimmed items under the card's More disclosure; they arrive with the variations. */
+export const CARD_MORE = ['Points', 'Twin'] as const;
+
+/** Save drawing (S9.2): its item under More. The file is named as a picture is, ending in .svg. */
+export const DRAWING_LABEL = 'Save drawing (SVG)';
+
+/**
+ * The print template (S9.3), one drawing in millimetres: `page` fits inside 10 mm margins on both
+ * A4 (190 × 277) and Letter (196 × 259). The sheet stands with an arm up under the title, and the
+ * folded wedge lies at the foot at the same scale (its long edge along `wedge.bottom`), the notes
+ * to its right. Folds are named by how many parts they make.
+ */
+export const PRINT = {
+  label: 'Print template',
+  failed: 'This browser cannot print.',
+  page: { width: 190, height: 250 },
+  text: { title: 6, titleBase: 6, body: 3.6, leading: 5 },
+  /** Line widths, and the fold lines' dashes. */
+  stroke: { sheet: 0.3, fold: 0.25, cut: 0.5, dash: '2.5 1.5' },
+  /** Each number sits on its fold line, this share of the way out, on a clear disc. */
+  sheet: { top: 12, across: 180, numberAt: 0.84, numberRadius: 2.6 },
+  wedge: { left: 1, bottom: 246 },
+  notes: { left: 102, top: 206 },
+  /** Decimals kept in the paths. */
+  decimals: 3,
+  foldNames: {
+    2: 'fold in half',
+    3: 'fold in thirds, back and forth',
+    5: 'fold in fifths, back and forth',
+  } as Readonly<Record<number, string>>,
+  howTo: [
+    'Cut out the sheet and fold it in this order.',
+    'The wedge shows the folded paper, full size:',
+    'cut along the solid lines, and the shaded',
+    'parts fall away.',
+  ],
+} as const;
 
 /**
  * Save picture (S9.1): the square picture and the phone wallpaper, in pixels; the name and number

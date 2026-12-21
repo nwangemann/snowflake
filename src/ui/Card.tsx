@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { currentPaper } from '../core/history.ts';
 import { nameOf } from '../core/naming.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
-import { CARD_MORE, PICTURE, SHARE, SHARED_CARD } from './constants.ts';
-import { savePicture, type PictureSize, type Snapshot } from './picture.ts';
+import { CARD_MORE, DRAWING_LABEL, PICTURE, PRINT, SHARE, SHARED_CARD } from './constants.ts';
+import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
+import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 
 /** Today's date in the reader's own words, e.g. "21 December 2026". */
@@ -20,12 +22,15 @@ const today = (): string =>
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
  * reads "Someone made this for you." and offers Make your own (which folds it back and brings the
  * visitor's own work) and Save picture. Save picture (on both cards) saves the open flake as a
- * square picture, and Save wallpaper under More as a phone wallpaper, drawn by `snapshot`; the other
- * items under More are shown dimmed: they do nothing yet.
+ * square picture, and Save wallpaper under More as a phone wallpaper, drawn by `snapshot`. Print
+ * template under More opens the browser's print dialog on the template, which stands in for the
+ * screen in print for as long as the card is open; Save drawing downloads the flake's outline as an
+ * SVG file. The dimmed items under More do nothing yet.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
   const open = useStore((s) => s.mode === 'present');
-  const doc = useStore((s) => s.history.doc);
+  const history = useStore((s) => s.history);
+  const { doc } = history;
   const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
   const newSnowflake = useStore((s) => s.newSnowflake);
@@ -86,6 +91,11 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
     } finally {
       saving.current = false;
     }
+  };
+
+  const printTemplate = () => {
+    if (typeof window.print === 'function') window.print();
+    else setMessage({ text: PRINT.failed });
   };
 
   const share = async () => {
@@ -214,10 +224,27 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
                   </button>
                 </li>
               ))}
+              <li>
+                <button type="button" className="card-button" onClick={printTemplate}>
+                  {PRINT.label}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="card-button"
+                  onClick={() => saveDrawing(history.plan, currentPaper(history), title.name)}
+                >
+                  {DRAWING_LABEL}
+                </button>
+              </li>
             </ul>
           </details>
         )}
       </section>
+      {open && !empty && !shared && (
+        <PrintTemplate history={history} name={title.name} label={title.label} />
+      )}
       <p className="share-message" role="status" data-shown={message !== null}>
         {message?.text}
       </p>
