@@ -621,9 +621,14 @@ export function restingFoldBackFrame(): FoldBackFrame {
   return { p: 0, lift: 0, yaw: 0, pitch: 0, spin: 0, home: 0, ...REVEAL_LOOK };
 }
 
+/** Linear progress, 0 to 1, of time t through a window [from, to] in seconds. */
+function through(t: number, [from, to]: readonly [number, number]): number {
+  return clamp01((t - from) / (to - from));
+}
+
 /** Eased progress, 0 to 1, of time t through a window [from, to] in seconds. */
-function windowed(t: number, [from, to]: readonly [number, number]): number {
-  return easeInOutCubic(clamp01((t - from) / (to - from)));
+function windowed(t: number, window: readonly [number, number]): number {
+  return easeInOutCubic(through(t, window));
 }
 
 /**
@@ -639,13 +644,14 @@ export function foldBackFrame(
 ): FoldBackFrame {
   const timing = FOLD_BACK_TIMING;
   const face = windowed(t, timing.turn);
-  const fold = windowed(t, timing.fold);
+  // Linear: each fold's own ease inside its share starts and ends it at rest.
+  const fold = through(t, timing.fold);
   const faceOn = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
   out.p = start.p * (1 - fold);
   out.lift = start.lift * (1 - windowed(t, timing.lower));
   out.yaw = start.yaw + (faceOn - start.yaw) * face;
   out.pitch = start.pitch * (1 - face);
-  out.spin = start.spin + (wedgeAngle(plan) - start.spin) * fold;
+  out.spin = start.spin + (wedgeAngle(plan) - start.spin) * easeInOutCubic(fold);
   out.home = windowed(t, timing.camera);
   // The window gives way to the table, and the lights and the shadow return to the table's,
   // while the flake turns face-on.

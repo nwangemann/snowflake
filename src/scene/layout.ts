@@ -249,16 +249,22 @@ export const REVEAL_OPEN_LOOK = {
 } as const;
 
 /**
- * Folding back (Keep cutting), 0.9 s in all, each part a window in seconds from the tap,
- * eased in and out: the flake turns face-on and comes down to the table while the layers
- * fold back to π in reverse order and the camera returns to the cutting view. The camera's
- * height is planned over `samples` steps, widened and averaged over `spread` either side.
+ * Folding back (Keep cutting), 0.9 s in all, each part a window in seconds from the tap:
+ * the flake turns face-on and comes down to the table while the layers fold back to π in
+ * reverse order and the camera returns to the cutting view. Every window is eased in and out
+ * except `fold`, whose progress runs linearly: each fold's own ease (`unfoldThetas`) already
+ * starts and ends it at rest, and a second ease would hold the folds still for a quarter of a
+ * second and then close each in a few frames. The paper's turn back to the cutting view's angle
+ * keeps its ease over the same window. The fold window opens at the tap and runs nearly the
+ * whole fold-back, so every fold of a 12-point flake takes at least ten frames at 60 Hz.
+ * The camera's height is planned over `samples` steps, widened and averaged over `spread`
+ * either side.
  */
 export const FOLD_BACK_TIMING = {
   duration: 0.9,
   turn: [0, 0.45],
   lower: [0, 0.3],
-  fold: [0.1, 0.78],
+  fold: [0, 0.86],
   camera: [0.15, 0.9],
   samples: 90,
   spread: 12,
