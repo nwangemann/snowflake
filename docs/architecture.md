@@ -30,9 +30,15 @@ Each algorithm's tuning table is exported beside it (`FIT`, `PATTERN`, `STAMP_LI
 
 Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
 
+## Scene
+
+- `scene/layout.ts`: paper thickness, bar sizes, the paper zone and other scene numbers.
+- `scene/backdrop.ts`: `paintBackdrop` draws the night ground, the lamp pool, the vignette and a fine grain on a 2D canvas. Every colour inside the paper zone is held to a luminance that keeps paper at 12:1 or more.
+- `App.tsx` stacks four full-screen layers: backdrop canvas, stage canvas, SVG overlay and the controls root. Canvases follow the window size and the device pixel ratio (at most 2).
+
 ## Design
 
-- `design/tokens.ts`: the palette (`night`, `paper`).
+- `design/tokens.ts`: the palette, radii and control motion.
 - `design/contrast.ts`: WCAG 2 relative luminance and contrast ratio, used to keep text readable on every surface.
 
 ## Testing
