@@ -57,3 +57,41 @@ body,
   white-space: nowrap;
   border: 0;
 }
+
+/* Notices over the paper: the miss hint and the "Keep the other piece" chip. */
+.notice {
+  position: absolute;
+  margin: 0;
+  padding: 0 16px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 244, 230, 0.1);
+  border-radius: 999px;
+  background: rgba(32, 25, 30, 0.82);
+  backdrop-filter: blur(14px);
+  color: #f3eee8;
+  font: inherit;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.notice.hint {
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  text-align: center;
+}
+
+.notice.chip {
+  width: 11rem;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.notice.chip:focus-visible {
+  outline: 2px solid #f2a541;
+  outline-offset: 2px;
+}

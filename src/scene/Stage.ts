@@ -117,6 +117,7 @@ export class Stage {
   private animation: Animation | null = null;
   /** True while an animation steps inside a frame: its changes need no extra frame. */
   private stepping = false;
+  private readonly viewListeners = new Set<() => void>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -334,6 +335,21 @@ export class Stage {
     this.cameraMode = 'view';
     this.placeCamera();
     this.invalidate();
+    this.notifyView();
+  }
+
+  /**
+   * Calls `listener` whenever the cutting view or its frame changes (a pan, a zoom, a resize,
+   * a new order), so the overlay can redraw what it keeps in paper coordinates.
+   * Returns a function that removes it.
+   */
+  onViewChange(listener: () => void): () => void {
+    this.viewListeners.add(listener);
+    return () => this.viewListeners.delete(listener);
+  }
+
+  private notifyView(): void {
+    for (const listener of this.viewListeners) listener();
   }
 
   /** The current frame (screen size and fit), for the overlay and tools; null before a paper. */
@@ -417,6 +433,7 @@ export class Stage {
     );
     if (this.cameraMode === 'reveal') this.placeRevealCamera();
     else this.placeCamera();
+    this.notifyView();
   }
 
   private placeCamera(): void {

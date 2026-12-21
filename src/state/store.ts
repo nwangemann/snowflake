@@ -36,6 +36,8 @@ export interface AppState {
   commitCut: (source: CutSource) => void;
   undo: () => void;
   redo: () => void;
+  /** Replaces the last cut with the same source keeping the other piece (`keep: 1`). */
+  keepOther: () => void;
   /** Replaces the document with an uncut sheet. */
   startNew: (n?: SymmetryOrder) => void;
   setHistory: (history: History) => void;
@@ -51,6 +53,12 @@ export const useStore = create<AppState>()((set, get) => ({
   commitCut: (source) => set({ history: commit(get().history, source) }),
   undo: () => set({ history: undo(get().history) }),
   redo: () => set({ history: redo(get().history) }),
+  keepOther: () => {
+    const h = get().history;
+    const last = h.doc.cuts[h.doc.cuts.length - 1];
+    if (!last || last.tool === 'pattern') return;
+    set({ history: commit(undo(h), { ...last, keep: 1 }) });
+  },
   startNew: (n) => set({ history: newHistory(n ?? get().history.doc.n) }),
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),

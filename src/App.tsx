@@ -1,10 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
 import { attachInput } from './ui/input/pointerInput.ts';
+import { Notices } from './ui/Notices.tsx';
+import { DEFAULT_SCISSORS_MODE } from './ui/tools/constants.ts';
+import { createScissors, type Notice } from './ui/tools/scissors.ts';
+import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, connectStage, useStore } from './state/store.ts';
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
@@ -29,6 +33,8 @@ export function App() {
   const backdrop = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const clearNotice = useCallback(() => setNotice(null), []);
 
   useEffect(() => {
     const canvas = stage.current;
@@ -72,14 +78,41 @@ export function App() {
     window.addEventListener('keydown', onKey);
 
     // Pointer, wheel and keys move the cutting view; nothing moves while the flake is open.
-    const stopInput = overlay.current
-      ? attachInput(overlay.current, {
-          getFrame: () => view.getFrame(),
-          getView: () => view.getView(),
+    let stopInput = () => {};
+    let stopScissors = () => {};
+    if (overlay.current) {
+      const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
+      const scissors = createScissors({
+        port,
+        overlay: new ScissorsOverlay(overlay.current, port),
+        history: () => useStore.getState().history,
+        commit: (source) => useStore.getState().commitCut(source),
+        mode: () => DEFAULT_SCISSORS_MODE,
+        notify: setNotice,
+        reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      });
+      const stopView = view.onViewChange(scissors.refresh);
+      // The fixture shows a paper the store does not hold, so nothing can be cut there.
+      const armed = () => {
+        const { tool, mode } = useStore.getState();
+        return fixture === null && tool === 'scissors' && mode === 'cutting' ? scissors : {};
+      };
+      const stopPointer = attachInput(
+        overlay.current,
+        {
+          getFrame: port.getFrame,
+          getView: port.getView,
           setView: (next) => view.setView(next),
           enabled: () => !view.isPlaying() && view.getUnfold() === 0,
-        })
-      : () => {};
+        },
+        armed,
+      );
+      stopInput = () => {
+        stopPointer();
+        stopView();
+      };
+      stopScissors = scissors.dispose;
+    }
 
     const paint = () => {
       const ground = backdrop.current;
@@ -96,6 +129,7 @@ export function App() {
     return () => {
       live = false;
       stopInput();
+      stopScissors();
       stopStage();
       stopSave();
       window.removeEventListener('resize', paint);
@@ -112,6 +146,7 @@ export function App() {
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
+        <Notices notice={notice} onDone={clearNotice} />
       </div>
     </main>
   );
