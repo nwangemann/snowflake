@@ -1,0 +1,24 @@
+---
+name: snowflake-dev
+description: Run, check and preview the Snowflake paper-cutting app. Use before running any npm or npx command in this repo, before core or scene work, and when the preview misbehaves.
+---
+
+# Working on Snowflake
+
+## Shared know-how
+
+Load the `web-stack` skill first (a user-level skill, kept outside this repository). It covers Node on PATH, lint, formatting, commit hooks, Vite, the preview pane and Playwright. For scene work also read its `three.md`; this project drives three.js imperatively (no React Three Fiber), so take the three.js parts. This file holds only what is particular to Snowflake.
+
+## Commands
+
+- `npm run dev`: dev server on port 5185.
+- `npm run check`: types, lint, formatting, unit tests and the docs check. Required before every commit (the hook runs it).
+- `npm run test:e2e`: builds, serves on port 4200 and runs the Playwright browser tests.
+- `npm run preview`: serves the production build on port 4199 (after `npm run build`).
+- `npx prettier --write <files>`: fixes formatting failures.
+
+## Preview pane
+
+The repo's `.claude/launch.json` defines `snowflake-web` (dev server, port 5185) and `snowflake-build` (production build, port 4199). Playwright uses 4200.
+
+## Gotchas

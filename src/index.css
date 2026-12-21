@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark;
+  /* Mirrors colors.night and colors.paper in src/design/tokens.ts. */
+  --night: #15111a;
+  --paper: #f6f4ef;
+  font-family: system-ui, sans-serif;
+  background: var(--night);
+  color: var(--paper);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+.app {
+  display: grid;
+  place-content: center;
+  min-height: 100dvh;
+  text-align: center;
+  padding: 1rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+p {
+  margin: 0;
+  opacity: 0.8;
+}

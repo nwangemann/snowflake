@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "snowflake-web",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=$HOME/.local/node/bin:$PATH && npx vite --port 5185 --strictPort"
+      ],
+      "port": 5185
+    },
+    {
+      "name": "snowflake-build",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=$HOME/.local/node/bin:$PATH && npm run build && npx vite preview --port 4199 --strictPort"
+      ],
+      "port": 4199
+    }
+  ]
+}
