@@ -35,6 +35,15 @@ export const STAMPS = {
   reach: 1.5,
   /** `[` and `]` turn a pending stamp by this many degrees. */
   rotateKeyDeg: 5,
+  /** The handles: a disc of this diameter, a hit area of up to `hit`, a stalk to the rotate handle. */
+  handle: { disc: 14, hit: 44, minHit: 20, stalk: 28 },
+  /** Soft snaps: rotation to multiples of `rotateStepDeg` within `rotateWithinDeg`, the centre to a
+   * fold edge or the bisector within `linePx`; a snap lets go once the pointer is `releasePx` further. */
+  snap: { rotateStepDeg: 15, rotateWithinDeg: 4, linePx: 8, releasePx: 6 },
+  /** The dashed amber guide that shows a snap. */
+  guide: { width: 1, dash: '4 4', opacity: 0.85, length: 1.6 },
+  /** Keys: an arrow moves this many pixels (Shift: the larger), `+` `-` and `,` `.` change by 5%. */
+  keys: { nudgePx: 2, nudgeShiftPx: 10, scale: 1.05 },
   /** Tray icons: the drawing box, in CSS pixels, and its stroke. */
   icon: { size: 28, stroke: 1.75 },
 } as const;

@@ -535,9 +535,44 @@ button:focus-visible {
   pointer-events: auto;
 }
 
+.stamp-icon:focus-visible {
+  outline-offset: -3px;
+}
+
 .stamp-icon[aria-pressed='true'] {
   background: rgba(242, 165, 65, 0.16);
   color: var(--amber);
+}
+
+/* The handles of a pending stamp: a 14 px disc inside a hit area of up to 44 px, placed by the
+   stamp tool. They take the pointer, which the controls layer would otherwise let through. */
+.stamp-handles[hidden] {
+  display: none;
+}
+
+.stamp-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.stamp-handle::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--night);
+  border: 2px solid var(--amber);
+}
+
+.stamp-handle[data-handle='rotate']::after {
+  background: var(--amber);
 }
 
 /* The check and cross beside a pending stamp, placed by the stamp tool. */

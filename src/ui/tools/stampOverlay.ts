@@ -17,6 +17,8 @@ export interface StampDrawing {
   outline: readonly Vec2[];
   /** The part of it on the paper: the hole it would make. */
   hole: Region;
+  /** Dashed guide lines (paper coordinates) that show a soft snap. */
+  guides?: readonly (readonly [Vec2, Vec2])[];
 }
 
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
@@ -25,6 +27,7 @@ export class StampOverlay {
   private readonly root: SVGGElement;
   private readonly hole: SVGPathElement;
   private readonly outline: SVGPathElement;
+  private readonly guides: SVGPathElement;
   private drawing: StampDrawing | null = null;
   private shaking: Animation | null = null;
 
@@ -44,7 +47,14 @@ export class StampOverlay {
     this.outline.setAttribute('stroke', colors.amber);
     this.outline.setAttribute('stroke-width', String(STAMPS.outline.width));
     this.outline.setAttribute('stroke-linejoin', 'round');
-    this.root.append(this.hole, this.outline);
+    this.guides = document.createElementNS(NS, 'path');
+    this.guides.setAttribute('fill', 'none');
+    this.guides.setAttribute('stroke', colors.amber);
+    this.guides.setAttribute('stroke-width', String(STAMPS.guide.width));
+    this.guides.setAttribute('stroke-dasharray', STAMPS.guide.dash);
+    this.guides.setAttribute('stroke-opacity', String(STAMPS.guide.opacity));
+    this.guides.setAttribute('class', 'stamp-guides');
+    this.root.append(this.hole, this.outline, this.guides);
     svg.append(this.root);
   }
 
@@ -61,6 +71,7 @@ export class StampOverlay {
     if (!d || !frame || !view) {
       this.hole.removeAttribute('d');
       this.outline.removeAttribute('d');
+      this.guides.removeAttribute('d');
       return;
     }
     const line = (pts: readonly Vec2[]): string => {
@@ -69,6 +80,14 @@ export class StampOverlay {
     };
     this.hole.setAttribute('d', toRings(d.hole).map(line).join(''));
     this.outline.setAttribute('d', line(d.outline));
+    const open = (pts: readonly Vec2[]): string =>
+      pts
+        .map((p) => paperToScreen(frame, view, p))
+        .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${num(x)} ${num(y)}`)
+        .join('');
+    const guides = (d.guides ?? []).map(open).join('');
+    if (guides) this.guides.setAttribute('d', guides);
+    else this.guides.removeAttribute('d');
   }
 
   /** The stamp shakes sideways and stays where it is. */

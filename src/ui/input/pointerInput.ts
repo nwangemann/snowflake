@@ -32,7 +32,14 @@ export interface ToolInput {
   strokeEnd?: (point: ScreenPoint) => void;
   /** A stroke in progress is dropped (a second finger landed, or the pointer was lost). */
   strokeCancel?: () => void;
+  /** True while the tool has something in hand (a pending stamp): two fingers and the zoom keys go to it, not the view. */
+  holding?: () => boolean;
+  /** Two fingers moved while `holding`: the pair as it was and as it is now. */
+  pinch?: (from: FingerPair, to: FingerPair) => void;
 }
+
+/** Two finger positions, in CSS pixels from the overlay's top-left corner. */
+export type FingerPair = readonly [{ x: number; y: number }, { x: number; y: number }];
 
 /** What a tap of several fingers does: two fingers undo, three redo. */
 export interface MultiTap {
@@ -179,6 +186,11 @@ export function attachInput(
       const c1 = { x: (t.x + other.x) / 2, y: (t.y + other.y) / 2 };
       const d0 = Math.hypot(prev.x - other.x, prev.y - other.y);
       const d1 = Math.hypot(t.x - other.x, t.y - other.y);
+      const armed = tool();
+      if (armed.holding?.() && armed.pinch) {
+        armed.pinch([prev, other], [{ x: t.x, y: t.y }, other]);
+        return;
+      }
       apply((frame, view) => {
         const zoomed = d0 > 0 && d1 > 0 ? zoomAt(frame, view, d1 / d0, c0.x, c0.y) : view;
         return panBy(frame, zoomed, c1.x - c0.x, c1.y - c0.y);
@@ -265,6 +277,7 @@ export function attachInput(
     }
     if (!port.enabled()) return;
     const zoomKey = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
+    if (zoomKey !== 0 && tool().holding?.()) return;
     if (zoomKey !== 0) {
       const factor = ZOOM.keyStep ** zoomKey;
       apply((frame, view) => zoomAt(frame, view, factor, frame.width / 2, frame.height / 2));
