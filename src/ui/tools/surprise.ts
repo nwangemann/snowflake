@@ -9,7 +9,7 @@ import type { Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
 import { paperToScreen } from '../../scene/view.ts';
 import { IDLE_CUE, SURPRISE_DRAW } from './constants.ts';
-import type { OverlayPort } from './scissorsOverlay.ts';
+import type { OverlayPort } from './tool.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
@@ -32,6 +32,8 @@ export interface SurpriseControl {
   run: () => boolean;
   /** Keeps the cue in step with the paper after the view changed. */
   refresh: () => void;
+  /** Takes away a line still stroking on; its cut is not made. */
+  cancel: () => void;
   dispose: () => void;
 }
 
@@ -176,6 +178,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
       if (drawing) drawing.line.setAttribute('d', pathOf(drawing.guide, drawing.closed));
       placeDots();
     },
+    cancel: clearLine,
     dispose: () => {
       clearTimeout(timer);
       removeListeners();

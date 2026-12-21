@@ -1,16 +1,14 @@
 // The one store. It holds what the interface and the stage both read: the mode,
-// the tool, the cutting history and the view. It holds no three.js object.
-// A single subscriber (see `connectStage`) pushes the current paper to the stage,
-// and another saves the working document 300 ms after a change.
+// the tool, the cutting history and the view. It holds no three.js object and knows
+// nothing of the stage: the interface's conductor shows the store's paper there and plays
+// each mode. `connectAutosave` saves the working document 300 ms after a change.
 
 import { create } from 'zustand';
 import type { CutSource } from '../core/document.ts';
 import {
   canRedo,
   canUndo,
-  changeBetween,
   commit,
-  currentPaper,
   historyFromDocument,
   newHistory,
   redo,
@@ -19,16 +17,18 @@ import {
 } from '../core/history.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
 import type { StampId } from '../core/stamps.ts';
-import type { SymmetryOrder } from '../core/symmetry.ts';
-import type { Stage } from '../scene/Stage.ts';
 import type { StrokeMode } from '../core/stroke.ts';
-import { POINTS_FADE_MS } from '../ui/constants.ts';
-import { DEFAULT_SCISSORS_MODE } from '../ui/tools/constants.ts';
-import { AUTOSAVE_MS, INTRO_SEEN_KEY, SCISSORS_MODE_KEY } from './constants.ts';
+import type { SymmetryOrder } from '../core/symmetry.ts';
+import {
+  AUTOSAVE_MS,
+  DEFAULT_SCISSORS_MODE,
+  INTRO_SEEN_KEY,
+  SCISSORS_MODE_KEY,
+} from './constants.ts';
 import { loadWork, saveWork } from './db.ts';
 
 export type Mode = 'cutting' | 'revealing' | 'present' | 'folding';
-export type Tool = 'scissors' | 'stamp' | 'pattern';
+export type ToolId = 'scissors' | 'stamp' | 'pattern';
 
 /** The scissors mode kept from an earlier visit; storage that fails or holds nonsense gives the default. */
 function loadScissorsMode(): StrokeMode {
@@ -61,7 +61,7 @@ export interface Discarded {
 
 export interface AppState {
   mode: Mode;
-  tool: Tool;
+  tool: ToolId;
   /** How the scissors read a stroke: Smooth fits a clean line, Exact keeps the path as drawn. */
   scissorsMode: StrokeMode;
   /** True once any cut has been made, now or on an earlier visit: the first-visit labels fade. */
@@ -106,7 +106,7 @@ export interface AppState {
   /** Lets go of the replaced sheet (the toast ran out). */
   dismissNew: () => void;
   setHistory: (history: History) => void;
-  setTool: (tool: Tool) => void;
+  setTool: (tool: ToolId) => void;
   setStampId: (id: StampId) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
@@ -214,62 +214,6 @@ export const useStore = create<AppState>()((set, get) => ({
 
 export const selectCanUndo = (s: AppState): boolean => canUndo(s.history);
 export const selectCanRedo = (s: AppState): boolean => canRedo(s.history);
-
-/**
- * Shows the store's current paper on the stage whenever the history changes. A single cut
- * made lets its pieces fall; a single cut taken back fades them in on the paper first, and
- * the paper takes their place when they are in.
- */
-export function connectStage(stage: Stage, reducedMotion: () => boolean): () => void {
-  const show = (h: History) => stage.setPaper(currentPaper(h), h.plan);
-  let ticket = 0;
-  let fading = false;
-  show(useStore.getState().history);
-  return useStore.subscribe((state, prev) => {
-    if (state.mode !== prev.mode) playMode(stage, state.mode, prev.revealedThisSession);
-    if (state.history === prev.history) return;
-    // A new fold order shows as a cross-fade, not a cut (nothing moves under reduced motion).
-    if (state.history.doc.n !== prev.history.doc.n && state.mode === 'cutting') {
-      if (!reducedMotion()) stage.crossfade(POINTS_FADE_MS);
-    }
-    ticket += 1;
-    const mine = ticket;
-    // A fade still running is cut short: the paper it was heading for is shown first.
-    if (fading) show(prev.history);
-    fading = false;
-    const change = changeBetween(prev.history, state.history);
-    if (change?.kind === 'undo' && change.pieces.length > 0) {
-      fading = true;
-      void stage.returnScraps(change.pieces).then(() => {
-        if (mine !== ticket) return;
-        fading = false;
-        show(useStore.getState().history);
-      });
-      return;
-    }
-    show(state.history);
-    if (change) stage.dropScraps(change.pieces, reducedMotion());
-  });
-}
-
-/**
- * Plays what a new mode asks of the stage and, when it ends, moves on: the reveal ends in the
- * open flake (Present), the fold-back in cutting. A mode that changed again meanwhile wins.
- */
-function playMode(stage: Stage, mode: Mode, revealedBefore: boolean): void {
-  const next = (from: Mode, to: Mode, then?: () => void) => () => {
-    if (useStore.getState().mode !== from) return;
-    then?.();
-    useStore.setState({ mode: to });
-  };
-  if (mode === 'revealing') {
-    void stage
-      .playReveal(revealedBefore ? 'later' : 'first')
-      .then(next('revealing', 'present', () => stage.beginPresent()));
-  } else if (mode === 'folding') {
-    void stage.foldBack().then(next('folding', 'cutting'));
-  }
-}
 
 /**
  * Restores the saved work (once) and then saves every change, 300 ms after it.

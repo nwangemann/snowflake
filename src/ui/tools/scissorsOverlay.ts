@@ -6,15 +6,11 @@
 import { toRings, type Region } from '../../core/paper.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
-import { paperToScreen, type View, type ViewFrame } from '../../scene/view.ts';
+import { paperToScreen } from '../../scene/view.ts';
 import { SCISSORS } from './constants.ts';
+import type { OverlayPort } from './tool.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
-
-export interface OverlayPort {
-  getFrame: () => ViewFrame | null;
-  getView: () => View | null;
-}
 
 /** What is drawn: all in paper coordinates. */
 export interface ScissorsDrawing {

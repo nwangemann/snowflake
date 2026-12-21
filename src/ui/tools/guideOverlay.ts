@@ -6,7 +6,7 @@ import type { FoldPlan, Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
 import { paperToScreen } from '../../scene/view.ts';
 import { GUIDES } from './constants.ts';
-import type { OverlayPort } from './scissorsOverlay.ts';
+import type { OverlayPort } from './tool.ts';
 
 const mid = (a: Vec2, b: Vec2): Vec2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 

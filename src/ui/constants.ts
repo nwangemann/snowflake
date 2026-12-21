@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { BARS } from '../scene/layout.ts';
-import type { Tool } from '../state/store.ts';
+import type { ToolId } from '../state/store.ts';
 
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
@@ -25,7 +25,7 @@ export const BAR_VARS = {
 
 /** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */
 export const TOOLS: readonly {
-  id: Tool;
+  id: ToolId;
   label: string;
   key: string;
   ready: boolean;

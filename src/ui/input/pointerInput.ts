@@ -1,6 +1,8 @@
 // One pointer handler for the overlay (S5): the active tool gets one finger, mouse or
 // pen as a tap or a stroke; two fingers pinch and pan the view; the wheel zooms at the
 // cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper.
+// The tool armed when the first pointer lands keeps the whole gesture, until every pointer
+// has lifted or the gesture is abandoned (the tool was left or cancelled).
 // It reads and writes the view through `ViewPort`, so it knows nothing of three.js.
 
 import { panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
@@ -36,6 +38,17 @@ export interface ToolInput {
   holding?: () => boolean;
   /** Two fingers moved while `holding`: the pair as it was and as it is now. */
   pinch?: (from: FingerPair, to: FingerPair) => void;
+}
+
+/** No tool: taps and strokes do nothing. */
+export const NO_INPUT: ToolInput = Object.freeze({});
+
+/** The attached handler. */
+export interface InputHandle {
+  /** The rest of the gesture in progress goes to no tool (the view still pans and pinches). */
+  abandon: () => void;
+  /** Removes the handler. */
+  dispose: () => void;
 }
 
 /** Two finger positions, in CSS pixels from the overlay's top-left corner. */
@@ -92,15 +105,20 @@ const track = (p: ScreenPoint, event: PointerEvent): Tracked => ({
   pointerType: event.pointerType,
 });
 
-/** Attaches the handler to the overlay; returns a function that removes it. */
+/**
+ * Attaches the handler to the overlay. `tool` gives the armed tool: it is read when the first
+ * pointer lands and kept for the gesture, and read afresh for the zoom keys.
+ */
 export function attachInput(
   el: Element,
   port: ViewPort,
-  tool: () => ToolInput = () => ({}),
+  tool: () => ToolInput = () => NO_INPUT,
   taps: () => MultiTap = () => ({}),
-) {
+): InputHandle {
   const pointers = new Map<number, Tracked>();
   let gesture: Gesture = { kind: 'none' };
+  /** The tool that holds the gesture in progress. */
+  let latched: ToolInput = NO_INPUT;
   let spaceDown = false;
   let lastTap: { x: number; y: number; t: number } | null = null;
   let candidate: Candidate | null = null;
@@ -147,7 +165,7 @@ export function attachInput(
         const g = gesture;
         const young = p.t - t.downT < INPUT.pinchCancelMs || t.travel < INPUT.pinchCancelTravel;
         if (g.kind === 'stroke' && !young) return; // the stroke carries on; this finger is ignored
-        if (g.kind === 'stroke') tool().strokeCancel?.();
+        if (g.kind === 'stroke') latched.strokeCancel?.();
         pointers.set(event.pointerId, track(p, event));
         el.setPointerCapture(event.pointerId);
         candidate = { t0: t.downT, fingers: 2, live: p.t - t.downT <= INPUT.multiTapMs };
@@ -156,6 +174,7 @@ export function attachInput(
       }
     }
     if (pointers.size >= 1) return; // a mouse or pen press while another pointer is down
+    latched = tool();
     pointers.set(event.pointerId, track(p, event));
     el.setPointerCapture(event.pointerId);
     const panning = event.button === 1 || (spaceDown && event.button === 0);
@@ -186,9 +205,8 @@ export function attachInput(
       const c1 = { x: (t.x + other.x) / 2, y: (t.y + other.y) / 2 };
       const d0 = Math.hypot(prev.x - other.x, prev.y - other.y);
       const d1 = Math.hypot(t.x - other.x, t.y - other.y);
-      const armed = tool();
-      if (armed.holding?.() && armed.pinch) {
-        armed.pinch([prev, other], [{ x: t.x, y: t.y }, other]);
+      if (latched.holding?.() && latched.pinch) {
+        latched.pinch([prev, other], [{ x: t.x, y: t.y }, other]);
         return;
       }
       apply((frame, view) => {
@@ -203,9 +221,9 @@ export function attachInput(
     }
     if (g.kind === 'press' && Math.hypot(t.x - t.downX, t.y - t.downY) >= INPUT.strokeSlop) {
       gesture = { kind: 'stroke', id: event.pointerId };
-      tool().strokeStart?.({ x: t.downX, y: t.downY, t: t.downT });
+      latched.strokeStart?.({ x: t.downX, y: t.downY, t: t.downT });
     }
-    if (gesture.kind === 'stroke') tool().strokeMove?.(samples);
+    if (gesture.kind === 'stroke') latched.strokeMove?.(samples);
   };
 
   const onUp = (event: PointerEvent): void => {
@@ -222,7 +240,7 @@ export function attachInput(
         gesture = { kind: 'none' };
       }
     } else if (g.kind === 'stroke' && g.id === event.pointerId) {
-      tool().strokeEnd?.(p);
+      latched.strokeEnd?.(p);
       gesture = { kind: 'none' };
     } else if (g.kind === 'press' && g.id === event.pointerId) {
       gesture = { kind: 'none' };
@@ -238,11 +256,12 @@ export function attachInput(
         else redo?.();
       }
       candidate = null;
+      latched = NO_INPUT;
     }
   };
 
   const onCancel = (event: PointerEvent): void => {
-    if (gesture.kind === 'stroke' && gesture.id === event.pointerId) tool().strokeCancel?.();
+    if (gesture.kind === 'stroke' && gesture.id === event.pointerId) latched.strokeCancel?.();
     onUp(event);
   };
 
@@ -257,7 +276,7 @@ export function attachInput(
       return;
     }
     lastTap = p;
-    tool().tap?.(p);
+    latched.tap?.(p);
   };
 
   const onWheel = (event: WheelEvent): void => {
@@ -297,7 +316,7 @@ export function attachInput(
   el.addEventListener('contextmenu', onContext);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  return () => {
+  const dispose = (): void => {
     el.removeEventListener('pointerdown', onDown as EventListener);
     el.removeEventListener('pointermove', onMove as EventListener);
     el.removeEventListener('pointerup', onUp as EventListener);
@@ -306,5 +325,11 @@ export function attachInput(
     el.removeEventListener('contextmenu', onContext);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+  };
+  return {
+    abandon: () => {
+      latched = NO_INPUT;
+    },
+    dispose,
   };
 }

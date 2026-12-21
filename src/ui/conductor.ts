@@ -1,0 +1,166 @@
+// The conductor: the one place the store, the stage and the tools are wired together.
+// - It shows the store's paper on the stage whenever the history changes: a single cut made lets
+//   its pieces fall, a single cut taken back fades them in first, a new fold order cross-fades.
+// - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
+//   ends in the open flake (`present`), the fold-back in `cutting`.
+// - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
+//   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
+//   when the mode leaves cutting, and all of them follow the view.
+// It knows the stage only through `StagePort`, so the interface layer imports no three.js.
+
+import { changeBetween, currentPaper, type History } from '../core/history.ts';
+import type { Region } from '../core/paper.ts';
+import type { FoldPlan } from '../core/symmetry.ts';
+import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
+import { POINTS_FADE_MS } from './constants.ts';
+import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
+import type { Tool } from './tools/tool.ts';
+
+/** What the conductor asks of the stage. */
+export interface StagePort {
+  setPaper: (region: Region, plan: FoldPlan) => void;
+  crossfade: (ms: number) => void;
+  dropScraps: (pieces: Region[], reduced: boolean) => void;
+  returnScraps: (pieces: Region[]) => Promise<void>;
+  playReveal: (kind: 'first' | 'later') => Promise<void>;
+  beginPresent: () => void;
+  foldBack: () => Promise<void>;
+  onViewChange: (listener: () => void) => () => void;
+}
+
+/** Something on the overlay that follows the view and can be stopped, but is not a tool. */
+export interface Companion {
+  refresh: () => void;
+  cancel: () => void;
+  dispose: () => void;
+}
+
+export interface ConductorDeps {
+  stage: StagePort;
+  /**
+   * False when the stage shows a paper the store does not hold (the dev fixture): the stage is
+   * left alone and no tool is armed.
+   */
+  follow: boolean;
+  tools: Readonly<Record<ToolId, Tool>>;
+  /** Surprise: its line is drawn on the overlay, so it is cancelled and refreshed with the tools. */
+  surprise: Companion & { run: () => void };
+  /** The fold guides and first-visit labels: redrawn when the view changes. */
+  guides: { redraw: () => void };
+  /** Tells the pointer handler to give the rest of the gesture in progress to no tool. */
+  abandonGesture: () => void;
+  reducedMotion: () => boolean;
+}
+
+export interface Conductor {
+  /** The armed tool's input; nothing outside cutting. The pointer handler reads it at each press. */
+  armed: () => ToolInput;
+  dispose: () => void;
+}
+
+const patternOptionsChanged = (s: AppState, p: AppState): boolean =>
+  s.patternMotif !== p.patternMotif ||
+  s.patternDensity !== p.patternDensity ||
+  s.patternShape !== p.patternShape ||
+  s.patternAngle !== p.patternAngle;
+
+/** Moves the mode on when what it played has ended, unless the mode changed again meanwhile. */
+const next = (from: Mode, to: Mode, then?: () => void) => (): void => {
+  if (useStore.getState().mode !== from) return;
+  then?.();
+  useStore.setState({ mode: to });
+};
+
+export function createConductor(deps: ConductorDeps): Conductor {
+  const { stage, tools, surprise, follow } = deps;
+  const all = Object.values(tools);
+
+  // The store's hooks: Unfold and Surprise settle every tool; `R` and the button run Surprise.
+  const store = useStore.getState();
+  store.setSettle(() => {
+    for (const tool of all) tool.settle();
+  });
+  store.setSurprise(() => surprise.run());
+
+  const cancelAll = (): void => {
+    for (const tool of all) tool.cancel();
+    surprise.cancel();
+    deps.abandonGesture();
+  };
+
+  /** Leaving a tool confirms what it holds, then drops whatever is still in hand. */
+  const leave = (tool: Tool): void => {
+    tool.settle();
+    tool.cancel();
+    deps.abandonGesture();
+  };
+
+  // The paper on the stage. An undo's fade still running is cut short by the next change.
+  const show = (h: History): void => stage.setPaper(currentPaper(h), h.plan);
+  let ticket = 0;
+  let fading = false;
+  const showChange = (state: AppState, prev: AppState): void => {
+    // A new fold order shows as a cross-fade, not a cut (nothing moves under reduced motion).
+    if (state.history.doc.n !== prev.history.doc.n && state.mode === 'cutting') {
+      if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
+    }
+    ticket += 1;
+    const mine = ticket;
+    if (fading) show(prev.history);
+    fading = false;
+    const change = changeBetween(prev.history, state.history);
+    if (change?.kind === 'undo' && change.pieces.length > 0) {
+      fading = true;
+      void stage.returnScraps(change.pieces).then(() => {
+        if (mine !== ticket) return;
+        fading = false;
+        show(useStore.getState().history);
+      });
+      return;
+    }
+    show(state.history);
+    if (change) stage.dropScraps(change.pieces, deps.reducedMotion());
+  };
+
+  const play = (mode: Mode, revealedBefore: boolean): void => {
+    if (mode === 'revealing') {
+      void stage
+        .playReveal(revealedBefore ? 'later' : 'first')
+        .then(next('revealing', 'present', () => stage.beginPresent()));
+    } else if (mode === 'folding') {
+      void stage.foldBack().then(next('folding', 'cutting'));
+    }
+  };
+
+  if (follow) show(useStore.getState().history);
+  const unsubscribe = useStore.subscribe((state, prev) => {
+    if (state.tool !== prev.tool) leave(tools[prev.tool]);
+    if (state.mode !== prev.mode) {
+      if (prev.mode === 'cutting') cancelAll();
+      if (follow) play(state.mode, prev.revealedThisSession);
+    }
+    if (patternOptionsChanged(state, prev)) tools.pattern.refresh();
+    if (follow && state.history !== prev.history) showChange(state, prev);
+  });
+
+  const stopView = stage.onViewChange(() => {
+    deps.guides.redraw();
+    for (const tool of all) tool.refresh();
+    surprise.refresh();
+  });
+
+  return {
+    armed: () => {
+      const { tool, mode } = useStore.getState();
+      return follow && mode === 'cutting' ? tools[tool].input : NO_INPUT;
+    },
+    dispose: () => {
+      unsubscribe();
+      stopView();
+      store.setSettle(() => {});
+      store.setSurprise(() => {});
+      surprise.dispose();
+      for (const tool of all) tool.dispose();
+    },
+  };
+}

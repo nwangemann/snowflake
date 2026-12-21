@@ -1,10 +1,5 @@
 // Scissors numbers: sizes in CSS pixels, times in milliseconds, opacities 0 to 1.
 
-import type { StrokeMode } from '../../core/stroke.ts';
-
-/** The scissors mode on a first visit, before the switch has been used. */
-export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
-
 export const SCISSORS = {
   /** The raw finger path: a thin white line. */
   raw: { width: 1, opacity: 0.35 },

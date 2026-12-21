@@ -10,14 +10,27 @@ import { quantise, removalOf } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper } from '../../core/history.ts';
 import { applyCut, type Region } from '../../core/paper.ts';
-import { PATTERN, patternRegion, type Patch, type PatternSpec } from '../../core/patterns.ts';
+import {
+  PATTERN,
+  patternRegion,
+  type Motif,
+  type Patch,
+  type PatternSpec,
+} from '../../core/patterns.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
-import { useStore, type Tool } from '../../state/store.ts';
-import type { ScreenPoint, ToolInput } from '../input/pointerInput.ts';
+import type { ScreenPoint } from '../input/pointerInput.ts';
 import { PATTERNS } from './constants.ts';
 import { patchOutline, type PatternOverlay } from './patternOverlay.ts';
-import type { OverlayPort } from './scissorsOverlay.ts';
+import type { OverlayPort, Tool } from './tool.ts';
+
+/** The pattern options the options row edits: density 0 to 1, the lattice angle in degrees. */
+export interface PatternOptions {
+  motif: Motif;
+  density: number;
+  shape: 'circle' | 'square';
+  angle: number;
+}
 
 export interface PatternDeps {
   port: OverlayPort;
@@ -26,15 +39,8 @@ export interface PatternDeps {
   host: HTMLElement;
   history: () => History;
   commit: (source: CutSource) => void;
+  options: () => PatternOptions;
   reducedMotion: () => boolean;
-}
-
-export interface Pattern extends ToolInput {
-  /** The view changed: redraw. */
-  refresh: () => void;
-  /** Confirms the pending patches if they make a cut; patches that make none are dropped. */
-  settle: () => void;
-  dispose: () => void;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -61,16 +67,6 @@ const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButt
   return b;
 };
 
-const specOf = (list: readonly Patch[]): PatternSpec => {
-  const s = useStore.getState();
-  return {
-    motif: s.patternMotif,
-    density: s.patternDensity,
-    angle: (s.patternAngle * Math.PI) / 180,
-    patches: [...list],
-  };
-};
-
 const keepInReach = (at: Vec2): Vec2 => [
   clamp(at[0], -PATTERNS.reach, PATTERNS.reach),
   clamp(at[1], -PATTERNS.reach, PATTERNS.reach),
@@ -78,8 +74,19 @@ const keepInReach = (at: Vec2): Vec2 => [
 
 type Drag = { kind: 'move'; index: number; last: Vec2 } | { kind: 'size'; index: number } | null;
 
-export function createPattern(deps: PatternDeps): Pattern {
+export function createPattern(deps: PatternDeps): Tool {
   const { port, overlay, host } = deps;
+
+  const specOf = (list: readonly Patch[]): PatternSpec => {
+    const o = deps.options();
+    return {
+      motif: o.motif,
+      density: o.density,
+      angle: (o.angle * Math.PI) / 180,
+      patches: [...list],
+    };
+  };
+
   let patches: Patch[] = [];
   let drag: Drag = null;
   let frameRequest = 0;
@@ -231,86 +238,89 @@ export function createPattern(deps: PatternDeps): Pattern {
   };
   window.addEventListener('keydown', onKey);
 
-  // Leaving the patterns for another tool confirms what is pending.
-  let tool: Tool = useStore.getState().tool;
-  // A change to an option shows at once on every pending patch.
-  let shape = useStore.getState().patternShape;
-  const unsubscribe = useStore.subscribe((state, prev) => {
-    if (state.tool !== tool) {
-      tool = state.tool;
-      if (tool !== 'pattern') confirm(true);
-    }
-    if (state.patternShape !== shape) {
-      shape = state.patternShape;
-      patches = patches.map((p) => ({ ...p, shape }));
-    }
-    if (
-      patches.length > 0 &&
-      (state.patternMotif !== prev.patternMotif ||
-        state.patternDensity !== prev.patternDensity ||
-        state.patternAngle !== prev.patternAngle ||
-        state.patternShape !== prev.patternShape)
-    )
-      requestPreview();
-  });
+  /** The options last drawn with; a change shows at once on every pending patch. */
+  let seen = deps.options();
+  const restyled = (): boolean => {
+    const o = deps.options();
+    const changed =
+      o.motif !== seen.motif ||
+      o.density !== seen.density ||
+      o.shape !== seen.shape ||
+      o.angle !== seen.angle;
+    if (o.shape !== seen.shape) patches = patches.map((p) => ({ ...p, shape: o.shape }));
+    seen = o;
+    return changed;
+  };
 
   const drop = (at: Vec2, size: number): void => {
     const [x, y] = keepInReach(at);
-    patches = [...patches, { shape: useStore.getState().patternShape, x, y, size }];
+    patches = [...patches, { shape: deps.options().shape, x, y, size }];
     requestPreview();
   };
 
   return {
-    tap: (p) => {
-      if (hit(p)) return;
-      const at = toPaper(p);
-      if (at) drop(at, PATTERN.defaultPatch);
-    },
-    strokeStart: (p) => {
-      const found = hit(p);
-      const at = toPaper(p);
-      if (!at) return;
-      if (found?.edge) drag = { kind: 'size', index: found.index };
-      else if (found) drag = { kind: 'move', index: found.index, last: at };
-      else {
-        drop(at, PATTERN.minPatch);
-        drag = { kind: 'size', index: patches.length - 1 };
-      }
-    },
-    strokeMove: (points: ScreenPoint[]) => {
-      if (!drag) return;
-      const d = drag;
-      for (const point of points) {
-        const at = toPaper(point);
-        const patch = patches[d.index];
-        if (!at || !patch) continue;
-        let next: Patch;
-        if (d.kind === 'size') {
-          next = { ...patch, size: clampSize(reachOf(patch, at)) };
-        } else {
-          const [x, y] = keepInReach([patch.x + at[0] - d.last[0], patch.y + at[1] - d.last[1]]);
-          d.last = at;
-          next = { ...patch, x, y };
+    input: {
+      tap: (p) => {
+        if (hit(p)) return;
+        const at = toPaper(p);
+        if (at) drop(at, PATTERN.defaultPatch);
+      },
+      strokeStart: (p) => {
+        const found = hit(p);
+        const at = toPaper(p);
+        if (!at) return;
+        if (found?.edge) drag = { kind: 'size', index: found.index };
+        else if (found) drag = { kind: 'move', index: found.index, last: at };
+        else {
+          drop(at, PATTERN.minPatch);
+          drag = { kind: 'size', index: patches.length - 1 };
         }
-        patches = patches.map((q, i) => (i === d.index ? next : q));
-      }
-      requestPreview();
+      },
+      strokeMove: (points: ScreenPoint[]) => {
+        if (!drag) return;
+        const d = drag;
+        for (const point of points) {
+          const at = toPaper(point);
+          const patch = patches[d.index];
+          if (!at || !patch) continue;
+          let next: Patch;
+          if (d.kind === 'size') {
+            next = { ...patch, size: clampSize(reachOf(patch, at)) };
+          } else {
+            const [x, y] = keepInReach([patch.x + at[0] - d.last[0], patch.y + at[1] - d.last[1]]);
+            d.last = at;
+            next = { ...patch, x, y };
+          }
+          patches = patches.map((q, i) => (i === d.index ? next : q));
+        }
+        requestPreview();
+      },
+      strokeEnd: () => {
+        drag = null;
+      },
+      strokeCancel: () => {
+        drag = null;
+      },
     },
-    strokeEnd: () => {
-      drag = null;
-    },
-    strokeCancel: () => {
-      drag = null;
-    },
+    /** The view or the options changed: a new option recomputes the holes, a new view only redraws. */
     refresh: () => {
+      if (restyled() && patches.length > 0) {
+        requestPreview();
+        return;
+      }
       overlay.redraw();
       place();
     },
+    /** Confirms the pending patches if they make a cut; patches that make none are dropped. */
     settle: () => confirm(true),
+    /** Drops the pending patches and any drag of one; patches already shaking finish their shake. */
+    cancel: () => {
+      drag = null;
+      if (patches.length > 0 && dropTimer === undefined) clear();
+    },
     dispose: () => {
       clearTimeout(dropTimer);
       if (frameRequest !== 0) cancelAnimationFrame(frameRequest);
-      unsubscribe();
       window.removeEventListener('keydown', onKey);
       actions.remove();
       overlay.destroy();

@@ -13,9 +13,10 @@ import { applyCut, type Region } from '../../core/paper.ts';
 import { strokeToCut, type StrokeCut, type StrokeMode } from '../../core/stroke.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { screenToPaper, unitPerPixel } from '../../scene/view.ts';
-import type { ScreenPoint, ToolInput } from '../input/pointerInput.ts';
+import type { ScreenPoint } from '../input/pointerInput.ts';
 import { SCISSORS } from './constants.ts';
-import type { OverlayPort, ScissorsOverlay } from './scissorsOverlay.ts';
+import type { ScissorsOverlay } from './scissorsOverlay.ts';
+import type { OverlayPort, Tool } from './tool.ts';
 
 /** A message for the controls layer, anchored at a screen point. */
 export type Notice =
@@ -39,15 +40,12 @@ export interface Fitted {
   shaded: Region[];
 }
 
-export interface Scissors extends ToolInput {
-  /** Redraws the overlay (the view changed). */
-  refresh: () => void;
-  dispose: () => void;
-}
-
-export function createScissors(deps: ScissorsDeps): Scissors {
+/** The scissors hold nothing pending: `settle` does nothing, `cancel` drops a stroke in progress. */
+export function createScissors(deps: ScissorsDeps): Tool {
   const { port, overlay } = deps;
   let raw: Vec2[] = [];
+  /** True from the start of a stroke to its end or cancel; other stroke events are ignored. */
+  let stroking = false;
   let frameRequest = 0;
   let misses = 0;
   let noticeId = 0;
@@ -113,55 +111,72 @@ export function createScissors(deps: ScissorsDeps): Scissors {
     }
   };
 
-  return {
-    strokeStart: (p) => {
+  /** The stroke lifted: cut, or shake the line. */
+  const end = (p: ScreenPoint): void => {
+    stopFrame();
+    add([p]);
+    const fitted = fit();
+    if (!fitted) {
+      overlay.set({ raw, fitted: null, closed: false, shaded: [] });
+      miss();
       raw = [];
-      add([p]);
-      schedule();
-    },
-    strokeMove: (points) => {
-      add(points);
-      schedule();
-    },
-    strokeEnd: (p) => {
-      stopFrame();
-      add([p]);
-      const fitted = fit();
-      if (!fitted) {
-        overlay.set({ raw, fitted: null, closed: false, shaded: [] });
-        miss();
-        raw = [];
-        return;
-      }
-      const { cut } = fitted;
-      const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };
-      const h = deps.history();
-      const before = currentPaper(h);
-      const out = applyCut(h.plan, before, removalOf(quantise(source), before), { keep: 0 });
-      if (out.changed) {
-        overlay.set(null);
-        deps.commit(source);
-        if (out.choices >= 2) {
-          noticeId += 1;
-          deps.notify({
-            kind: 'keep',
-            history: deps.history(),
-            at: { x: p.x, y: p.y },
-            id: noticeId,
-          });
-        }
-      } else {
-        overlay.set({ raw, fitted: cut.path, closed: cut.closed, shaded: [] });
-        miss();
-      }
-      raw = [];
-    },
-    strokeCancel: () => {
-      stopFrame();
-      raw = [];
+      return;
+    }
+    const { cut } = fitted;
+    const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };
+    const h = deps.history();
+    const before = currentPaper(h);
+    const out = applyCut(h.plan, before, removalOf(quantise(source), before), { keep: 0 });
+    if (out.changed) {
       overlay.set(null);
+      deps.commit(source);
+      if (out.choices >= 2) {
+        noticeId += 1;
+        deps.notify({
+          kind: 'keep',
+          history: deps.history(),
+          at: { x: p.x, y: p.y },
+          id: noticeId,
+        });
+      }
+    } else {
+      overlay.set({ raw, fitted: cut.path, closed: cut.closed, shaded: [] });
+      miss();
+    }
+    raw = [];
+  };
+
+  const cancel = (): void => {
+    if (!stroking) return;
+    stroking = false;
+    stopFrame();
+    raw = [];
+    overlay.set(null);
+  };
+
+  return {
+    input: {
+      strokeStart: (p) => {
+        stroking = true;
+        raw = [];
+        add([p]);
+        schedule();
+      },
+      strokeMove: (points) => {
+        if (!stroking) return;
+        add(points);
+        schedule();
+      },
+      strokeEnd: (p) => {
+        if (!stroking) return;
+        stroking = false;
+        end(p);
+      },
+      strokeCancel: cancel,
     },
     refresh: () => overlay.redraw(),
+    settle: () => {},
+    cancel,
     dispose: () => {
       stopFrame();
       overlay.destroy();

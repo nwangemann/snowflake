@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CutSource } from './core/document.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { DEFAULT_BACKDROP, paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
 import { freeCentre } from './scene/view.ts';
-import { attachInput } from './ui/input/pointerInput.ts';
+import { createConductor } from './ui/conductor.ts';
+import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
 import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
@@ -27,7 +29,7 @@ import { createSurprise } from './ui/tools/surprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
-import { connectAutosave, connectStage, useStore } from './state/store.ts';
+import { connectAutosave, useStore } from './state/store.ts';
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {
@@ -69,11 +71,9 @@ export function App() {
     let live = true;
     const fixture = fixtureOrder();
     exposeDebug('store', useStore);
-    let stopStage = () => {};
     let stopSave = () => {};
     if (fixture === null) {
-      // The stage shows the store's paper; the working document is restored and then saved.
-      stopStage = connectStage(view, reducedMotion);
+      // The working document is restored and then saved; the conductor shows it on the stage.
       stopSave = connectAutosave();
       exposeDebug('stage', view);
     } else {
@@ -103,75 +103,85 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
 
-    // Pointer, wheel and keys move the cutting view; nothing moves while the flake is open.
+    // The tools, the guides and Surprise draw on the overlay; the conductor wires them to the
+    // store and the stage. Pointer, wheel and keys move the cutting view and reach the armed
+    // tool; nothing moves while the flake is open.
     let stopInput = () => {};
-    let stopScissors = () => {};
-    let stopStamp = () => {};
+    let stopConductor = () => {};
     let stopGuides = () => {};
     if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
+      const commit = (source: CutSource) => store().commitCut(source);
+      const history = () => store().history;
       const guides = new GuideOverlay(overlay.current, port);
       if (fixture === null) stopGuides = connectGuides(guides);
-      const scissors = createScissors({
-        port,
-        overlay: new ScissorsOverlay(overlay.current, port),
-        history: () => useStore.getState().history,
-        commit: (source) => useStore.getState().commitCut(source),
-        mode: () => useStore.getState().scissorsMode,
-        notify: setNotice,
-        reducedMotion,
-      });
       const stamp = createStamp({
         port,
         overlay: new StampOverlay(overlay.current, port),
         host: chrome.current,
         surface: overlay.current,
-        history: () => useStore.getState().history,
-        commit: (source) => useStore.getState().commitCut(source),
+        history,
+        commit,
         notify: setNotice,
         reducedMotion,
+        stampId: () => store().stampId,
+        setStampId: (id) => store().setStampId(id),
+        arm: () => store().setTool('stamp'),
       });
-      const pattern = createPattern({
-        port,
-        overlay: new PatternOverlay(overlay.current, port),
-        host: chrome.current,
-        history: () => useStore.getState().history,
-        commit: (source) => useStore.getState().commitCut(source),
-        reducedMotion,
-      });
-      store().setSettle(() => {
-        stamp.settle();
-        pattern.settle();
-      });
+      const tools = {
+        scissors: createScissors({
+          port,
+          overlay: new ScissorsOverlay(overlay.current, port),
+          history,
+          commit,
+          mode: () => store().scissorsMode,
+          notify: setNotice,
+          reducedMotion,
+        }),
+        stamp,
+        pattern: createPattern({
+          port,
+          overlay: new PatternOverlay(overlay.current, port),
+          host: chrome.current,
+          history,
+          commit,
+          options: () => {
+            const s = store();
+            return {
+              motif: s.patternMotif,
+              density: s.patternDensity,
+              shape: s.patternShape,
+              angle: s.patternAngle,
+            };
+          },
+          reducedMotion,
+        }),
+      };
       const surprise = createSurprise({
         port,
         svg: overlay.current,
-        history: () => useStore.getState().history,
-        commit: (source) => useStore.getState().commitCut(source),
+        history,
+        commit,
         enabled: () =>
           fixture === null &&
-          useStore.getState().mode === 'cutting' &&
+          store().mode === 'cutting' &&
           !view.isPlaying() &&
           view.getUnfold() === 0,
-        settle: () => useStore.getState().settle(),
+        settle: () => store().settle(),
         reducedMotion,
       });
-      store().setSurprise(() => surprise.run());
-      setStampTool(stamp);
-      const stopView = view.onViewChange(() => {
-        guides.redraw();
-        scissors.refresh();
-        stamp.refresh();
-        pattern.refresh();
-        surprise.refresh();
+      let input: InputHandle | null = null;
+      const conductor = createConductor({
+        stage: view,
+        follow: fixture === null,
+        tools,
+        surprise,
+        guides,
+        abandonGesture: () => input?.abandon(),
+        reducedMotion,
       });
-      // The fixture shows a paper the store does not hold, so nothing can be cut there.
-      const armed = () => {
-        const { tool, mode } = useStore.getState();
-        if (fixture !== null || mode !== 'cutting') return {};
-        return tool === 'scissors' ? scissors : tool === 'stamp' ? stamp : pattern;
-      };
-      const stopPointer = attachInput(
+      setStampTool(stamp);
+      input = attachInput(
         overlay.current,
         {
           getFrame: port.getFrame,
@@ -179,9 +189,10 @@ export function App() {
           setView: (next) => view.setView(next),
           enabled: () => !view.isPlaying() && view.getUnfold() === 0,
         },
-        armed,
+        conductor.armed,
         () => (fixture === null ? { undo: store().undo, redo: store().redo } : {}),
       );
+      const pointer = input;
       const stopKeys = attachHistoryKeys({
         undo: () => store().undo(),
         redo: () => store().redo(),
@@ -202,7 +213,7 @@ export function App() {
           !document.querySelector('dialog[open]'),
       });
       const stopTurn = attachTurnInput(overlay.current, {
-        enabled: () => view.isPresenting() && useStore.getState().mode === 'present',
+        enabled: () => view.isPresenting() && store().mode === 'present',
         drag: (dx, dy, t) => view.presentDrag(dx, dy, t),
         release: (t) => view.presentRelease(t),
         zoom: (factor) => view.presentZoom(factor),
@@ -210,22 +221,14 @@ export function App() {
       });
       stopInput = () => {
         stopTurn();
-        stopPointer();
+        pointer.dispose();
         stopKeys();
         stopToolKeys();
-        stopView();
       };
-      stopScissors = () => {
-        scissors.dispose();
+      stopConductor = () => {
+        conductor.dispose();
         stopGuides();
         guides.destroy();
-      };
-      stopStamp = () => {
-        store().setSettle(() => {});
-        store().setSurprise(() => {});
-        surprise.dispose();
-        stamp.dispose();
-        pattern.dispose();
       };
     }
 
@@ -245,9 +248,7 @@ export function App() {
     return () => {
       live = false;
       stopInput();
-      stopScissors();
-      stopStamp();
-      stopStage();
+      stopConductor();
       stopSave();
       window.removeEventListener('resize', paint);
       window.removeEventListener('keydown', onKey);

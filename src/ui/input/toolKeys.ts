@@ -2,10 +2,10 @@
 // has focus, no modifier is held and `enabled` allows (not while the flake plays, or a menu is open).
 
 import { SURPRISE, TOOLS } from '../constants.ts';
-import type { Tool } from '../../state/store.ts';
+import type { ToolId } from '../../state/store.ts';
 
 export interface ToolKeyActions {
-  setTool: (tool: Tool) => void;
+  setTool: (tool: ToolId) => void;
   unfold: () => void;
   /** `R`: one random cut. */
   surprise: () => void;

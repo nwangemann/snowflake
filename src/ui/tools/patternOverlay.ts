@@ -8,7 +8,7 @@ import type { Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
 import { paperToScreen } from '../../scene/view.ts';
 import { PATTERNS } from './constants.ts';
-import type { OverlayPort } from './scissorsOverlay.ts';
+import type { OverlayPort } from './tool.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 

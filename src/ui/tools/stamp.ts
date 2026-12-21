@@ -20,11 +20,10 @@ import {
 import { placeStamp, STAMP_LIMITS, type StampId, type StampPlacement } from '../../core/stamps.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { freeCentre, paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
-import { useStore, type Tool } from '../../state/store.ts';
-import type { FingerPair, ScreenPoint, ToolInput } from '../input/pointerInput.ts';
+import type { FingerPair, ScreenPoint } from '../input/pointerInput.ts';
 import { STAMPS } from './constants.ts';
 import type { Notice } from './scissors.ts';
-import type { OverlayPort } from './scissorsOverlay.ts';
+import type { OverlayPort, Tool } from './tool.ts';
 import {
   axesOf,
   dragBox,
@@ -50,18 +49,18 @@ export interface StampDeps {
   commit: (source: CutSource) => void;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
+  /** The stamp the tray has armed. */
+  stampId: () => StampId;
+  setStampId: (id: StampId) => void;
+  /** Makes the stamps the active tool (a drag or tap from the tray). */
+  arm: () => void;
 }
 
-export interface Stamp extends ToolInput {
+export interface Stamp extends Tool {
   /** Places the armed stamp (or swaps the pending one for it) at the centre of the visible paper. */
   pick: (id: StampId) => void;
   /** A press on a tray icon: a tap places at the centre, a drag out of the tray places where it is dropped. */
   trayDown: (id: StampId, event: PointerEvent, tray: Element) => void;
-  /** The view changed: redraw. */
-  refresh: () => void;
-  /** Confirms the pending stamp if it makes a cut, otherwise drops it. */
-  settle: () => void;
-  dispose: () => void;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -403,18 +402,9 @@ export function createStamp(deps: StampDeps): Stamp {
   };
   window.addEventListener('keydown', onKey);
 
-  // Leaving the stamps for another tool confirms the stamp.
-  let tool: Tool = useStore.getState().tool;
-  const unsubscribe = useStore.subscribe((state) => {
-    if (state.tool !== tool) {
-      tool = state.tool;
-      if (tool !== 'stamp') confirm(true);
-    }
-  });
-
   return {
     pick: (id) => {
-      useStore.getState().setStampId(id);
+      deps.setStampId(id);
       if (pending) {
         pending = { ...pending, stamp: id };
         render();
@@ -438,8 +428,8 @@ export function createStamp(deps: StampDeps): Stamp {
           e.clientX > rect.right;
         if (!dragging && outside) {
           dragging = true;
-          useStore.getState().setStampId(id);
-          useStore.getState().setTool('stamp');
+          deps.setStampId(id);
+          deps.arm();
           if (pending) pending = { ...pending, stamp: id };
         }
         if (!dragging) return;
@@ -455,13 +445,13 @@ export function createStamp(deps: StampDeps): Stamp {
         stop();
         if (!dragging && e.type === 'pointerup') {
           // A tap on the icon (a keyboard press clicks without pointer events).
-          useStore.getState().setTool('stamp');
+          deps.arm();
           if (pending) {
             pending = { ...pending, stamp: id };
-            useStore.getState().setStampId(id);
+            deps.setStampId(id);
             render();
           } else {
-            useStore.getState().setStampId(id);
+            deps.setStampId(id);
             place(id, visibleCentre());
           }
         }
@@ -479,44 +469,51 @@ export function createStamp(deps: StampDeps): Stamp {
       target.addEventListener('pointercancel', end);
       cleanupDrag = stop;
     },
-    tap: (p) => {
-      if (pending) {
-        if (!grabs(p)) confirm(false);
-        return;
-      }
-      const at = toPaper(p);
-      if (at) place(useStore.getState().stampId, at);
-    },
-    strokeStart: (p) => {
-      const at = toPaper(p);
-      moving = pending && at && grabs(p) ? { last: at, raw: [pending.x, pending.y] } : null;
-      heldLine = null;
-    },
-    strokeMove: (points) => {
-      if (!moving) return;
-      for (const p of points) {
+    input: {
+      tap: (p) => {
+        if (pending) {
+          if (!grabs(p)) confirm(false);
+          return;
+        }
         const at = toPaper(p);
-        if (!at) continue;
-        moveBy(moving, at);
-      }
+        if (at) place(deps.stampId(), at);
+      },
+      strokeStart: (p) => {
+        const at = toPaper(p);
+        moving = pending && at && grabs(p) ? { last: at, raw: [pending.x, pending.y] } : null;
+        heldLine = null;
+      },
+      strokeMove: (points) => {
+        if (!moving) return;
+        for (const p of points) {
+          const at = toPaper(p);
+          if (!at) continue;
+          moveBy(moving, at);
+        }
+      },
+      strokeEnd: () => {
+        moving = null;
+        heldLine = null;
+        render();
+      },
+      strokeCancel: () => {
+        moving = null;
+        heldLine = null;
+        render();
+      },
+      holding: () => pending !== null,
+      pinch,
     },
-    strokeEnd: () => {
-      moving = null;
-      heldLine = null;
-      render();
-    },
-    strokeCancel: () => {
-      moving = null;
-      heldLine = null;
-      render();
-    },
-    holding: () => pending !== null,
-    pinch,
     refresh: () => render(),
+    /** Confirms the pending stamp if it makes a cut, otherwise drops it. */
     settle: () => confirm(true),
+    /** Drops the pending stamp and any drag of it, its handles or a tray icon. */
+    cancel: () => {
+      cleanupDrag?.();
+      clear();
+    },
     dispose: () => {
       cleanupDrag?.();
-      unsubscribe();
       window.removeEventListener('keydown', onKey);
       cleanupHandle?.();
       handleLayer.remove();
