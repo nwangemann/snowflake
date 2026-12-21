@@ -343,3 +343,12 @@ export const PRESENT = {
 
 /** The `?perf` readout's record: how many of the last frames drawn it keeps. */
 export const FRAME_STATS = { frames: 240 } as const;
+
+/**
+ * Save picture: the open flake drawn face-on into a picture of its own. Its radius (the paper's
+ * reach) is `fill` of half the picture's shorter side, so the whole flake shows with room for
+ * the name below it. The picture is drawn as if on a screen whose shorter side is `shortCss` CSS
+ * pixels: its pixels per CSS pixel are the shorter side over `shortCss`, which scales the cut
+ * edges' band and the backdrop's grain and snow as they look on screen.
+ */
+export const SNAPSHOT = { fill: 0.78, shortCss: 800 } as const;

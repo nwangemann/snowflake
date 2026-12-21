@@ -57,6 +57,7 @@ import {
   REVEAL_FADE,
   REVEAL_LOOK,
   SHADOW,
+  SNAPSHOT,
   THICKNESS,
 } from './layout.ts';
 import { Burst } from './burst.ts';
@@ -382,6 +383,105 @@ export class Stage {
     if (!this.canvas.parentElement) return;
     this.renderer.render(this.scene, this.camera);
     fadeFrom(this.canvas, ms);
+  }
+
+  /**
+   * Draws the open flake alone, face-on, into a new 2D canvas of `width` × `height` pixels on a
+   * clear ground, and returns it (null before a paper). The flake is posed as the reveal leaves
+   * it, whatever is happening on screen: flat, upright (an arm straight up), yaw and pitch 0,
+   * lifted as in Present, at its resting scale, with the look the reveal ends on, centred and
+   * sized by SNAPSHOT; the Present zoom, the framing clear of the card, the falling pieces and
+   * the snow burst play no part. The stage's own canvas is resized to the picture for one
+   * render, so the picture has the canvas's own antialiasing, and copied out in the same task;
+   * then the canvas's size, pixel ratio, camera and pose are put back and the screen's frame is
+   * drawn again, all before the browser shows anything.
+   */
+  snapshot(width: number, height: number): HTMLCanvasElement | null {
+    const plan = this.plan;
+    if (!plan || width < 1 || height < 1) return null;
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return null;
+
+    // What is put back afterwards.
+    const flake = this.flakeGroup;
+    const saved = {
+      rotation: flake.rotation.clone(),
+      position: flake.position.clone(),
+      scale: flake.scale.clone(),
+      spin: this.paperGroup.rotation.z,
+      camera: this.camera.position.clone(),
+      aspect: this.camera.aspect,
+      shift: this.shift,
+      burst: this.burst.points.visible,
+      scraps: this.scraps.group.visible,
+      rim: this.rim.intensity,
+      key: this.key.intensity,
+      shadow: this.shadow.material.opacity,
+      pixelRatio: this.renderer.getPixelRatio(),
+    };
+
+    // The pose and the look the reveal ends on.
+    const rest = revealFrame(
+      this.revealKind,
+      plan,
+      revealEnd(this.revealKind),
+      restingRevealFrame(),
+    );
+    this.paperMesh.setFold(plan, unfoldThetas(plan, 1));
+    this.turnPaper(revealSpin(plan, 1));
+    flake.rotation.set(0, 0, 0);
+    flake.scale.setScalar(rest.scale);
+    flake.position.set(0, 0, rest.lift);
+    this.rim.intensity = rest.rim;
+    this.key.intensity = rest.key;
+    this.shadow.material.opacity = SHADOW.alpha * rest.shadow;
+    this.burst.points.visible = false;
+    this.scraps.group.visible = false;
+
+    // A camera straight above the sheet's centre, far enough that the flake's reach is
+    // SNAPSHOT.fill of half the shorter side.
+    const aspect = width / height;
+    const tan = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
+    const distance = (this.reach * rest.scale) / (SNAPSHOT.fill * tan * Math.min(1, aspect));
+    this.camera.aspect = aspect;
+    this.shift = 0;
+    this.aim(0, 0, rest.lift + distance);
+    this.camera.updateProjectionMatrix();
+
+    const ratio = Math.min(width, height) / SNAPSHOT.shortCss;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.paperMesh.setScreen(width, height, ratio);
+    this.renderer.render(this.scene, this.camera);
+    ctx.drawImage(this.canvas, 0, 0, width, height);
+
+    // Back to the screen, in the same task.
+    flake.rotation.copy(saved.rotation);
+    flake.position.copy(saved.position);
+    flake.scale.copy(saved.scale);
+    this.paperMesh.setFold(plan, this.thetas);
+    this.turnPaper(saved.spin);
+    this.rim.intensity = saved.rim;
+    this.key.intensity = saved.key;
+    this.shadow.material.opacity = saved.shadow;
+    this.burst.points.visible = saved.burst;
+    this.scraps.group.visible = saved.scraps;
+    this.renderer.setPixelRatio(saved.pixelRatio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.paperMesh.setScreen(
+      this.width * saved.pixelRatio,
+      this.height * saved.pixelRatio,
+      saved.pixelRatio,
+    );
+    this.camera.aspect = saved.aspect;
+    this.shift = saved.shift;
+    this.aim(saved.camera.x, saved.camera.y, saved.camera.z);
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    return out;
   }
 
   /** Shows a new paper for a fold plan, folded. A new order fits the view afresh. */

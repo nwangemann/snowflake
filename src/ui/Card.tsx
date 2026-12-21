@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameOf } from '../core/naming.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
-import { CARD_MORE, SHARE, SHARED_CARD } from './constants.ts';
+import { CARD_MORE, PICTURE, SHARE, SHARED_CARD } from './constants.ts';
+import { savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 
 /** Today's date in the reader's own words, e.g. "21 December 2026". */
@@ -18,10 +19,11 @@ const today = (): string =>
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
  * reads "Someone made this for you." and offers Make your own (which folds it back and brings the
- * visitor's own work) and Save picture. Save picture and the items under More are shown dimmed:
- * they do nothing yet.
+ * visitor's own work) and Save picture. Save picture (on both cards) saves the open flake as a
+ * square picture, and Save wallpaper under More as a phone wallpaper, drawn by `snapshot`; the other
+ * items under More are shown dimmed: they do nothing yet.
  */
-export function Card() {
+export function Card({ snapshot }: { snapshot: Snapshot }) {
   const open = useStore((s) => s.mode === 'present');
   const doc = useStore((s) => s.history.doc);
   const firstReveal = useStore((s) => s.firstReveal);
@@ -72,6 +74,19 @@ export function Card() {
     const timer = setTimeout(() => setMessage(null), SHARE.messageMs);
     return () => clearTimeout(timer);
   }, [message]);
+
+  // One picture at a time: a second press while one is being made does nothing.
+  const saving = useRef(false);
+  const save = async (size: PictureSize) => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      const outcome = await savePicture(snapshot, size, title.name, title.label);
+      if (outcome === 'failed') setMessage({ text: PICTURE.failed });
+    } finally {
+      saving.current = false;
+    }
+  };
 
   const share = async () => {
     const value = link?.doc === doc ? link.value : await linkFor(doc);
@@ -147,7 +162,7 @@ export function Card() {
             >
               {SHARED_CARD.makeYourOwn}
             </button>
-            <button type="button" className="card-button" aria-disabled="true">
+            <button type="button" className="card-button" onClick={() => void save('square')}>
               Save picture
             </button>
           </div>
@@ -155,7 +170,7 @@ export function Card() {
           <div className="card-actions" data-empty={empty}>
             {!empty && (
               <>
-                <button type="button" className="card-button" aria-disabled="true">
+                <button type="button" className="card-button" onClick={() => void save('square')}>
                   Save picture
                 </button>
                 <button type="button" className="card-button" onClick={() => void share()}>
@@ -183,6 +198,15 @@ export function Card() {
           <details className="card-more">
             <summary>More</summary>
             <ul>
+              <li>
+                <button
+                  type="button"
+                  className="card-button"
+                  onClick={() => void save('wallpaper')}
+                >
+                  {PICTURE.wallpaperLabel}
+                </button>
+              </li>
               {CARD_MORE.map((label) => (
                 <li key={label}>
                   <button type="button" className="card-button" aria-disabled="true">

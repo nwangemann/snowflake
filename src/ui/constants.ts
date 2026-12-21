@@ -130,6 +130,24 @@ export const CARD = {
 /** The extra items under the card's More disclosure; they arrive with the variations. */
 export const CARD_MORE = ['Points', 'Twin', 'Print template', 'Save drawing (SVG)'] as const;
 
+/**
+ * Save picture (S9.1): the square picture and the phone wallpaper, in pixels; the name and number
+ * in the lower left at `textShare` of the picture's height, `insetShare` of its shorter side in
+ * from the left and bottom edges; the file name's start; the menu item for the wallpaper; and what
+ * the card says when no picture could be made.
+ */
+export const PICTURE = {
+  square: { width: 2048, height: 2048 },
+  wallpaper: { width: 1290, height: 2796 },
+  textShare: 0.03,
+  insetShare: 0.05,
+  filePrefix: 'snowflake-',
+  wallpaperLabel: 'Save wallpaper',
+  failed: 'The picture could not be made.',
+  /** The download's address is let go this long after the download starts. */
+  revokeMs: 60_000,
+} as const;
+
 /** The arrival words (S8.4), shown under the paper until the first cut and repeated in About. */
 export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
 

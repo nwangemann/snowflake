@@ -1,0 +1,119 @@
+// Save picture (S9.1): the open flake, drawn face-on by the stage, over a freshly painted window
+// backdrop at the picture's size, with the flake's name and number in the lower left. The PNG
+// goes to the share sheet as a file where the platform can share files, else it is downloaded.
+
+import { colors } from '../design/tokens.ts';
+import { DEFAULT_BACKDROP, paintBackdrop, type BackdropState } from '../scene/backdrop.ts';
+import { REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
+import { PICTURE } from './constants.ts';
+
+/** Which picture: the square one, or the phone wallpaper. */
+export type PictureSize = 'square' | 'wallpaper';
+
+/** Draws the open flake alone on a clear ground at a size (the stage's `snapshot`). */
+export type Snapshot = (width: number, height: number) => HTMLCanvasElement | null;
+
+/** The window backdrop the picture is painted on: the window at full blend, its snow still. */
+const WINDOW_BACKDROP: BackdropState = {
+  ...DEFAULT_BACKDROP,
+  mode: 'window',
+  blend: 1,
+  lampRadius: REVEAL_LOOK.lampRadius,
+};
+
+/** `snowflake-quiet-pine.png` for "Quiet Pine". */
+export function pictureFileName(name: string): string {
+  const kebab = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `${PICTURE.filePrefix}${kebab || 'flake'}.png`;
+}
+
+/**
+ * The picture as a canvas: the backdrop painted as on a screen whose shorter side is
+ * SNAPSHOT.shortCss CSS pixels (so its grain and snow keep their size), the flake over it, and
+ * "<name> · No. <number>" in `inkSoft`. Null when the stage could not draw.
+ */
+export function composePicture(
+  snapshot: Snapshot,
+  size: PictureSize,
+  name: string,
+  label: string,
+  time = 0,
+): HTMLCanvasElement | null {
+  const { width, height } = PICTURE[size];
+  const flake = snapshot(width, height);
+  if (!flake) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const scale = Math.min(width, height) / SNAPSHOT.shortCss;
+  ctx.save();
+  ctx.scale(scale, scale);
+  paintBackdrop(ctx, width / scale, height / scale, WINDOW_BACKDROP, time);
+  ctx.restore();
+  ctx.drawImage(flake, 0, 0);
+  const text = Math.round(height * PICTURE.textShare);
+  const inset = Math.round(Math.min(width, height) * PICTURE.insetShare);
+  ctx.font = `${text}px system-ui, sans-serif`;
+  ctx.fillStyle = colors.inkSoft;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`${name} · ${label}`, inset, height - inset);
+  return canvas;
+}
+
+/** The canvas as a PNG, or null when the browser could not make one. */
+export function pngOf(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+/** What became of a picture: shared, downloaded, the share sheet closed, or none was made. */
+export type PictureOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';
+
+/**
+ * Hands a PNG on: to the share sheet as a file where the platform can share files (closing the
+ * sheet ends it there), else, or when the sheet fails, as a download named `fileName`.
+ */
+export async function deliverPicture(
+  blob: Blob,
+  fileName: string,
+  title: string,
+): Promise<PictureOutcome> {
+  const file = new File([blob], fileName, { type: 'image/png' });
+  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return 'shared';
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The download has its own copy once it starts; the address is let go a moment later.
+  setTimeout(() => URL.revokeObjectURL(url), PICTURE.revokeMs);
+  return 'saved';
+}
+
+/** Makes the picture and hands it on. */
+export async function savePicture(
+  snapshot: Snapshot,
+  size: PictureSize,
+  name: string,
+  label: string,
+): Promise<PictureOutcome> {
+  const canvas = composePicture(snapshot, size, name, label, performance.now() / 1000);
+  const blob = canvas ? await pngOf(canvas) : null;
+  if (!blob) return 'failed';
+  return deliverPicture(blob, pictureFileName(name), name);
+}

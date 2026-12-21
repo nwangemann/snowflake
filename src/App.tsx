@@ -84,6 +84,12 @@ export function App() {
   const overlay = useRef<SVGSVGElement>(null);
   const chrome = useRef<HTMLDivElement>(null);
   const safeProbe = useRef<HTMLDivElement>(null);
+  // The stage, for the card's Save picture; set while the stage is alive.
+  const stageHandle = useRef<Stage | null>(null);
+  const snapshot = useCallback(
+    (width: number, height: number) => stageHandle.current?.snapshot(width, height) ?? null,
+    [],
+  );
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
@@ -95,6 +101,7 @@ export function App() {
     const canvas = stage.current;
     if (!canvas) return;
     const view = new Stage(canvas, { reducedMotion });
+    stageHandle.current = view;
     let live = true;
     const fixture = fixtureOrder();
     exposeDebug('store', useStore);
@@ -339,6 +346,7 @@ export function App() {
       stopSave();
       window.removeEventListener('resize', paint);
       window.removeEventListener('keydown', onKey);
+      stageHandle.current = null;
       view.dispose();
     };
   }, []);
@@ -375,7 +383,7 @@ export function App() {
             <LinkNotice />
           </div>
         </div>
-        <Card />
+        <Card snapshot={snapshot} />
       </div>
     </main>
   );

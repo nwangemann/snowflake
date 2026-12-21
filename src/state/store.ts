@@ -212,7 +212,8 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().mode === 'present') set({ mode: 'folding' });
   },
   newSnowflake: () => {
-    if (get().mode !== 'present') return;
+    // A shared flake is not the visitor's work to replace: its card offers Make your own.
+    if (get().mode !== 'present' || get().origin === 'shared') return;
     get().startNew();
     set({ mode: 'folding' });
   },
@@ -240,7 +241,8 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
   startNew: (n) => {
-    if (get().mode !== 'cutting' && get().mode !== 'present') return;
+    const { mode, origin } = get();
+    if ((mode !== 'cutting' && mode !== 'present') || origin === 'shared') return;
     const before = get().history;
     const after = newHistory(n ?? before.doc.n);
     const work = canUndo(before) || canRedo(before);
