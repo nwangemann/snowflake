@@ -23,6 +23,7 @@
 // `finishReveal` jumps a playing one to its end. When the reveal passes its `burst` cue the
 // snow burst (burst.ts) leaves from behind the flake and runs on its own clock.
 
+import { FrameStats } from './frameStats.ts';
 import {
   Color,
   CustomBlending,
@@ -149,6 +150,8 @@ export interface StagePose {
 export class Stage {
   /** Frames drawn since the stage was made: idle should leave it still. */
   framesDrawn = 0;
+  /** Each frame's time, work and draw calls, for the `?perf` readout. */
+  readonly stats = new FrameStats();
 
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
@@ -194,6 +197,9 @@ export class Stage {
   /** Where `shift` 1 takes the picture: kept, so the render loop allocates nothing. */
   private open = { scale: 1, x: 0, y: 0 };
   private request = 0;
+  /** The last frame drawn (its timestamp), and whether scraps or the burst asked for more. */
+  private lastDraw = Number.NEGATIVE_INFINITY;
+  private busy = false;
   /** The Present zoom: the camera sits at the fitted distance divided by this. */
   private zoom = 1;
   /** The reveal or fold-back playing, if any. */
@@ -284,6 +290,9 @@ export class Stage {
     // three.js keeps the scene through a lost context; once it is back, draw it again.
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.resize();
+    // Build every shader now, off the first cut's frame: the falling pieces' shader took a
+    // frame of several hundred milliseconds on a slow phone when it was first needed.
+    void this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
   }
 
   private readonly onRestored = (): void => this.invalidate();
@@ -894,6 +903,19 @@ export class Stage {
 
   private readonly draw = (now: number): void => {
     this.request = 0;
+    // The idle turn alone draws at PRESENT.idleFps, not at the display's rate.
+    if (
+      !this.animation &&
+      !this.busy &&
+      this.present?.idling &&
+      !this.reducedMotion() &&
+      now - this.lastDraw < 1000 / PRESENT.idleFps - PRESENT.idleSlackMs
+    ) {
+      if (!document.hidden) this.request = requestAnimationFrame(this.draw);
+      return;
+    }
+    const started = performance.now();
+    this.lastDraw = now;
     const playing = this.animation;
     if (playing) {
       if (playing.start < 0) playing.start = now;
@@ -912,10 +934,14 @@ export class Stage {
       if (was) this.applyPose();
       if (more && !document.hidden) this.invalidate();
     }
-    if (this.scraps.step(now)) this.invalidate();
-    if (this.burst.step(now)) this.invalidate();
+    const falling = this.scraps.step(now);
+    const bursting = this.burst.step(now);
+    this.busy = falling || bursting;
+    if (this.busy) this.invalidate();
     this.renderer.render(this.scene, this.camera);
     this.framesDrawn += 1;
+    const { calls, triangles } = this.renderer.info.render;
+    this.stats.record(now, performance.now() - started, calls, triangles);
   };
 
   /** Recomputes the frame for the screen and the plan, and sends the view home. */

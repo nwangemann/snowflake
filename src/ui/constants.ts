@@ -16,6 +16,19 @@ export const POINTS_FADE_MS = 400;
 export const CLASSIC_ORDER = 6;
 
 /**
+ * The `?perf` readout: it reads the last `windowMs`, updates every `updateMs`, and counts two
+ * frames further apart than `gapMs` as separate runs rather than one long frame. It sits `gap`
+ * pixels under the top row and in from the right, at most `width` wide.
+ */
+export const PERF_READOUT = {
+  windowMs: 1000,
+  updateMs: 500,
+  gapMs: 250,
+  gap: 4,
+  width: 240,
+} as const;
+
+/**
  * The bar sizes and the sound switch's place as CSS custom properties, so the style sheet and the
  * paper's fit share one source.
  */
@@ -27,6 +40,8 @@ export const BAR_VARS = {
   '--mute-left': `${MUTE_PLACE.left}px`,
   '--mute-right': `${MUTE_PLACE.right}px`,
   '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
+  '--perf-gap': `${PERF_READOUT.gap}px`,
+  '--perf-width': `${PERF_READOUT.width}px`,
 } as CSSProperties;
 
 /** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */

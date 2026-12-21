@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
-import { currentPaper } from './core/history.ts';
+import { currentPaper, type TriedCut } from './core/history.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
@@ -16,10 +16,11 @@ import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
-import { attachMuteKey, sound } from './ui/sound.ts';
+import { attachMuteKey, attachSoundPrepare, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
 import { ARRIVAL_LINE, BAR_VARS, NO_WEBGL_LINE } from './ui/constants.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
+import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
 import { PiecesChip } from './ui/PiecesChip.tsx';
@@ -136,9 +137,9 @@ export function App() {
     let stopGuides = () => {};
     if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
-      const commit = (source: CutSource) => {
+      const commit = (source: CutSource, tried?: TriedCut) => {
         const before = store().history;
-        store().commitCut(source);
+        store().commitCut(source, tried);
         if (store().history !== before) sound.snip();
       };
       const history = () => store().history;
@@ -293,8 +294,12 @@ export function App() {
     const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
     const stopSoundFeed = view.onReveal(sound.cue);
     const stopMuteKey = attachMuteKey();
+    const stopSoundPrepare = attachSoundPrepare();
     exposeDebug('sound', sound);
     exposeDebug('backdrop', driver);
+    // `?perf`: frame time, draw calls and long tasks over the top of the screen.
+    const host = canvas.parentElement;
+    const stopPerf = perfWanted() && host ? attachPerfReadout(host, view.stats) : () => {};
     // The open flake is framed clear of the card: the stage follows the card's box (as laid
     // out, whether shown or not). With More open the card grows over the flake's edge for as
     // long as it is open, rather than move the flake.
@@ -320,11 +325,13 @@ export function App() {
     window.addEventListener('resize', paint);
     return () => {
       cardObserver.disconnect();
+      stopPerf();
       live = false;
       stopRevealFeed();
       stopPoseFeed();
       stopSoundFeed();
       stopMuteKey();
+      stopSoundPrepare();
       driver?.dispose();
       stopInput();
       stopConductor();

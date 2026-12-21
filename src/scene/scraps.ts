@@ -2,7 +2,8 @@
 // starts in place on top of the stack, drifts away from the wedge's centre, falls down the
 // screen, spins and fades. `fadeIn` plays the same pieces the other way for an undo: they
 // appear in place over a short fade. Pieces step on the stage's render loop; nothing is
-// allocated while they move.
+// allocated while they move. One hidden piece stays in the group from the start, so the stage
+// can build the pieces' shader before the first cut instead of stalling on it.
 
 import {
   Color,
@@ -14,7 +15,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
-import { regionArea, type Region } from '../core/paper.ts';
+import { regionArea, toRegion, type Region } from '../core/paper.ts';
 import type { FoldPlan, Vec2 } from '../core/symmetry.ts';
 import { colors } from '../design/tokens.ts';
 import { PAPER_MATERIAL, SCRAPS, THICKNESS } from './layout.ts';
@@ -44,10 +45,36 @@ const spinTurn = new Quaternion();
 const between = (range: readonly [number, number] | readonly number[]): number =>
   range[0]! + Math.random() * (range[1]! - range[0]!);
 
+/** A piece's own material: each fades by itself. */
+function scrapMaterial(opacity: number): MeshStandardMaterial {
+  return new MeshStandardMaterial({
+    color: new Color(colors.paper),
+    roughness: PAPER_MATERIAL.roughness,
+    metalness: PAPER_MATERIAL.metalness,
+    side: DoubleSide,
+    transparent: true,
+    opacity,
+  });
+}
+
+/** A speck of paper for the hidden piece: it is never drawn, only compiled. */
+const SPECK: Vec2[] = [
+  [0, 0],
+  [SCRAPS.speck, 0],
+  [0, SCRAPS.speck],
+];
+
 export class Scraps {
   readonly group = new Group();
+  /** Never drawn: it keeps the pieces' shader built and in use (see the header). */
+  private readonly warm = new Mesh(faceGeometry(toRegion([SPECK])), scrapMaterial(1));
   private scraps: Scrap[] = [];
   private resolveReturn: (() => void) | null = null;
+
+  constructor() {
+    this.warm.visible = false;
+    this.group.add(this.warm);
+  }
 
   /**
    * Starts the pieces (paper coordinates of wedge 0) falling. `angle` is the paper group's
@@ -88,15 +115,7 @@ export class Scraps {
       const cx = (box.min.x + box.max.x) / 2;
       const cy = (box.min.y + box.max.y) / 2;
       geometry.translate(-cx, -cy, 0);
-      const material = new MeshStandardMaterial({
-        color: new Color(colors.paper),
-        roughness: PAPER_MATERIAL.roughness,
-        metalness: PAPER_MATERIAL.metalness,
-        side: DoubleSide,
-        transparent: true,
-        opacity: kind === 'return' ? 0 : 1,
-      });
-      const mesh = new Mesh(geometry, material);
+      const mesh = new Mesh(geometry, scrapMaterial(kind === 'return' ? 0 : 1));
       const [x, y] = toWorld([cx, cy]);
       mesh.position.set(x, y, lift + SCRAPS.lift * THICKNESS);
       mesh.quaternion.copy(base);
@@ -194,6 +213,8 @@ export class Scraps {
 
   dispose(): void {
     this.clear();
+    this.warm.geometry.dispose();
+    this.warm.material.dispose();
   }
 
   private remove(scrap: Scrap): void {

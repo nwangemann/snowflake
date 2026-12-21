@@ -6,9 +6,8 @@
 // show a hint. A cut that left a choice offers "Keep the other piece".
 
 import type { CutSource } from '../../core/document.ts';
-import { quantise, removalOf } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
-import { currentPaper } from '../../core/history.ts';
+import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import { applyCut, type Region } from '../../core/paper.ts';
 import { strokeToCut, type StrokeCut, type StrokeMode } from '../../core/stroke.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
@@ -27,7 +26,7 @@ export interface ScissorsDeps {
   port: OverlayPort;
   overlay: ScissorsOverlay;
   history: () => History;
-  commit: (source: CutSource) => void;
+  commit: (source: CutSource, tried?: TriedCut) => void;
   mode: () => StrokeMode;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
@@ -132,12 +131,10 @@ export function createScissors(deps: ScissorsDeps): Tool {
     }
     const { cut } = fitted;
     const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };
-    const h = deps.history();
-    const before = currentPaper(h);
-    const out = applyCut(h.plan, before, removalOf(quantise(source), before), { keep: 0 });
+    const out = tryCut(deps.history(), source);
     if (out.changed) {
       overlay.set(null);
-      deps.commit(source);
+      deps.commit(source, out);
       if (out.choices >= 2) {
         noticeId += 1;
         deps.notify({

@@ -78,6 +78,34 @@ body,
   -webkit-user-select: none;
 }
 
+/* The `?perf` readout: small, under the top row (at the right, or on a phone held upright at
+   the left, clear of the paper's rim), never in the way of a touch. */
+.perf {
+  position: absolute;
+  top: calc(var(--safe-top) + var(--row) + var(--perf-gap));
+  right: calc(var(--safe-right) + var(--perf-gap));
+  max-width: var(--perf-width);
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    10px / 1.4 ui-monospace,
+    monospace;
+  text-align: right;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+@media (max-width: 899px) and (min-height: 480px) {
+  .perf {
+    right: auto;
+    left: calc(var(--safe-left) + var(--perf-gap));
+    text-align: left;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

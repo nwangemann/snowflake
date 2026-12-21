@@ -37,7 +37,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { toRings, type Region } from '../core/paper.ts';
-import { layerMatrix, type FoldPlan, type Vec2 } from '../core/symmetry.ts';
+import { layerMatrixInto, type FoldPlan, type Vec2 } from '../core/symmetry.ts';
 import { colors } from '../design/tokens.ts';
 import { EDGE, FIBRE, HINGE_TOLERANCE, MAX_LAYERS, PAPER_MATERIAL, THICKNESS } from './layout.ts';
 
@@ -334,6 +334,7 @@ export class PaperMesh {
   readonly walls: InstancedMesh;
   private readonly fibre = fibreTexture();
   private readonly matrix = new Matrix4();
+  private readonly placed = new Float64Array(16);
   private readonly edge: EdgeUniforms = {
     edgeWidth: { value: EDGE.widthPx },
     edgeOverlap: { value: EDGE.overlapPx },
@@ -365,6 +366,10 @@ export class PaperMesh {
     wallMaterial.customProgramCacheKey = () => 'paper-walls';
     this.faces = new InstancedMesh(new BufferGeometry(), faceMaterial, MAX_LAYERS);
     this.walls = new InstancedMesh(new BufferGeometry(), wallMaterial, MAX_LAYERS);
+    // The paper is always in view (the camera is framed on it), so it is never culled: that
+    // saves two bounding spheres over every instance at each fold step.
+    this.faces.frustumCulled = false;
+    this.walls.frustumCulled = false;
   }
 
   /** Replaces the geometry with a new paper, and draws as many instances as the plan has layers. */
@@ -390,14 +395,12 @@ export class PaperMesh {
   /** Places every layer for fold angles `thetas` (π folded, 0 open). */
   setFold(plan: FoldPlan, thetas: readonly number[]): void {
     for (let k = 0; k < plan.layers; k++) {
-      this.matrix.fromArray(layerMatrix(plan, k, thetas, THICKNESS));
+      this.matrix.fromArray(layerMatrixInto(this.placed, plan, k, thetas, THICKNESS));
       this.faces.setMatrixAt(k, this.matrix);
       this.walls.setMatrixAt(k, this.matrix);
     }
     this.faces.instanceMatrix.needsUpdate = true;
     this.walls.instanceMatrix.needsUpdate = true;
-    this.faces.computeBoundingSphere();
-    this.walls.computeBoundingSphere();
   }
 
   dispose(): void {

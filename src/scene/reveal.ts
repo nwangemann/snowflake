@@ -44,6 +44,7 @@
 
 import {
   layerMatrix,
+  layerMatrixInto,
   mat4Apply,
   unfoldAngles,
   type FoldPlan,
@@ -245,6 +246,28 @@ function corners(plan: FoldPlan, thetas: readonly number[]): [number, number, nu
   return out;
 }
 
+let cornerBuffer = new Float64Array(0);
+const cornerMatrix = new Float64Array(16);
+
+/**
+ * `corners` as x, y, z triples in one buffer that is reused from call to call (read it before
+ * the next call): what the camera checks every frame, without allocating.
+ */
+function cornerTriples(plan: FoldPlan, thetas: readonly number[]): Float64Array {
+  const size = plan.layers * plan.wedge.length * 3;
+  if (cornerBuffer.length !== size) cornerBuffer = new Float64Array(size);
+  let o = 0;
+  for (let k = 0; k < plan.layers; k++) {
+    const m = layerMatrixInto(cornerMatrix, plan, k, thetas, THICKNESS);
+    for (const [x, y] of plan.wedge) {
+      cornerBuffer[o++] = m[0]! * x + m[4]! * y + m[12]!;
+      cornerBuffer[o++] = m[1]! * x + m[5]! * y + m[13]!;
+      cornerBuffer[o++] = m[2]! * x + m[6]! * y + m[14]!;
+    }
+  }
+  return cornerBuffer;
+}
+
 /** Where the unfold's camera starts: the cutting view's home camera, in paper coordinates. */
 export interface RevealStart {
   /** The point straight below the camera, in paper (not turned) coordinates. */
@@ -308,16 +331,17 @@ function heightNeeded(
  */
 function screenHeight(
   path: Pick<RevealPath, 'tanX' | 'tanY'>,
-  points: readonly [number, number, number][],
+  points: Float64Array,
   target: Vec2,
   spin: number,
 ): number {
   const c = Math.cos(spin);
   const s = Math.sin(spin);
   let height = 0;
-  for (const [x, y, z] of points) {
-    const dx = x - target[0];
-    const dy = y - target[1];
+  for (let i = 0; i < points.length; i += 3) {
+    const z = points[i + 2]!;
+    const dx = points[i]! - target[0];
+    const dy = points[i + 1]! - target[1];
     const reach = Math.max(
       Math.abs(c * dx - s * dy) / path.tanX,
       Math.abs(s * dx + c * dy) / path.tanY,
@@ -396,7 +420,12 @@ export function revealPath(plan: FoldPlan, aspect: number, start: RevealStart): 
     const target = targetAt(partial, p);
     const points = corners(plan, unfoldThetas(plan, p));
     need[i] = heightNeeded(partial, points, target);
-    hard[i] = screenHeight(partial, points, target, revealSpin(plan, p));
+    hard[i] = screenHeight(
+      partial,
+      cornerTriples(plan, unfoldThetas(plan, p)),
+      target,
+      revealSpin(plan, p),
+    );
     ease[i] = firstFoldEase(plan, p);
   }
   const settled = oneBreath(need);
@@ -441,7 +470,7 @@ export function revealCamera(
   const f = at - i;
   const planned = heights[i]! * (1 - f) + heights[i + 1]! * f;
   const spin = revealSpin(plan, q);
-  const distance = Math.max(planned, screenHeight(path, corners(plan, thetas), target, spin));
+  const distance = Math.max(planned, screenHeight(path, cornerTriples(plan, thetas), target, spin));
   const [cx, cy] = turn(target, spin);
   return { cx, cy, distance };
 }
@@ -655,9 +684,17 @@ function screenNeed(
   spin: number,
   target: Vec2,
 ): number {
+  const c = Math.cos(spin);
+  const s = Math.sin(spin);
+  const points = cornerTriples(plan, thetas);
   let height = 0;
-  for (const [x, y, z] of corners(plan, thetas)) {
-    const [wx, wy] = turn([x, y], spin);
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i]!;
+    const y = points[i + 1]!;
+    const z = points[i + 2]!;
+    // The corner turned by `spin`, as `turn` does.
+    const wx = c * x - s * y;
+    const wy = s * x + c * y;
     const reach = Math.max(
       Math.abs(wx - target[0]) / path.tanX,
       Math.abs(wy - target[1]) / path.tanY,

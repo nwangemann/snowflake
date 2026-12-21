@@ -297,6 +297,8 @@ export const SCRAPS = {
   returnFade: 0.25,
   /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbours. */
   lift: 1.5,
+  /** The hidden piece that keeps the pieces' shader built: a triangle this long a side. */
+  speck: 0.001,
 } as const;
 
 /**
@@ -323,4 +325,15 @@ export const PRESENT = {
   wheelExponent: 0.0015,
   /** A frame longer than this many seconds steps as if it were this long. */
   maxStep: 0.05,
+  /**
+   * While nothing but the idle turn moves, the stage draws at most this many frames a second
+   * (a drag, a coast, a return and everything else draw at the display's rate). A display
+   * frame that comes up to `idleSlackMs` early still draws, so a 60 Hz screen gets every
+   * other frame rather than every third.
+   */
+  idleFps: 30,
+  idleSlackMs: 4,
 } as const;
+
+/** The `?perf` readout's record: how many of the last frames drawn it keeps. */
+export const FRAME_STATS = { frames: 240 } as const;

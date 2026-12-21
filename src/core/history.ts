@@ -4,6 +4,11 @@
 //
 // `papers[i]` is the paper after i cuts, so the current paper is
 // `papers[doc.cuts.length]`. Committing clears redo; there is no limit.
+//
+// A cut is worked out once: `tryCut` runs it and returns the history it would make with what
+// it did, so a tool can check it, commit it and drop its pieces from the same result. The
+// pieces a cut let fall are remembered beside the paper it made (`fallenOfLast` reads them
+// back), so the scraps never need the cut run again.
 
 import {
   quantise,
@@ -44,21 +49,53 @@ export function currentPaper(h: History): Region {
 export const canUndo = (h: History): boolean => h.doc.cuts.length > 0;
 export const canRedo = (h: History): boolean => h.redo.length > 0;
 
-function push(h: History, source: CutSource, undone: CutSource[]): History {
+/** The pieces each cut let fall, keyed by the paper it made (a paper is never shared). */
+const fallenBy = new WeakMap<Region, Region[]>();
+
+/** A cut worked out on a history: the history it makes and what it did to the paper. */
+export interface TriedCut {
+  /** The history the cut was tried on. */
+  from: History;
+  /** `from` with the cut added (quantised) and redo cleared. */
+  history: History;
+  /** False when the cut removed nothing (a slit, or a stroke that missed). */
+  changed: boolean;
+  /** How many pieces could have been kept; "keep the other piece" needs at least 2. */
+  choices: number;
+  /** The pieces that fell. */
+  fallen: Region[];
+}
+
+function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
   const q = quantise(source);
   const before = currentPaper(h);
-  const { paper } = applyCut(h.plan, before, removalOf(q, before), { keep: q.keep });
+  const out = applyCut(h.plan, before, removalOf(q, before), { keep: q.keep });
+  if (out.paper !== before) fallenBy.set(out.paper, out.fallen);
   return {
-    doc: { ...h.doc, cuts: [...h.doc.cuts, q] },
-    plan: h.plan,
-    papers: [...h.papers, paper],
-    redo: undone,
+    from: h,
+    history: {
+      doc: { ...h.doc, cuts: [...h.doc.cuts, q] },
+      plan: h.plan,
+      papers: [...h.papers, out.paper],
+      redo: undone,
+    },
+    changed: out.changed,
+    choices: out.choices,
+    fallen: out.fallen,
   };
+}
+
+/**
+ * Runs a cut (quantised here) on `h` without committing it: the tools check `changed` and
+ * `choices`, then commit `history` as it is.
+ */
+export function tryCut(h: History, source: CutSource): TriedCut {
+  return push(h, source, []);
 }
 
 /** Adds a cut (quantised here) and clears redo. */
 export function commit(h: History, source: CutSource): History {
-  return push(h, source, []);
+  return push(h, source, []).history;
 }
 
 /** Takes the last cut back; it can be redone. A history with no cuts is returned as it is. */
@@ -76,7 +113,7 @@ export function undo(h: History): History {
 /** Puts the last undone cut back. A history with nothing to redo is returned as it is. */
 export function redo(h: History): History {
   if (!canRedo(h)) return h;
-  return push(h, h.redo[h.redo.length - 1]!, h.redo.slice(0, -1));
+  return push(h, h.redo[h.redo.length - 1]!, h.redo.slice(0, -1)).history;
 }
 
 /** The pieces the last cut let fall, as the full cut finds them (none for an empty history). */
@@ -84,6 +121,10 @@ export function fallenOfLast(h: History): Region[] {
   const last = h.doc.cuts[h.doc.cuts.length - 1];
   if (!last) return [];
   const before = h.papers[h.doc.cuts.length - 1]!;
+  const after = h.papers[h.doc.cuts.length]!;
+  // A cut that changed nothing leaves the same paper, whose entry belongs to an earlier cut.
+  const known = after === before ? undefined : fallenBy.get(after);
+  if (known) return known;
   return applyCut(h.plan, before, removalOf(last, before), { keep: last.keep }).fallen;
 }
 

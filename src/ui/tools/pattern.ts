@@ -6,10 +6,9 @@
 // is one cut; a patch that makes no holes shakes and is dropped. Esc and the cross discard all.
 
 import type { CutSource } from '../../core/document.ts';
-import { quantise, removalOf } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
-import { currentPaper } from '../../core/history.ts';
-import { applyCut, type Region } from '../../core/paper.ts';
+import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
+import { type Region } from '../../core/paper.ts';
 import {
   PATTERN,
   patternRegion,
@@ -39,7 +38,7 @@ export interface PatternDeps {
   /** The element the confirm and discard buttons go in; it covers the screen. */
   host: HTMLElement;
   history: () => History;
-  commit: (source: CutSource) => void;
+  commit: (source: CutSource, tried?: TriedCut) => void;
   options: () => PatternOptions;
   reducedMotion: () => boolean;
   /** Patches that made no holes (they shook and were let go). */
@@ -218,10 +217,10 @@ export function createPattern(deps: PatternDeps): Tool {
     }
     if (kept.length > 0) {
       const source: CutSource = { tool: 'pattern', spec: specOf(kept), keep: 0 };
-      const out = applyCut(h.plan, paper, removalOf(quantise(source), paper), { keep: 0 });
+      const out = tryCut(h, source);
       if (out.changed) {
         clear();
-        deps.commit(source);
+        deps.commit(source, out);
         if (empty.length > 0 && !drop) shakeAndDrop(empty);
         return;
       }

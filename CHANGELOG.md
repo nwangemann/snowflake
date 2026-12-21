@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Smoother on slower phones: a cut is worked out once instead of three times, a dragged stamp redraws once a frame, the first cut no longer stalls while sound or the falling pieces get ready, and the open flake's idle turn draws at 30 frames a second. `?perf` shows frame time and draw calls.
 - A dark winter-night page with the title, ready for the cutting table.
 - A Smooth | Exact switch for the scissors, with the `E` key, remembered between visits.
 - Surprise: one tap or `R` makes a random cut that never lets go of a fold, and a dotted cue shows a first-time visitor where to cut.

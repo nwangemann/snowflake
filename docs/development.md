@@ -24,6 +24,12 @@ The script waits for the stage on `window.__snow` (the script handle, on in the 
 
 In the dev server, `?fixture=<n>` (n one of 4, 5, 6, 8, 12) opens a sheet folded to n arms with six cuts already made through the core (a rim notch, a round notch on a fold edge, a straight scissors line across a corner, two stamps and a patch of dots), for looking at the stage before cutting by hand. `window.__snow.stage` is set once it shows. With the fixture, the `U` key plays the reveal (the first of the session, then the quicker later one) and, pressed again, folds the flake back.
 
+## Performance readout
+
+`?perf` (in the dev server and the built app) shows a few small lines under the top row at the right: frames a second over the last second, the average and worst (after ≤) time between frames, the average and worst work of a frame (stepping the animations and the render call), the last frame's draw calls and triangles, and, in Chromium, the main thread's long tasks (over 50 ms) in the last second. It reads the stage's frame record (`Stage.stats`) twice a second and does nothing per frame itself. "still" means the stage drew nothing in the last second, as it should when nothing moves.
+
+The budget (60 frames a second on a mid-range phone while cutting and through the reveal, the first load's JavaScript at most 350 KB gzipped) is measured on the production build at phone size with Chromium's CPU throttled four times: build, serve it with `npx vite preview --port 4199 --host 127.0.0.1`, and drive real touch strokes, a stamp drag, the reveal, Present and the fold-back against it, reading frame intervals from an animation-frame loop and long tasks from a `PerformanceObserver`. `npm run build` prints the bundle's gzipped size.
+
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.

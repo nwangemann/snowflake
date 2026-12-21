@@ -250,16 +250,117 @@ export function layerMatrix(
   thetas: readonly number[],
   thickness: number,
 ): Mat4 {
+  return layerMatrixInto(new Float64Array(16), plan, k, thetas, thickness);
+}
+
+/** What `layerMatrixInto` needs of a plan that never changes with the fold angles. */
+interface LayerParts {
+  /** Hinges of each accordion. */
+  hinges: { beta: number; zLayers: number; sign: number }[][];
+  /** Per thickness, each layer's folded pose undone and lifted to its height in the stack. */
+  rest: Map<number, Mat4[]>;
+}
+
+const layerParts = new WeakMap<FoldPlan, LayerParts>();
+const poseScratch = new Float64Array(16);
+const levelScratch = new Float64Array(16);
+const hingeScratch = new Float64Array(16);
+const productScratch = new Float64Array(16);
+
+/** a · b written into `out`, which may be a or b. */
+function multiplyInto(out: Mat4, a: Mat4, b: Mat4): Mat4 {
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      let s = 0;
+      for (let i = 0; i < 4; i++) s += a[i * 4 + r]! * b[c * 4 + i]!;
+      productScratch[c * 4 + r] = s;
+    }
+  }
+  out.set(productScratch);
+  return out;
+}
+
+function identityInto(out: Mat4): Mat4 {
+  out.fill(0);
+  out[0] = out[5] = out[10] = out[15] = 1;
+  return out;
+}
+
+/** `hingeMatrix` written into `out`. */
+function hingeInto(out: Mat4, beta: number, z: number, angle: number): Mat4 {
+  const ux = Math.cos(beta);
+  const uy = Math.sin(beta);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const t = 1 - c;
+  identityInto(out);
+  out[0] = c + ux * ux * t;
+  out[1] = ux * uy * t;
+  out[2] = -uy * s;
+  out[4] = ux * uy * t;
+  out[5] = c + uy * uy * t;
+  out[6] = ux * s;
+  out[8] = uy * s;
+  out[9] = -ux * s;
+  out[10] = c;
+  out[12] = -(out[8]! * z);
+  out[13] = -(out[9]! * z);
+  out[14] = z - out[10]! * z;
+  return out;
+}
+
+function partsOf(plan: FoldPlan): LayerParts {
+  let parts = layerParts.get(plan);
+  if (!parts) {
+    parts = {
+      hinges: plan.accordions.map((_, j) => hingesOf(plan.accordions, j)),
+      rest: new Map(),
+    };
+    layerParts.set(plan, parts);
+  }
+  return parts;
+}
+
+/**
+ * `layerMatrix` written into `out`, allocating nothing once the plan and the thickness have
+ * been seen: for the render loop.
+ */
+export function layerMatrixInto(
+  out: Mat4,
+  plan: FoldPlan,
+  k: number,
+  thetas: readonly number[],
+  thickness: number,
+): Mat4 {
+  const parts = partsOf(plan);
+  let rest = parts.rest.get(thickness);
+  if (!rest) {
+    const folded = plan.accordions.map(() => Math.PI);
+    rest = plan.sectors.map((row, i) =>
+      mat4Multiply(
+        mat4InvertRigid(poseOf(plan.accordions, row, folded, thickness)),
+        mat4Translate(0, 0, plan.height[i]! * thickness),
+      ),
+    );
+    parts.rest.set(thickness, rest);
+  }
+  // The pose now, as `poseOf` builds it, in place.
   const row = plan.sectors[k]!;
-  const folded = poseOf(
-    plan.accordions,
-    row,
-    plan.accordions.map(() => Math.PI),
-    thickness,
-  );
-  const now = poseOf(plan.accordions, row, thetas, thickness);
-  const lift = mat4Translate(0, 0, plan.height[k]! * thickness);
-  return mat4Multiply(now, mat4Multiply(mat4InvertRigid(folded), lift));
+  const pose = identityInto(poseScratch);
+  for (let j = 0; j < plan.accordions.length; j++) {
+    const hinges = parts.hinges[j]!;
+    const level = identityInto(levelScratch);
+    for (let i = 1; i <= row[j]!; i++) {
+      const h = hinges[i - 1]!;
+      multiplyInto(
+        level,
+        level,
+        hingeInto(hingeScratch, h.beta, h.zLayers * thickness, h.sign * thetas[j]!),
+      );
+    }
+    multiplyInto(pose, level, pose);
+  }
+  return multiplyInto(out, pose, rest[k]!);
 }
 
 /**

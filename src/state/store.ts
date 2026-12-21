@@ -14,6 +14,7 @@ import {
   redo,
   undo,
   type History,
+  type TriedCut,
 } from '../core/history.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
 import type { StampId } from '../core/stamps.ts';
@@ -85,7 +86,11 @@ export interface AppState {
   firstReveal: boolean;
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
-  commitCut: (source: CutSource) => void;
+  /**
+   * Adds a cut. `tried`, when given and tried on the history as it is now, is committed as it
+   * is, so the cut is not worked out again.
+   */
+  commitCut: (source: CutSource, tried?: TriedCut) => void;
   undo: () => void;
   redo: () => void;
   /** Replaces the last cut with the same source keeping the other piece (`keep: 1`). */
@@ -139,9 +144,10 @@ export const useStore = create<AppState>()((set, get) => ({
   revealedThisSession: false,
   firstReveal: false,
   restored: false,
-  commitCut: (source) => {
+  commitCut: (source, tried) => {
     if (get().mode !== 'cutting') return;
-    set({ history: commit(get().history, source) });
+    const h = get().history;
+    set({ history: tried?.from === h ? tried.history : commit(h, source) });
     if (!get().introSeen) {
       set({ introSeen: true });
       try {

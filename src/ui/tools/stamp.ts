@@ -7,16 +7,9 @@
 // stamp confirm it; Esc and the cross discard it.
 
 import type { CutSource } from '../../core/document.ts';
-import { quantise, removalOf } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
-import { currentPaper } from '../../core/history.ts';
-import {
-  applyCut,
-  containsPoint,
-  outlineRegion,
-  overlapRegion,
-  type Region,
-} from '../../core/paper.ts';
+import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
+import { containsPoint, outlineRegion, overlapRegion, type Region } from '../../core/paper.ts';
 import { placeStamp, STAMP_LIMITS, type StampId, type StampPlacement } from '../../core/stamps.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { freeCentre, paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
@@ -47,7 +40,7 @@ export interface StampDeps {
   /** The overlay element, to turn pointer positions into overlay coordinates. */
   surface: Element;
   history: () => History;
-  commit: (source: CutSource) => void;
+  commit: (source: CutSource, tried?: TriedCut) => void;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
   /** The stamp the tray has armed. */
@@ -187,10 +180,14 @@ export function createStamp(deps: StampDeps): Stamp {
     return guides;
   };
 
-  /** Every edit of the pending stamp goes through here. */
+  /**
+   * Every edit of the pending stamp goes through here. It is drawn at the next frame, once
+   * however many pointer samples arrive before it (the hole is a clipper intersect); a key
+   * press draws at once.
+   */
   const edit = (next: StampPlacement): void => {
     pending = clampPlacement(next);
-    render();
+    schedule();
   };
 
   /** Paper units per screen pixel at the current view. */
@@ -212,8 +209,15 @@ export function createStamp(deps: StampDeps): Stamp {
     render();
   };
 
-  /** Draws the pending stamp and puts the buttons beside it. */
+  let frameRequest = 0;
+  const schedule = (): void => {
+    if (frameRequest === 0) frameRequest = requestAnimationFrame(render);
+  };
+
+  /** Draws the pending stamp and puts the buttons beside it, now (a frame asked for is dropped). */
   const render = (): void => {
+    if (frameRequest !== 0) cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
     const frame = port.getFrame();
     const view = port.getView();
     if (!pending || !frame || !view) {
@@ -268,9 +272,7 @@ export function createStamp(deps: StampDeps): Stamp {
   const confirm = (drop: boolean): void => {
     if (!pending) return;
     const source: CutSource = { tool: 'stamp', placement: clampPlacement(pending), keep: 0 };
-    const h = deps.history();
-    const before = currentPaper(h);
-    const out = applyCut(h.plan, before, removalOf(quantise(source), before), { keep: 0 });
+    const out = tryCut(deps.history(), source);
     if (!out.changed) {
       deps.onMiss?.();
       if (drop) clear();
@@ -278,7 +280,7 @@ export function createStamp(deps: StampDeps): Stamp {
       return;
     }
     clear();
-    deps.commit(source);
+    deps.commit(source, out);
     if (out.choices >= 2) {
       noticeId += 1;
       deps.notify({ kind: 'keep', history: deps.history(), at: { x: 0, y: 0 }, id: noticeId });
@@ -411,6 +413,8 @@ export function createStamp(deps: StampDeps): Stamp {
       event.preventDefault();
       discard();
     }
+    // A key press is one edit, not a stream of samples: it is drawn at once.
+    if (frameRequest !== 0) render();
   };
   window.addEventListener('keydown', onKey);
 
@@ -448,10 +452,8 @@ export function createStamp(deps: StampDeps): Stamp {
         dragAt = local(e);
         const at = toPaper(dragAt);
         if (!at) return;
-        if (pending) {
-          pending = clampPlacement({ ...pending, x: at[0], y: at[1] });
-          render();
-        } else place(id, at);
+        if (pending) edit({ ...pending, x: at[0], y: at[1] });
+        else place(id, at);
       };
       const end = (e: PointerEvent): void => {
         if (e.pointerId !== event.pointerId) return;
@@ -536,6 +538,7 @@ export function createStamp(deps: StampDeps): Stamp {
     },
     dispose: () => {
       cleanupDrag?.();
+      if (frameRequest !== 0) cancelAnimationFrame(frameRequest);
       window.removeEventListener('keydown', onKey);
       cleanupHandle?.();
       handleLayer.remove();

@@ -60,6 +60,11 @@ export class PresentPose {
     );
   }
 
+  /** True while the idle turn is all that moves the pose (the stage may draw it less often). */
+  get idling(): boolean {
+    return this.phase === 'idle' && this.idleAllowed;
+  }
+
   /** The flake is held by a pointer. */
   grab(): void {
     this.phase = 'drag';

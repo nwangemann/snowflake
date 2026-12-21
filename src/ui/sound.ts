@@ -2,8 +2,11 @@
 // - The voices (`VOICES`) are plain functions that schedule nodes on any `BaseAudioContext`, so
 //   an `OfflineAudioContext` can render each one for a check. All their numbers are in
 //   `VOICE`, beside them.
-// - The context is created on the first sound asked for, which is always one a gesture caused
-//   (a cut, a miss, the Unfold tap). Nothing is made before that and no sound plays while muted.
+// - Making the context can hold the page for a long frame (the browser opens the audio device),
+//   so it is made while the page is idle soon after it loads (`prepare`), unless the sound is
+//   off; otherwise on the first sound asked for. Made ahead, it is suspended (silent, no audio
+//   thread running) until the next press that counts as a gesture (`wake`, a pointer lifted or
+//   a key) or the first sound resumes it. No sound plays while muted.
 // - The reveal's sounds follow its cue list (`RevealCueEvent`, from `Stage.onReveal`), never
 //   timers of their own. Cues that arrive together (a skip, or the reduced-motion reveal, which
 //   publishes them all at one frame) would pile their sounds up, so a batch plays only the voice
@@ -18,6 +21,12 @@ export const MASTER_GAIN = 0.18;
 
 /** Seconds the master gain takes to reach 0 (or back) when the mute switch moves. */
 export const MUTE_RAMP_S = 0.06;
+
+/**
+ * When the context is made after loading: at the first idle moment, or after `idleTimeoutMs`
+ * at the latest; where the browser has no idle callback, `fallbackMs` after start-up.
+ */
+export const SOUND_PREPARE = { idleTimeoutMs: 2000, fallbackMs: 500 } as const;
 
 /** Every number a voice uses. Levels are fractions of the master gain's full scale. */
 export const VOICE = {
@@ -245,6 +254,10 @@ const browserDeps = (): SoundDeps => ({
 });
 
 export interface Sound {
+  /** Makes the context ahead of the first sound, unless the sound is off. */
+  prepare: () => void;
+  /** Resumes a context that is suspended (call it from a gesture); true once it runs. */
+  wake: () => boolean;
   /** A cut was made. */
   snip: () => void;
   /** A tool's attempt cut nothing. */
@@ -278,8 +291,8 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
     param.linearRampToValueAtTime(muted ? 0 : MASTER_GAIN, now + MUTE_RAMP_S);
   };
 
-  /** Makes the context on first use; null when the browser has none. */
-  const ensure = (): AudioContext | null => {
+  /** Makes the context on first use and, with `resume`, wakes it; null when the browser has none. */
+  const ensure = (resume = true): AudioContext | null => {
     if (!ctx) {
       try {
         ctx = deps.createContext();
@@ -291,7 +304,7 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
       master.connect(ctx.destination);
       noise = makeNoise(ctx);
     }
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    if (resume && ctx.state === 'suspended') void ctx.resume().catch(() => {});
     return ctx;
   };
 
@@ -318,6 +331,17 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
   };
 
   return {
+    prepare: () => {
+      if (muted || ctx) return;
+      // Made ahead, it rests until a gesture or a sound wakes it.
+      const made = ensure(false);
+      if (made?.state === 'running') void made.suspend().catch(() => {});
+    },
+    wake: () => {
+      if (!ctx) return false;
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      return ctx.state === 'running';
+    },
     snip: () => play('snip'),
     noCut: () => play('noCut'),
     cue: (event) => {
@@ -338,6 +362,37 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
 
 /** The app's one sound layer. */
 export const sound = createSound();
+
+const prepareSound = (): void => sound.prepare();
+
+/**
+ * Prepares `sound` once the page is idle after loading, then wakes it at each lifted pointer
+ * or key press until it runs. Returns the way to stop.
+ */
+export function attachSoundPrepare(target: Window = window): () => void {
+  const options = { capture: true, passive: true } as const;
+  const wake = (): void => {
+    if (sound.wake()) stopWaking();
+  };
+  const stopWaking = (): void => {
+    target.removeEventListener('pointerup', wake, options);
+    target.removeEventListener('keydown', wake, options);
+  };
+  target.addEventListener('pointerup', wake, options);
+  target.addEventListener('keydown', wake, options);
+  let cancel: () => void;
+  if (typeof target.requestIdleCallback === 'function') {
+    const id = target.requestIdleCallback(prepareSound, { timeout: SOUND_PREPARE.idleTimeoutMs });
+    cancel = () => target.cancelIdleCallback(id);
+  } else {
+    const id = target.setTimeout(prepareSound, SOUND_PREPARE.fallbackMs);
+    cancel = () => target.clearTimeout(id);
+  }
+  return () => {
+    cancel();
+    stopWaking();
+  };
+}
 
 /** `M` toggles the mute from anywhere but a text field; returns the way to stop. */
 export function attachMuteKey(target: Sound = sound): () => void {
