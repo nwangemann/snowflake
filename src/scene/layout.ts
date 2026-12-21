@@ -80,5 +80,16 @@ export const SHADOW = {
   depth: 1,
 } as const;
 
+/**
+ * The unfold: each fold's share of the unfold's time, in opening order (the last fold made
+ * opens first and slowest, each later one quicker), keyed by the plan's number of folds.
+ * Shares do not overlap: one fold finishes opening before the next begins.
+ */
+export const UNFOLD_SHARES: Readonly<Record<number, readonly number[]>> = {
+  2: [1.3, 1.0],
+  3: [1.25, 1.0, 0.8],
+  4: [1.2, 1.0, 0.85, 0.7],
+};
+
 /** Layers in the deepest stack the core can fold (order 12): the paper meshes' instance room. */
 export const MAX_LAYERS = 24;

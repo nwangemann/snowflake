@@ -35,6 +35,7 @@ import {
   THICKNESS,
 } from './layout.ts';
 import { PaperMesh } from './paperMesh.ts';
+import { unfoldThetas } from './reveal.ts';
 import { cameraDistance, fitView, type View, type ViewFrame } from './view.ts';
 
 /** A radial gradient in alpha: opaque out to SHADOW.core of the radius, then easing to clear at the edge. */
@@ -68,6 +69,7 @@ export class Stage {
   private readonly rim: DirectionalLight;
   private plan: FoldPlan | null = null;
   private thetas: number[] = [];
+  private unfold = 0;
   private frame: ViewFrame | null = null;
   private view: View | null = null;
   private width = 1;
@@ -138,13 +140,31 @@ export class Stage {
     this.plan = plan;
     this.paperMesh.setPaper(region, plan);
     if (newPlan) {
-      this.thetas = plan.accordions.map(() => Math.PI);
+      this.unfold = 0;
+      this.thetas = unfoldThetas(plan, 0);
       this.paperMesh.setFold(plan, this.thetas);
       this.refit();
     }
     this.paperGroup.visible = true;
     this.shadow.visible = true;
     this.invalidate();
+  }
+
+  /**
+   * Opens the stack to unfold progress p: 0 folded, 1 flat. The folds open one at
+   * a time, the last made first (see reveal.ts). Only the layers move; the camera stays.
+   */
+  setUnfold(p: number): void {
+    if (!this.plan) return;
+    this.unfold = Math.min(1, Math.max(0, p));
+    this.thetas = unfoldThetas(this.plan, this.unfold);
+    this.paperMesh.setFold(this.plan, this.thetas);
+    this.invalidate();
+  }
+
+  /** The current unfold progress, 0 folded to 1 flat. */
+  getUnfold(): number {
+    return this.unfold;
   }
 
   /** Moves the camera to a view (world coordinates, see view.ts). */
