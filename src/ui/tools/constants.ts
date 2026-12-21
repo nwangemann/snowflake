@@ -87,3 +87,17 @@ export const GUIDES = {
 
 /** The chip's message for a flake that unfolds into `n` pieces. */
 export const piecesText = (n: number): string => `This will unfold into ${n} pieces.`;
+
+/** Surprise (S6.7): the line strokes on over `drawMs`, then the cut happens. */
+export const SURPRISE_DRAW = { drawMs: 350, width: 2 } as const;
+
+/** The arrival cue: after `afterMs` of no input a dotted amber arc sweeps across the rim corner once. */
+export const IDLE_CUE = {
+  afterMs: 6000,
+  dots: 14,
+  dotRadius: 3,
+  /** The sweep takes `sweepMs`; each dot shows for `dotMs` and then fades. */
+  sweepMs: 900,
+  dotMs: 700,
+  opacity: 0.9,
+} as const;

@@ -4,4 +4,5 @@
 
 - A dark winter-night page with the title, ready for the cutting table.
 - A Smooth | Exact switch for the scissors, with the `E` key, remembered between visits.
+- Surprise: one tap or `R` makes a random cut that never lets go of a fold, and a dotted cue shows a first-time visitor where to cut.
 - The paper model: the fold for 3, 4, 5, 6, 8 and 12 arms, cutting with clean-up, smooth and exact stroke fitting, twelve stamps and eight patterns.

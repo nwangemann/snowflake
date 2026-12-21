@@ -1,12 +1,14 @@
-// The tool keys (S5): `S`, `T` and `P` pick a tool, `E` flips Smooth and Exact, `U` unfolds. They act only when no text field
+// The tool keys (S5): `S`, `T` and `P` pick a tool, `E` flips Smooth and Exact, `R` is Surprise, `U` unfolds. They act only when no text field
 // has focus, no modifier is held and `enabled` allows (not while the flake plays, or a menu is open).
 
-import { TOOLS } from '../constants.ts';
+import { SURPRISE, TOOLS } from '../constants.ts';
 import type { Tool } from '../../state/store.ts';
 
 export interface ToolKeyActions {
   setTool: (tool: Tool) => void;
   unfold: () => void;
+  /** `R`: one random cut. */
+  surprise: () => void;
   /** `E`: flips the scissors between Smooth and Exact. */
   toggleMode: () => void;
   enabled: () => boolean;
@@ -25,6 +27,11 @@ export function attachToolKeys(actions: ToolKeyActions): () => void {
     if (key === 'u') {
       event.preventDefault();
       actions.unfold();
+      return;
+    }
+    if (key === SURPRISE.key) {
+      event.preventDefault();
+      actions.surprise();
       return;
     }
     if (key === 'e') {

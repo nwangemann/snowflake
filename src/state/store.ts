@@ -74,6 +74,8 @@ export interface AppState {
   patternAngle: number;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
   settle: () => void;
+  /** Makes one random cut (Surprise); does nothing until the interface has set it. */
+  surprise: () => void;
   history: History;
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
@@ -101,6 +103,7 @@ export interface AppState {
   setTool: (tool: Tool) => void;
   setStampId: (id: StampId) => void;
   setSettle: (settle: () => void) => void;
+  setSurprise: (surprise: () => void) => void;
   setPattern: (
     options: Partial<
       Pick<AppState, 'patternMotif' | 'patternDensity' | 'patternShape' | 'patternAngle'>
@@ -122,6 +125,7 @@ export const useStore = create<AppState>()((set, get) => ({
   patternShape: 'circle',
   patternAngle: 0,
   settle: () => {},
+  surprise: () => {},
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
   revealedThisSession: false,
@@ -185,6 +189,7 @@ export const useStore = create<AppState>()((set, get) => ({
   setTool: (tool) => set({ tool }),
   setStampId: (stampId) => set({ stampId }),
   setSettle: (settle) => set({ settle }),
+  setSurprise: (surprise) => set({ surprise }),
   setPattern: (options) => set(options),
   setScissorsMode: (scissorsMode) => {
     set({ scissorsMode });

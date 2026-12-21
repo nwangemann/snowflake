@@ -1,0 +1,187 @@
+// Surprise on the screen: the one-tap random cut (the line strokes on, then the cut happens) and
+// the arrival cue (a dotted arc sweeps across the rim corner after a quiet spell). Both draw on
+// the SVG overlay in paper coordinates, so a pan or zoom leaves them on the paper.
+
+import { currentPaper, type History } from '../../core/history.ts';
+import type { CutSource } from '../../core/document.ts';
+import { chooseSurprise, cueArc, type Random } from '../../core/surprise.ts';
+import type { Vec2 } from '../../core/symmetry.ts';
+import { colors } from '../../design/tokens.ts';
+import { paperToScreen } from '../../scene/view.ts';
+import { IDLE_CUE, SURPRISE_DRAW } from './constants.ts';
+import type { OverlayPort } from './scissorsOverlay.ts';
+
+const NS = 'http://www.w3.org/2000/svg';
+const num = (v: number): string => (Math.round(v * 100) / 100).toString();
+
+export interface SurpriseDeps {
+  port: OverlayPort;
+  svg: SVGSVGElement;
+  history: () => History;
+  commit: (source: CutSource) => void;
+  /** True while cutting is possible (the flake is not open or playing). */
+  enabled: () => boolean;
+  /** Confirms what another tool still holds pending. */
+  settle: () => void;
+  reducedMotion: () => boolean;
+  random?: Random;
+}
+
+export interface SurpriseControl {
+  /** Makes one random cut; false if nothing was done (busy, not cutting, or no candidate fits). */
+  run: () => boolean;
+  /** Keeps the cue in step with the paper after the view changed. */
+  refresh: () => void;
+  dispose: () => void;
+}
+
+export function createSurprise(deps: SurpriseDeps): SurpriseControl {
+  const random = deps.random ?? Math.random;
+  const root = document.createElementNS(NS, 'g');
+  root.setAttribute('pointer-events', 'none');
+  deps.svg.append(root);
+  let drawing: { guide: Vec2[]; closed: boolean; line: SVGPathElement } | null = null;
+  let animation: Animation | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cueDots: { at: Vec2; el: SVGCircleElement }[] = [];
+
+  const toScreen = (p: Vec2): Vec2 | null => {
+    const frame = deps.port.getFrame();
+    const view = deps.port.getView();
+    return frame && view ? paperToScreen(frame, view, p) : null;
+  };
+
+  const pathOf = (guide: readonly Vec2[], closed: boolean): string => {
+    const pts = guide.map(toScreen);
+    if (pts.some((p) => p === null)) return '';
+    return `M${pts.map((p) => `${num(p![0])} ${num(p![1])}`).join('L')}${closed ? 'Z' : ''}`;
+  };
+
+  const clearLine = (): void => {
+    animation?.cancel();
+    animation = null;
+    drawing?.line.remove();
+    drawing = null;
+  };
+
+  const clearCue = (): void => {
+    for (const d of cueDots) d.el.remove();
+    cueDots = [];
+  };
+
+  const run = (): boolean => {
+    if (drawing || !deps.enabled()) return false;
+    cancelCue();
+    deps.settle();
+    const history = deps.history();
+    const found = chooseSurprise(history.plan, currentPaper(history), random);
+    if (!found) return false;
+    if (deps.reducedMotion()) {
+      deps.commit(found.source);
+      return true;
+    }
+    const line = document.createElementNS(NS, 'path');
+    line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', colors.amber);
+    line.setAttribute('stroke-width', String(SURPRISE_DRAW.width));
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-linejoin', 'round');
+    line.setAttribute('d', pathOf(found.guide, found.closed));
+    root.append(line);
+    drawing = { guide: found.guide, closed: found.closed, line };
+    const length = line.getTotalLength() || 1;
+    line.setAttribute('stroke-dasharray', String(length));
+    const stroke = line.animate([{ strokeDashoffset: length }, { strokeDashoffset: 0 }], {
+      duration: SURPRISE_DRAW.drawMs,
+      easing: 'ease-out',
+      fill: 'forwards',
+    });
+    animation = stroke;
+    void stroke.finished.then(
+      () => {
+        if (animation !== stroke) return;
+        clearLine();
+        // The paper may have changed under the animation (an Undo, an Unfold): then no cut.
+        if (deps.enabled() && deps.history() === history) deps.commit(found.source);
+      },
+      () => {},
+    );
+    return true;
+  };
+
+  // The arrival cue: once, after a quiet spell, while nothing has been cut.
+  let cueDone = false;
+  const cancelCue = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+    cueDone = true;
+    clearCue();
+    removeListeners();
+  };
+  const playCue = (): void => {
+    timer = undefined;
+    if (cueDone || !deps.enabled() || deps.history().doc.cuts.length > 0) return;
+    cueDone = true;
+    removeListeners();
+    const arc = cueArc(deps.history().plan);
+    const { dots, dotRadius, sweepMs, dotMs, opacity } = IDLE_CUE;
+    for (let i = 0; i < dots; i++) {
+      const t = (i / (dots - 1)) * (arc.length - 1);
+      const k = Math.min(arc.length - 2, Math.floor(t));
+      const at: Vec2 = [
+        arc[k]![0] + (arc[k + 1]![0] - arc[k]![0]) * (t - k),
+        arc[k]![1] + (arc[k + 1]![1] - arc[k]![1]) * (t - k),
+      ];
+      const el = document.createElementNS(NS, 'circle');
+      el.setAttribute('r', String(dotRadius));
+      el.setAttribute('fill', colors.amber);
+      el.style.opacity = '0';
+      root.append(el);
+      cueDots.push({ at, el });
+      const keys = deps.reducedMotion()
+        ? [{ opacity: 0 }, { opacity }, { opacity }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity, offset: 0.25 }, { opacity: 0 }];
+      el.animate(keys, {
+        duration: dotMs,
+        delay: (i / (dots - 1)) * (sweepMs - dotMs),
+        fill: 'both',
+      });
+    }
+    placeDots();
+    window.setTimeout(clearCue, sweepMs + 100);
+  };
+  const placeDots = (): void => {
+    for (const { at, el } of cueDots) {
+      const s = toScreen(at);
+      if (!s) continue;
+      el.setAttribute('cx', num(s[0]));
+      el.setAttribute('cy', num(s[1]));
+    }
+  };
+  const quiet = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(playCue, IDLE_CUE.afterMs);
+  };
+  const events = ['pointerdown', 'keydown', 'wheel'] as const;
+  const onInput = (): void => cancelCue();
+  const removeListeners = (): void => {
+    for (const name of events) window.removeEventListener(name, onInput, true);
+  };
+  for (const name of events) window.addEventListener(name, onInput, true);
+  quiet();
+
+  return {
+    run,
+    refresh: () => {
+      if (drawing) drawing.line.setAttribute('d', pathOf(drawing.guide, drawing.closed));
+      placeDots();
+    },
+    dispose: () => {
+      clearTimeout(timer);
+      removeListeners();
+      clearLine();
+      clearCue();
+      root.remove();
+    },
+  };
+}

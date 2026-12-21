@@ -53,6 +53,7 @@ export function Bar() {
           className="control tool"
           aria-label={SURPRISE.label}
           aria-disabled={!SURPRISE.ready}
+          onClick={() => SURPRISE.ready && act().surprise()}
         >
           <SurpriseIcon />
           <span className="label" aria-hidden="true">

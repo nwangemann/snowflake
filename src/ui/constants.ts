@@ -49,7 +49,7 @@ export const SCISSORS_MODES = [
 ] as const;
 
 /** The one-tap random cut; it sits with the tools but is not a tool. */
-export const SURPRISE = { label: 'Surprise', key: 'r', ready: false } as const;
+export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
 
 /** The menu's items; only New works so far. */
 export const MENU_ITEMS = [

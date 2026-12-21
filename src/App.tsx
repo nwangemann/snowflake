@@ -23,6 +23,7 @@ import { Toast } from './ui/Toast.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
 import { createPattern } from './ui/tools/pattern.ts';
+import { createSurprise } from './ui/tools/surprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
@@ -142,12 +143,27 @@ export function App() {
         stamp.settle();
         pattern.settle();
       });
+      const surprise = createSurprise({
+        port,
+        svg: overlay.current,
+        history: () => useStore.getState().history,
+        commit: (source) => useStore.getState().commitCut(source),
+        enabled: () =>
+          fixture === null &&
+          useStore.getState().mode === 'cutting' &&
+          !view.isPlaying() &&
+          view.getUnfold() === 0,
+        settle: () => useStore.getState().settle(),
+        reducedMotion,
+      });
+      store().setSurprise(() => surprise.run());
       setStampTool(stamp);
       const stopView = view.onViewChange(() => {
         guides.redraw();
         scissors.refresh();
         stamp.refresh();
         pattern.refresh();
+        surprise.refresh();
       });
       // The fixture shows a paper the store does not hold, so nothing can be cut there.
       const armed = () => {
@@ -174,6 +190,7 @@ export function App() {
       const stopToolKeys = attachToolKeys({
         setTool: (tool) => store().setTool(tool),
         unfold: () => store().unfold(),
+        surprise: () => store().surprise(),
         toggleMode: () => {
           const { tool, scissorsMode, setScissorsMode } = store();
           if (tool === 'scissors') setScissorsMode(scissorsMode === 'smooth' ? 'exact' : 'smooth');
@@ -205,6 +222,8 @@ export function App() {
       };
       stopStamp = () => {
         store().setSettle(() => {});
+        store().setSurprise(() => {});
+        surprise.dispose();
         stamp.dispose();
         pattern.dispose();
       };
