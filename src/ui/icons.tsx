@@ -89,3 +89,32 @@ export const ConfirmIcon = () => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Icon>
 );
+
+/** The flake glyph's drawing: arm length, where the barbs start and how long they are. */
+const GLYPH = { arm: 10, barbAt: 0.55, barbLength: 3.5, barbSpread: Math.PI / 4 } as const;
+
+const at = (r: number, angle: number): string =>
+  `${(12 + r * Math.cos(angle)).toFixed(2)} ${(12 + r * Math.sin(angle)).toFixed(2)}`;
+
+/** A small snowflake with `n` arms, for the Points choices. */
+export function PointsGlyph({ n }: { n: number }) {
+  const parts: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const base = GLYPH.arm * GLYPH.barbAt;
+    parts.push(`M12 12L${at(GLYPH.arm, a)}`);
+    for (const side of [-1, 1]) {
+      const tip = a + side * (Math.PI - GLYPH.barbSpread);
+      const x = 12 + base * Math.cos(a);
+      const y = 12 + base * Math.sin(a);
+      parts.push(
+        `M${x.toFixed(2)} ${y.toFixed(2)}L${(x + GLYPH.barbLength * Math.cos(tip)).toFixed(2)} ${(y + GLYPH.barbLength * Math.sin(tip)).toFixed(2)}`,
+      );
+    }
+  }
+  return (
+    <Icon>
+      <path d={parts.join('')} />
+    </Icon>
+  );
+}

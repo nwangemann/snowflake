@@ -188,6 +188,30 @@ export class Stage {
     this.invalidate();
   }
 
+  /**
+   * Cross-fades from what is on the canvas now to whatever is drawn next: a copy of the
+   * current frame is laid over the canvas and fades out over `ms`, then goes. Call it just
+   * before `setPaper` for a new order.
+   */
+  crossfade(ms: number): void {
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    this.renderer.render(this.scene, this.camera);
+    const copy = document.createElement('canvas');
+    copy.width = this.canvas.width;
+    copy.height = this.canvas.height;
+    copy.className = this.canvas.className;
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.pointerEvents = 'none';
+    copy.style.opacity = '1';
+    copy.style.transition = `opacity ${ms}ms ease-in-out`;
+    copy.getContext('2d')?.drawImage(this.canvas, 0, 0);
+    parent.insertBefore(copy, this.canvas.nextSibling);
+    void copy.offsetWidth;
+    copy.style.opacity = '0';
+    setTimeout(() => copy.remove(), ms + 60);
+  }
+
   /** Shows a new paper for a fold plan, folded. A new order fits the view afresh. */
   setPaper(region: Region, plan: FoldPlan): void {
     const newPlan = this.plan?.n !== plan.n;

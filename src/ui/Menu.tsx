@@ -1,21 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
-import { MENU_ITEMS } from './constants.ts';
-import { CloseIcon, MenuIcon } from './icons.tsx';
+import { CLASSIC_ORDER, MENU_ITEMS } from './constants.ts';
+import { CloseIcon, MenuIcon, PointsGlyph } from './icons.tsx';
 
 /**
  * The menu button and its panel, a modal `<dialog>`: it traps focus while open, closes on Esc or
- * a tap outside, and hands focus back to the button. Only New does anything so far.
+ * a tap outside, and hands focus back to the button. New starts a fresh sheet; Points changes the fold order.
  */
 export function Menu() {
   const dialog = useRef<HTMLDialogElement>(null);
   const startNew = useStore((s) => s.startNew);
+  const setPoints = useStore((s) => s.setPoints);
+  const order = useStore((s) => s.history.doc.n);
+  const [view, setView] = useState<'list' | 'points'>('list');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
-  const close = () => dialog.current?.close();
   // The panel must not stay open over the reveal.
   useEffect(() => {
     if (chromeHidden) dialog.current?.close();
   }, [chromeHidden]);
+  const close = () => dialog.current?.close();
+  const choose = (n: (typeof OFFERED_ORDERS)[number]) => {
+    setPoints(n);
+    close();
+  };
   return (
     <>
       <button
@@ -23,7 +31,10 @@ export function Menu() {
         className="control menu-button"
         aria-label="Menu"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          setView('list');
+          dialog.current?.showModal();
+        }}
       >
         <MenuIcon />
       </button>
@@ -36,24 +47,54 @@ export function Menu() {
         <button type="button" className="control menu-close" aria-label="Close" onClick={close}>
           <CloseIcon />
         </button>
-        <ul>
-          {MENU_ITEMS.map(({ id, label, ready }) => (
-            <li key={id}>
-              <button
-                type="button"
-                className="control menu-item"
-                aria-disabled={!ready}
-                onClick={() => {
-                  if (!ready) return;
-                  if (id === 'new') startNew();
-                  close();
-                }}
-              >
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {view === 'points' ? (
+          <section aria-label="Points">
+            <p className="menu-heading">Points</p>
+            <ul className="menu-points">
+              {OFFERED_ORDERS.map((n) => (
+                <li key={n}>
+                  <button
+                    type="button"
+                    className="control menu-point"
+                    aria-label={`${n} points${n === CLASSIC_ORDER ? ', classic' : ''}`}
+                    aria-pressed={n === order}
+                    onClick={() => choose(n)}
+                  >
+                    <PointsGlyph n={n} />
+                    <span>{n}</span>
+                    {n === CLASSIC_ORDER && <small>classic</small>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="control menu-item" onClick={() => setView('list')}>
+              Back
+            </button>
+          </section>
+        ) : (
+          <ul>
+            {MENU_ITEMS.map(({ id, label, ready }) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  className="control menu-item"
+                  aria-disabled={!ready}
+                  onClick={() => {
+                    if (!ready) return;
+                    if (id === 'points') {
+                      setView('points');
+                      return;
+                    }
+                    if (id === 'new') startNew();
+                    close();
+                  }}
+                >
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </dialog>
     </>
   );

@@ -22,6 +22,7 @@ import type { StampId } from '../core/stamps.ts';
 import type { SymmetryOrder } from '../core/symmetry.ts';
 import type { Stage } from '../scene/Stage.ts';
 import type { StrokeMode } from '../core/stroke.ts';
+import { POINTS_FADE_MS } from '../ui/constants.ts';
 import { DEFAULT_SCISSORS_MODE } from '../ui/tools/constants.ts';
 import { AUTOSAVE_MS, INTRO_SEEN_KEY, SCISSORS_MODE_KEY } from './constants.ts';
 import { loadWork, saveWork } from './db.ts';
@@ -95,6 +96,11 @@ export interface AppState {
   newSnowflake: () => void;
   /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
   startNew: (n?: SymmetryOrder) => void;
+  /**
+   * Changes the fold order from the menu. With no cuts the sheet simply changes; with cuts it
+   * starts a new one and offers Undo. The same order does nothing.
+   */
+  setPoints: (n: SymmetryOrder) => void;
   /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
   undoNew: () => void;
   /** Lets go of the replaced sheet (the toast ran out). */
@@ -179,6 +185,10 @@ export const useStore = create<AppState>()((set, get) => ({
     const work = canUndo(before) || canRedo(before);
     set({ history: after, discarded: work ? { before, after } : null, revealedThisSession: false });
   },
+  setPoints: (n) => {
+    if (get().mode !== 'cutting' || n === get().history.doc.n) return;
+    get().startNew(n);
+  },
   undoNew: () => {
     const { discarded, history } = get();
     if (get().mode === 'cutting' && discarded && discarded.after === history)
@@ -218,6 +228,10 @@ export function connectStage(stage: Stage, reducedMotion: () => boolean): () => 
   return useStore.subscribe((state, prev) => {
     if (state.mode !== prev.mode) playMode(stage, state.mode, prev.revealedThisSession);
     if (state.history === prev.history) return;
+    // A new fold order shows as a cross-fade, not a cut (nothing moves under reduced motion).
+    if (state.history.doc.n !== prev.history.doc.n && state.mode === 'cutting') {
+      if (!reducedMotion()) stage.crossfade(POINTS_FADE_MS);
+    }
     ticket += 1;
     const mine = ticket;
     // A fade still running is cut short: the paper it was heading for is shown first.

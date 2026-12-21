@@ -658,3 +658,44 @@ button:focus-visible {
     width: min(720px, calc(100% - 520px));
   }
 }
+
+/* Menu → Points: the five fold orders as flake glyphs. */
+.menu-heading {
+  margin: 44px 0 4px;
+  padding: 0 16px;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.menu-points {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.menu .menu-points {
+  margin-top: 0;
+}
+
+.menu-point {
+  position: relative;
+  width: 100%;
+  min-height: 64px;
+  flex-direction: column;
+  gap: 0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.menu-point small {
+  font-size: 0.65rem;
+  color: var(--amber, var(--ink));
+}
+
+.menu-point[aria-pressed='true'] {
+  background: rgba(255, 244, 230, 0.12);
+  outline: 1px solid var(--amber, var(--ink));
+}

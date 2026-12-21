@@ -9,6 +9,12 @@ export const TOAST = {
   undoNewMs: 8000,
 } as const;
 
+/** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
+export const POINTS_FADE_MS = 400;
+
+/** The order marked "classic" in the Points choices; the first sheet is folded to it. */
+export const CLASSIC_ORDER = 6;
+
 /** The bar sizes as CSS custom properties, so the style sheet and the paper's fit share one source. */
 export const BAR_VARS = {
   '--bar-bottom': `${BARS.bottom}px`,
@@ -51,10 +57,10 @@ export const SCISSORS_MODES = [
 /** The one-tap random cut; it sits with the tools but is not a tool. */
 export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
 
-/** The menu's items; only New works so far. */
+/** The menu's items; Points opens the order choices. */
 export const MENU_ITEMS = [
   { id: 'new', label: 'New', ready: true },
-  { id: 'points', label: 'Points', ready: false },
+  { id: 'points', label: 'Points', ready: true },
   { id: 'sound', label: 'Sound', ready: false },
   { id: 'shelf', label: 'Shelf', ready: false },
   { id: 'about', label: 'About', ready: false },
