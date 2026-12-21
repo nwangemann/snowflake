@@ -22,3 +22,9 @@ Load the `web-stack` skill first (a user-level skill, kept outside this reposito
 The repo's `.claude/launch.json` defines `snowflake-web` (dev server, port 5185) and `snowflake-build` (production build, port 4199). Playwright uses 4200.
 
 ## Gotchas
+
+- `src/core` is written and tested (fold, cutting, fitting, stamps, patterns). Read a module's header before using it; do not rewrite one to make a step easier.
+- `clipper2-ts` works on integers: convert with `toRegion` / `toRings` from `core/paper.ts`, never pass paper-unit floats to it.
+- A reflected ring must be reversed before it goes into a union (the fill rule is non-zero), as `mirrorA` does.
+- Vitest compares `-0` and `0` as different in `toEqual`: add `+ 0` to rounded values.
+- To look at core output without the app: build an SVG string in a scratch script, then screenshot it with the installed Playwright (`chromium.launch()`, `page.setContent`, `page.screenshot`), importing `@playwright/test` by its absolute path in `node_modules`.
