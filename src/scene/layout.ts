@@ -114,13 +114,29 @@ export const REVEAL_FIT_MARGIN = 0.14;
 export const REVEAL_LIFT = 0.25;
 
 /**
- * The reveal's segments in seconds, and the turn the lift makes about the screen's vertical
- * axis, in radians. The first reveal of a session runs 7.0 s with a whole turn; later ones
- * run 2.6 s with a half turn.
+ * The reveal's segments in seconds, the turn the lift makes about the screen's vertical
+ * axis, in radians, and when the snow burst leaves, in seconds into the lift. The first reveal
+ * of a session runs 7.0 s with a whole turn and the burst at 4.6 s; later ones run 2.6 s with
+ * a half turn and the burst at the same share of their shorter lift.
  */
 export const REVEAL_TIMING = {
-  first: { hush: 0.4, unfold: 3.5, lift: 1.5, present: 1.6, turn: 2 * Math.PI },
-  later: { hush: 0.2, unfold: 1.4, lift: 0.6, present: 0.4, turn: Math.PI },
+  first: { hush: 0.4, unfold: 3.5, lift: 1.5, present: 1.6, turn: 2 * Math.PI, burst: 0.7 },
+  later: { hush: 0.2, unfold: 1.4, lift: 0.6, present: 0.4, turn: Math.PI, burst: 0.28 },
+} as const;
+
+/**
+ * The reveal's look channels at rest, where the reveal and the fold-back hold them until they
+ * are animated: the flake's scale, the rim and key light intensities (as in LIGHTS), the
+ * shadow as a share of SHADOW.alpha, the backdrop's blend (0 "table", 1 "window") and the
+ * lamp pool's radius as a multiple of LAMP_RADIUS_SHARE.
+ */
+export const REVEAL_LOOK = {
+  scale: 1,
+  rim: LIGHTS.rim.intensity,
+  key: LIGHTS.key.intensity,
+  shadow: 1,
+  backdropBlend: 0,
+  lampRadius: 1,
 } as const;
 
 /**

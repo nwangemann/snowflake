@@ -14,7 +14,10 @@
 // drawn frame steps it by the frame's time and asks for the next frame; when
 // it ends the loop stops and its promise resolves. Both ease the camera
 // between the cutting view and the reveal's path, so neither starts or ends
-// with a jump.
+// with a jump. Each reads its timeline (`revealFrame`, `foldBackFrame`), applies
+// the channels the stage owns, and publishes every frame and each cue it passes
+// to `onReveal` listeners, so the rest of the app follows the same clock.
+// `finishReveal` jumps a playing one to its end.
 
 import {
   Color,
@@ -42,7 +45,6 @@ import {
   LIGHTS,
   MAX_PIXEL_RATIO,
   PRESENT,
-  REVEAL_TIMING,
   SHADOW,
   THICKNESS,
 } from './layout.ts';
@@ -50,23 +52,37 @@ import { PaperMesh } from './paperMesh.ts';
 import { PresentPose } from './present.ts';
 import { Scraps } from './scraps.ts';
 import {
-  easeInOutCubic,
   foldBackCamera,
+  foldBackFrame,
   foldBackPath,
-  foldBackPose,
+  restingFoldBackFrame,
+  restingRevealFrame,
   revealCamera,
+  revealCues,
+  revealEnd,
+  revealFrame,
   revealPath,
-  revealPose,
   unfoldThetas,
+  type FoldBackFrame,
+  type FoldBackFrameEvent,
   type FoldBackStart,
+  type RevealCueEvent,
+  type RevealEvent,
+  type RevealFrame,
+  type RevealFrameEvent,
   type RevealKind,
+  type RevealLook,
   type RevealPath,
 } from './reveal.ts';
 import { cameraDistance, fitView, type View, type ViewFrame } from './view.ts';
 
-/** One running animation: stepped at t seconds from its first frame; returns true when done. */
+/**
+ * One running animation: stepped at t seconds from its first frame; returns true when done,
+ * which it is from `duration` on.
+ */
 interface Animation {
   start: number;
+  duration: number;
   step: (t: number) => boolean;
   resolve: () => void;
 }
@@ -105,6 +121,7 @@ export class Stage {
   private readonly shadowMap = shadowTexture();
   private readonly shadow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly rim: DirectionalLight;
+  private readonly key: DirectionalLight;
   private plan: FoldPlan | null = null;
   private thetas: number[] = [];
   private unfold = 0;
@@ -127,6 +144,10 @@ export class Stage {
   /** The open flake's pose while it is looked at; null unless `beginPresent` is on. */
   private present: PresentPose | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly revealListeners = new Set<(event: RevealEvent) => void>();
+  /** Kept and filled in place while playing, so the render loop allocates nothing. */
+  private readonly revealOut: RevealFrame = restingRevealFrame();
+  private readonly foldBackOut: FoldBackFrame = restingFoldBackFrame();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -148,11 +169,11 @@ export class Stage {
     );
     hemisphereLight.position.set(...hemisphere.position);
     this.scene.add(hemisphereLight);
-    const keyLight = new DirectionalLight(new Color(key.color), key.intensity);
-    keyLight.position.set(...key.position);
+    this.key = new DirectionalLight(new Color(key.color), key.intensity);
+    this.key.position.set(...key.position);
     this.rim = new DirectionalLight(new Color(colors.iceBlue), rim.intensity);
     this.rim.position.set(...rim.position);
-    this.scene.add(keyLight, this.rim);
+    this.scene.add(this.key, this.rim);
 
     this.shadow = new Mesh(
       new PlaneGeometry(1, 1),
@@ -223,6 +244,7 @@ export class Stage {
       this.paperMesh.setFold(plan, this.thetas);
       this.flakeGroup.position.set(0, 0, 0);
       this.flakeGroup.rotation.set(0, 0, 0);
+      this.applyLook(restingRevealFrame());
       this.cameraMode = 'view';
       this.refit();
     }
@@ -299,15 +321,28 @@ export class Stage {
    * Plays the reveal from the folded stack, starting from wherever the camera is: the
    * hush eases it onto the reveal's path, then the stack unfolds, rises and turns. Resolves
    * when the lift ends, face-on (the Present state begins there). The cutting view is
-   * sent home, so `foldBack` returns to it.
+   * sent home, so `foldBack` returns to it. Every frame and each cue is published to the
+   * `onReveal` listeners.
    */
   playReveal(kind: RevealKind): Promise<void> {
     const plan = this.plan;
     if (!plan) return Promise.resolve();
     this.settle();
     this.endPresent();
-    const timing = REVEAL_TIMING[kind];
-    const end = timing.hush + timing.unfold + timing.lift;
+    const end = revealEnd(kind);
+    const cues: RevealCueEvent[] = revealCues(kind, plan).map((cue) => ({
+      type: 'cue',
+      kind,
+      cue,
+    }));
+    const event: RevealFrameEvent = {
+      type: 'frame',
+      timeline: 'reveal',
+      kind,
+      t: 0,
+      frame: this.revealOut,
+    };
+    let next = 0;
     const { x, y, z } = this.camera.position;
     this.applyReveal(kind, 0);
     const rest = {
@@ -317,13 +352,17 @@ export class Stage {
     };
     this.aim(x, y, z);
     this.view = fitView(plan, this.width, this.height).view;
-    return this.animate((t) => {
-      if (t < timing.hush) {
-        const f = easeInOutCubic(t / timing.hush);
+    return this.animate(end, (t) => {
+      const at = Math.min(t, end);
+      const frame = this.applyReveal(kind, at);
+      // During the hush the camera eases from where it was onto the path.
+      if (frame.hush < 1) {
+        const f = frame.hush;
         this.aim(lerp(x, rest.x, f), lerp(y, rest.y, f), lerp(z, rest.z, f));
-        return false;
       }
-      this.applyReveal(kind, Math.min(t, end));
+      while (next < cues.length && cues[next]!.cue.t <= at) this.publish(cues[next++]!);
+      event.t = at;
+      this.publish(event);
       return t >= end;
     });
   }
@@ -332,6 +371,7 @@ export class Stage {
    * Folds the flake back into the stack (Keep cutting): it turns face-on and comes down
    * while the folds close in reverse order, and the camera eases from the reveal's path
    * back to the cutting view. Resolves when the stack is folded and the view is home.
+   * Every frame is published to the `onReveal` listeners.
    */
   foldBack(): Promise<void> {
     const plan = this.plan;
@@ -355,22 +395,65 @@ export class Stage {
       { cx: x, cy: y, distance: z },
       { cx: view.cx, cy: view.cy, distance: cameraDistance(frame, view) },
     );
-    return this.animate((t) => {
-      const pose = foldBackPose(start, t);
+    const duration = FOLD_BACK_TIMING.duration;
+    const event: FoldBackFrameEvent = {
+      type: 'frame',
+      timeline: 'foldBack',
+      t: 0,
+      frame: this.foldBackOut,
+    };
+    return this.animate(duration, (t) => {
+      const at = Math.min(t, duration);
+      const pose = foldBackFrame(start, at, this.foldBackOut);
       this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
       this.flakeGroup.position.z = pose.lift;
+      this.applyLook(pose);
       this.unfold = pose.p;
       this.thetas = unfoldThetas(plan, pose.p);
       this.paperMesh.setFold(plan, this.thetas);
-      const camera = foldBackCamera(plan, path, pose, this.thetas, t);
+      const camera = foldBackCamera(plan, path, pose, this.thetas, at);
       this.aim(camera.cx, camera.cy, camera.distance);
-      if (t < FOLD_BACK_TIMING.duration) return false;
+      event.t = at;
+      if (t < duration) {
+        this.publish(event);
+        return false;
+      }
       this.flakeGroup.rotation.set(0, 0, 0);
       this.cameraMode = 'view';
       this.placeCamera();
       this.notifyView();
+      this.publish(event);
       return true;
     });
+  }
+
+  /**
+   * Jumps the reveal or the fold-back that is playing to its end state: every cue not yet
+   * passed is published, in order, then the last frame, and its promise resolves. Does
+   * nothing when neither plays.
+   */
+  finishReveal(): void {
+    const playing = this.animation;
+    if (!playing) return;
+    this.stepping = true;
+    playing.step(playing.duration);
+    this.stepping = false;
+    this.animation = null;
+    playing.resolve();
+    this.invalidate();
+  }
+
+  /**
+   * Calls `listener` with every frame of the reveal and the fold-back while they play, and
+   * with each reveal cue as it is passed (see `RevealEvent`). Returns a function that removes it.
+   */
+  onReveal(listener: (event: RevealEvent) => void): () => void {
+    this.revealListeners.add(listener);
+    return () => this.revealListeners.delete(listener);
+  }
+
+  private publish(event: RevealEvent): void {
+    for (const listener of this.revealListeners) listener(event);
   }
 
   /**
@@ -454,11 +537,23 @@ export class Stage {
     return this.animation !== null;
   }
 
-  private applyReveal(kind: RevealKind, t: number): void {
-    const pose = revealPose(kind, t);
-    this.flakeGroup.position.z = pose.lift;
-    this.flakeGroup.rotation.set(0, pose.yaw, 0);
-    this.openTo(pose.p);
+  /** Puts the flake, the look and the camera where the reveal is at t; returns the frame. */
+  private applyReveal(kind: RevealKind, t: number): RevealFrame {
+    if (!this.plan) return this.revealOut;
+    const frame = revealFrame(kind, this.plan, t, this.revealOut);
+    this.flakeGroup.position.z = frame.lift;
+    this.flakeGroup.rotation.set(0, frame.yaw, 0);
+    this.applyLook(frame);
+    this.openTo(frame.p);
+    return frame;
+  }
+
+  /** The look channels the stage owns: the flake's scale, the lights and the shadow. */
+  private applyLook(look: RevealLook): void {
+    this.flakeGroup.scale.setScalar(look.scale);
+    this.rim.intensity = look.rim;
+    this.key.intensity = look.key;
+    this.shadow.material.opacity = SHADOW.alpha * look.shadow;
   }
 
   /** Turns the flake about the screen's vertical (yaw) and horizontal (pitch) axes, in radians. */
@@ -528,9 +623,9 @@ export class Stage {
   }
 
   /** Starts an animation on the render loop; it replaces any that is playing. */
-  private animate(step: (t: number) => boolean): Promise<void> {
+  private animate(duration: number, step: (t: number) => boolean): Promise<void> {
     return new Promise((resolve) => {
-      this.animation = { start: -1, step, resolve };
+      this.animation = { start: -1, duration, step, resolve };
       this.invalidate();
     });
   }

@@ -14,11 +14,16 @@
 // included, so the paper never leaves the frame. The height is planned once per
 // sheet and screen (`revealPath`) so it pulls back in one smooth breath.
 //
-// `revealPose` is the timeline as a function of time: hush (still folded),
-// unfold, then the lift, where the flat flake rises toward the camera and turns
-// about the screen's vertical axis, easing out, to end face-on.
+// The reveal is one timeline, a function of time from the tap. `revealFrame` gives
+// every channel at a moment: the hush (still folded, the camera easing onto the
+// path), the unfold, then the lift, where the flat flake rises toward the camera
+// and turns about the screen's vertical axis, easing out, to end face-on; and the
+// look (scale, lights, shadow, backdrop, lamp), at its resting values where the
+// reveal does not animate it yet (REVEAL_LOOK). `revealCues` lists the moments
+// something happens once: the hush begins, each fold ends, the snow burst, the
+// Present state. The stage applies the frames and publishes frames and cues.
 //
-// Folding back runs the other way in 0.9 s (`foldBackPose`): the flake turns
+// Folding back runs the other way in 0.9 s (`foldBackFrame`): the flake turns
 // face-on and comes down while the folds close, first opened last. Its camera
 // (`foldBackPath`) glides from where it is to the cutting view, pulling back
 // only as far as the closing layers need to stay inside the screen.
@@ -39,6 +44,7 @@ import {
   REVEAL_CAMERA_SMOOTHING,
   REVEAL_FIT_MARGIN,
   REVEAL_LIFT,
+  REVEAL_LOOK,
   REVEAL_TIMING,
   THICKNESS,
   UNFOLD_SHARES,
@@ -57,15 +63,50 @@ export interface RevealCamera {
   distance: number;
 }
 
-/** The reveal at one moment, apart from the camera. */
-export interface RevealPose {
+/**
+ * How the flake and its surroundings look at a moment of the reveal or the fold-back, apart
+ * from where things are: the stage applies the first four, the backdrop reads the last two.
+ */
+export interface RevealLook {
+  /** The whole flake's scale; 1 is its own size. */
+  scale: number;
+  /** Intensity of the cool rim light from behind. */
+  rim: number;
+  /** Intensity of the key light. */
+  key: number;
+  /** The shadow under the paper, as a share of its full opacity (SHADOW.alpha). */
+  shadow: number;
+  /** The backdrop's cross-fade, 0 "table" to 1 "window". */
+  backdropBlend: number;
+  /** The lamp pool's radius, as a multiple of its resting radius. */
+  lampRadius: number;
+}
+
+/** The reveal at one moment: every channel, apart from the camera, which the stage plans. */
+export interface RevealFrame extends RevealLook {
   /** Unfold progress, 0 folded to 1 flat. */
   p: number;
   /** How far the flake has risen toward the camera, in paper units. */
   lift: number;
   /** The flake's turn about the screen's vertical axis, in radians; 0 is face-on. */
   yaw: number;
+  /**
+   * The camera's eased progress during the hush from wherever it was to the reveal's path,
+   * 0 to 1; 1 from the end of the hush on.
+   */
+  hush: number;
 }
+
+/** Something that happens once in a reveal, at `t` seconds from the tap. */
+export type RevealCue =
+  /** The tap: controls go, the hush begins. */
+  | { type: 'hush'; t: number }
+  /** A fold has finished opening; `index` counts in opening order from 0. */
+  | { type: 'foldEnd'; t: number; index: number }
+  /** The snow burst leaves from behind the flake. */
+  | { type: 'burst'; t: number }
+  /** The lift has ended face-on: the Present state begins. */
+  | { type: 'present'; t: number };
 
 const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 
@@ -296,14 +337,67 @@ export function revealDuration(kind: RevealKind): number {
   return t.hush + t.unfold + t.lift + t.present;
 }
 
-/** The reveal at time t seconds from the tap: unfold progress, lift and turn. */
-export function revealPose(kind: RevealKind, t: number): RevealPose {
+/** When the reveal's animation ends, in seconds from the tap: the end of the lift. */
+export function revealEnd(kind: RevealKind): number {
+  const t = REVEAL_TIMING[kind];
+  return t.hush + t.unfold + t.lift;
+}
+
+/** A frame with every channel at rest, to fill in place. */
+export function restingRevealFrame(): RevealFrame {
+  return { p: 0, lift: 0, yaw: 0, hush: 0, ...REVEAL_LOOK };
+}
+
+/** Puts the look channels at their resting values into `out`. */
+function restLook(out: RevealLook): void {
+  out.scale = REVEAL_LOOK.scale;
+  out.rim = REVEAL_LOOK.rim;
+  out.key = REVEAL_LOOK.key;
+  out.shadow = REVEAL_LOOK.shadow;
+  out.backdropBlend = REVEAL_LOOK.backdropBlend;
+  out.lampRadius = REVEAL_LOOK.lampRadius;
+}
+
+/**
+ * The reveal at t seconds from the tap, for a plan: every channel. Fills `out` when given (the
+ * stage passes one it keeps, so playing allocates nothing), else a new frame.
+ */
+export function revealFrame(
+  kind: RevealKind,
+  _plan: FoldPlan,
+  t: number,
+  out: RevealFrame = restingRevealFrame(),
+): RevealFrame {
   const timing = REVEAL_TIMING[kind];
-  const p = clamp01((t - timing.hush) / timing.unfold);
   const rise = easeOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift));
+  out.p = clamp01((t - timing.hush) / timing.unfold);
+  out.lift = REVEAL_LIFT * rise;
   // A whole turn ends where it began; any other ends at its own angle.
-  const yaw = rise === 1 ? timing.turn % (2 * Math.PI) : timing.turn * rise;
-  return { p, lift: REVEAL_LIFT * rise, yaw };
+  out.yaw = rise === 1 ? timing.turn % (2 * Math.PI) : timing.turn * rise;
+  out.hush = t < timing.hush ? easeInOutCubic(clamp01(t / timing.hush)) : 1;
+  restLook(out);
+  return out;
+}
+
+/**
+ * The reveal's cues for a plan, in the order they happen: the hush at the tap, the end of each
+ * fold's opening (at the same shares of the unfold as `unfoldThetas`), the snow burst during
+ * the lift, and the Present state at the end of the lift.
+ */
+export function revealCues(kind: RevealKind, plan: FoldPlan): RevealCue[] {
+  const timing = REVEAL_TIMING[kind];
+  const folds = plan.accordions.length;
+  const shares = unfoldShares(plan).slice(0, folds);
+  const total = shares.reduce((a, b) => a + b, 0);
+  const cues: RevealCue[] = [{ type: 'hush', t: 0 }];
+  let end = 0;
+  for (let index = 0; index < folds; index++) {
+    end = index === folds - 1 ? 1 : end + shares[index]! / total;
+    cues.push({ type: 'foldEnd', t: timing.hush + timing.unfold * end, index });
+  }
+  cues.push({ type: 'burst', t: timing.hush + timing.unfold + timing.burst });
+  cues.push({ type: 'present', t: revealEnd(kind) });
+  return cues;
 }
 
 /** Where folding back starts from: the pose the flake is in when it begins. */
@@ -314,14 +408,22 @@ export interface FoldBackStart {
   pitch: number;
 }
 
-/** The fold-back at one moment: the flake's pose, and how far the camera is on its way home. */
-export interface FoldBackPose {
+/**
+ * The fold-back at one moment: the flake's pose, how far the camera is on its way home, and
+ * the same look channels as the reveal.
+ */
+export interface FoldBackFrame extends RevealLook {
   p: number;
   lift: number;
   yaw: number;
   pitch: number;
   /** The camera's progress from where it started to the cutting view, 0 to 1. */
   home: number;
+}
+
+/** A fold-back frame with every channel at rest, to fill in place. */
+export function restingFoldBackFrame(): FoldBackFrame {
+  return { p: 0, lift: 0, yaw: 0, pitch: 0, home: 0, ...REVEAL_LOOK };
 }
 
 /** Eased progress, 0 to 1, of time t through a window [from, to] in seconds. */
@@ -331,20 +433,25 @@ function windowed(t: number, [from, to]: readonly [number, number]): number {
 
 /**
  * The fold-back at t seconds: the flake turns to the nearest face-on angle and comes down,
- * and the folds close in reverse order while the camera heads home (FOLD_BACK_TIMING).
+ * and the folds close in reverse order while the camera heads home (FOLD_BACK_TIMING). Fills
+ * `out` when given, else a new frame.
  */
-export function foldBackPose(start: FoldBackStart, t: number): FoldBackPose {
+export function foldBackFrame(
+  start: FoldBackStart,
+  t: number,
+  out: FoldBackFrame = restingFoldBackFrame(),
+): FoldBackFrame {
   const timing = FOLD_BACK_TIMING;
   const face = windowed(t, timing.turn);
   const fold = windowed(t, timing.fold);
   const faceOn = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
-  return {
-    p: start.p * (1 - fold),
-    lift: start.lift * (1 - windowed(t, timing.lower)),
-    yaw: start.yaw + (faceOn - start.yaw) * face,
-    pitch: start.pitch * (1 - face),
-    home: windowed(t, timing.camera),
-  };
+  out.p = start.p * (1 - fold);
+  out.lift = start.lift * (1 - windowed(t, timing.lower));
+  out.yaw = start.yaw + (faceOn - start.yaw) * face;
+  out.pitch = start.pitch * (1 - face);
+  out.home = windowed(t, timing.camera);
+  restLook(out);
+  return out;
 }
 
 /** The camera's plan for one fold-back: where it starts, where it ends, its heights over time. */
@@ -406,7 +513,7 @@ export function foldBackPath(
   const glide = new Float64Array(samples + 1);
   const need = new Float64Array(samples + 1);
   for (let i = 0; i <= samples; i++) {
-    const pose = foldBackPose(start, (i / samples) * FOLD_BACK_TIMING.duration);
+    const pose = foldBackFrame(start, (i / samples) * FOLD_BACK_TIMING.duration);
     glide[i] = from.distance + (to.distance - from.distance) * pose.home;
     const target = foldBackTarget(partial, pose.home);
     const thetas = unfoldThetas(plan, pose.p);
@@ -453,7 +560,7 @@ export function foldBackPath(
 export function foldBackCamera(
   plan: FoldPlan,
   path: FoldBackPath,
-  pose: FoldBackPose,
+  pose: FoldBackFrame,
   thetas: readonly number[],
   t: number,
 ): RevealCamera {
@@ -466,4 +573,35 @@ export function foldBackCamera(
   if (at >= last) return { cx, cy, distance: path.to.distance };
   const distance = Math.max(planned, screenNeed(plan, path, thetas, pose.lift, [cx, cy]));
   return { cx, cy, distance };
+}
+
+/**
+ * What the stage publishes while the reveal or the fold-back plays (`Stage.onReveal`): every
+ * frame drawn, and each reveal cue as it is passed, once and in order, before the frame that
+ * passed it. A frame event is reused from frame to frame: read it during the call, do not keep it.
+ */
+export type RevealEvent = RevealFrameEvent | FoldBackFrameEvent | RevealCueEvent;
+
+/** A frame of the reveal, at `t` seconds from the tap. */
+export interface RevealFrameEvent {
+  type: 'frame';
+  timeline: 'reveal';
+  kind: RevealKind;
+  t: number;
+  frame: RevealFrame;
+}
+
+/** A frame of the fold-back, at `t` seconds from its start. */
+export interface FoldBackFrameEvent {
+  type: 'frame';
+  timeline: 'foldBack';
+  t: number;
+  frame: FoldBackFrame;
+}
+
+/** A reveal cue, as the reveal passes it. */
+export interface RevealCueEvent {
+  type: 'cue';
+  kind: RevealKind;
+  cue: RevealCue;
 }

@@ -6,11 +6,13 @@
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
 //   when the mode leaves cutting, and all of them follow the view.
-// It knows the stage only through `StagePort`, so the interface layer imports no three.js.
+// It knows the stage only through `StagePort`, so the interface layer imports no three.js. The
+// reveal's frames and cues (`StagePort.onReveal`) are the one clock for whatever follows it.
 
 import { changeBetween, currentPaper, type History } from '../core/history.ts';
 import type { Region } from '../core/paper.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
+import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
 import { POINTS_FADE_MS } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
@@ -22,10 +24,14 @@ export interface StagePort {
   crossfade: (ms: number) => void;
   dropScraps: (pieces: Region[], reduced: boolean) => void;
   returnScraps: (pieces: Region[]) => Promise<void>;
-  playReveal: (kind: 'first' | 'later') => Promise<void>;
+  playReveal: (kind: RevealKind) => Promise<void>;
   beginPresent: () => void;
   foldBack: () => Promise<void>;
+  /** Jumps the reveal or the fold-back that is playing to its end; its promise resolves. */
+  finishReveal: () => void;
   onViewChange: (listener: () => void) => () => void;
+  /** Every frame of the reveal and the fold-back, and each reveal cue as it is passed. */
+  onReveal: (listener: (event: RevealEvent) => void) => () => void;
 }
 
 /** Something on the overlay that follows the view and can be stopped, but is not a tool. */
