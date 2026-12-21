@@ -10,6 +10,16 @@ Requires Node 24 or newer and npm.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
 - `npm run format`: format everything with Prettier.
 
+## Screenshots
+
+`node scripts/shots.mjs --out <dir>` starts the dev server on a free port, opens headless Chromium on the GPU and writes one PNG per size into `<dir>` (`desktop.png`, `phone.png`, `landscape.png` by default).
+
+- `--sizes 1280x800,390x844,844x390`: the sizes, `W×H` in CSS pixels. Sizes under 900 px wide are shot at device pixel ratio 2.
+- `--url <query>`: appended to the app's URL, such as `?fixture=6`.
+- `--do <module>`: a module whose default export `async (page, size) => {}` drives the page before each shot.
+
+The script waits for `window.__snow` (the script handle, on in the dev server and with `?debug`) and two frames before it shoots.
+
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.

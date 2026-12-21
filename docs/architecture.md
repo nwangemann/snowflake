@@ -34,7 +34,12 @@ Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
 
 - `scene/layout.ts`: paper thickness, bar sizes, the paper zone and other scene numbers.
 - `scene/backdrop.ts`: `paintBackdrop` draws the night ground, the lamp pool, the vignette and a fine grain on a 2D canvas. Every colour inside the paper zone is held to a luminance that keeps paper at 12:1 or more.
+- `scene/view.ts`: the cutting view. `fitView` fits the wedge, point down, into the screen area the control bars leave free (`barInsets`); `screenToPaper` and `paperToScreen` are the one exact map between CSS pixels and paper coordinates that the overlay and every tool use. Pure arithmetic, unit-tested.
 - `App.tsx` stacks four full-screen layers: backdrop canvas, stage canvas, SVG overlay and the controls root. Canvases follow the window size and the device pixel ratio (at most 2).
+
+## Script handle
+
+`debug.ts` sets `window.__snow` in the dev server, or when the URL carries `?debug`, and other modules add the objects scripts need to it (`exposeDebug`). Browser tests and the screenshot script read state and drive the stage through it. In a normal visit nothing is exposed.
 
 ## Design
 
@@ -43,5 +48,5 @@ Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
 
 ## Testing
 
-- Unit tests (Vitest) sit beside the modules they cover in `src/core` and `src/design` as `*.test.ts`.
+- Unit tests (Vitest) sit beside the modules they cover in `src/core` and `src/design` as `*.test.ts`, and `scene/view.test.ts` covers the screen ↔ paper round trip.
 - Browser tests (Playwright) in `e2e/` run against the production build.

@@ -31,3 +31,6 @@ export const FIT_MARGIN_SHARE = 0.12;
 
 /** Camera vertical field of view, in degrees. */
 export const CAMERA_FOV_DEG = 30;
+
+/** Viewport width from which the tools sit in a left rail instead of a bottom bar. */
+export const DESKTOP_MIN_WIDTH = 900;

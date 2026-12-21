@@ -15,6 +15,12 @@
       }
     ],
     "react/react-in-jsx-scope": "off",
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allow": ["__snow"]
+      }
+    ],
     "import/no-unassigned-import": [
       "warn",
       {
