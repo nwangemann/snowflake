@@ -187,6 +187,26 @@ export const REVEAL_TIMING = {
 } as const;
 
 /**
+ * The snow burst at the reveal's `burst` cue: `count` soft round sprites (one draw call) leave
+ * from behind the flake, each from a point `startRadius` of the way out from the sheet's centre
+ * to the paper's farthest point, `behind` paper units behind the flake's plane, so the paper hides them until they
+ * pass its edge or a hole. Each moves straight out at a speed in `speed` (units per second),
+ * is `size` units across and as opaque as `alpha`, which it reaches over the first `fadeIn` of
+ * its `seconds` and loses, easing, over the rest. Placed by a fixed `seed`.
+ */
+export const BURST = {
+  count: 140,
+  speed: [0.3, 0.9],
+  seconds: 1.2,
+  fadeIn: 0.1,
+  startRadius: [0.55, 0.95],
+  behind: 0.08,
+  size: [0.02, 0.05],
+  alpha: [0.5, 0.95],
+  seed: 0xb0257,
+} as const;
+
+/**
  * The reveal's look channels at rest, where the reveal and the fold-back hold them until they
  * are animated: the flake's scale, the rim and key light intensities (as in LIGHTS), the
  * shadow as a share of SHADOW.alpha, the backdrop's blend (0 "table", 1 "window") and the

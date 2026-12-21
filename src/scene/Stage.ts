@@ -20,7 +20,8 @@
 // planned when the paper's order or the screen changes, not at the tap. Each reads its timeline (`revealFrame`, `foldBackFrame`), applies
 // the channels the stage owns, and publishes every frame and each cue it passes
 // to `onReveal` listeners, so the rest of the app follows the same clock.
-// `finishReveal` jumps a playing one to its end.
+// `finishReveal` jumps a playing one to its end. When the reveal passes its `burst` cue the
+// snow burst (burst.ts) leaves from behind the flake and runs on its own clock.
 
 import {
   Color,
@@ -38,7 +39,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three';
-import type { Region } from '../core/paper.ts';
+import { toRings, type Region } from '../core/paper.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import { colors } from '../design/tokens.ts';
 import {
@@ -52,6 +53,7 @@ import {
   SHADOW,
   THICKNESS,
 } from './layout.ts';
+import { Burst } from './burst.ts';
 import { PaperMesh } from './paperMesh.ts';
 import { PresentPose } from './present.ts';
 import { Scraps } from './scraps.ts';
@@ -139,11 +141,15 @@ export class Stage {
   private readonly flakeGroup = new Group();
   private readonly paperMesh = new PaperMesh();
   private readonly scraps = new Scraps();
+  private readonly burst = new Burst();
+  private readonly reducedMotion: () => boolean;
   private readonly shadowMap = shadowTexture();
   private readonly shadow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly rim: DirectionalLight;
   private readonly key: DirectionalLight;
   private plan: FoldPlan | null = null;
+  /** How far the paper reaches from the sheet's centre, in paper units (the burst starts inside it). */
+  private reach = 1;
   private thetas: number[] = [];
   private unfold = 0;
   private frame: ViewFrame | null = null;
@@ -165,6 +171,8 @@ export class Stage {
   private animation: Animation | null = null;
   /** True while an animation steps inside a frame: its changes need no extra frame. */
   private stepping = false;
+  /** True while `finishReveal` jumps an animation to its end. */
+  private finishing = false;
   private readonly viewListeners = new Set<() => void>();
   /** The open flake's pose while it is looked at; null unless `beginPresent` is on. */
   private present: PresentPose | null = null;
@@ -180,8 +188,10 @@ export class Stage {
   private readonly revealOut: RevealFrame = restingRevealFrame();
   private readonly foldBackOut: FoldBackFrame = restingFoldBackFrame();
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `reducedMotion` says whether motion should be kept to a minimum (no snow burst). */
+  constructor(canvas: HTMLCanvasElement, options: { reducedMotion?: () => boolean } = {}) {
     this.canvas = canvas;
+    this.reducedMotion = options.reducedMotion ?? (() => false);
     this.renderer = new WebGLRenderer({
       canvas,
       alpha: true,
@@ -224,6 +234,8 @@ export class Stage {
     this.paperGroup.visible = false;
     this.flakeGroup.add(this.paperGroup);
     this.flakeGroup.add(this.scraps.group);
+    // The burst rises and turns with the flake, so it stays behind the paper's plane.
+    this.flakeGroup.add(this.burst.points);
     this.scene.add(this.flakeGroup);
 
     this.resize();
@@ -237,6 +249,7 @@ export class Stage {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
     this.paperMesh.setScreen(this.width * pixelRatio, this.height * pixelRatio, pixelRatio);
+    this.burst.setScreen(this.height * pixelRatio);
     this.camera.aspect = this.width / this.height;
     this.refit();
     this.invalidate();
@@ -271,7 +284,11 @@ export class Stage {
     const newPlan = this.plan?.n !== plan.n;
     this.plan = plan;
     this.paperMesh.setPaper(region, plan);
+    this.reach = 0;
+    for (const ring of toRings(region))
+      for (const [x, y] of ring) this.reach = Math.max(this.reach, Math.hypot(x, y));
     if (newPlan) {
+      this.burst.stop();
       this.unfold = 0;
       this.thetas = unfoldThetas(plan, 0);
       this.paperMesh.setFold(plan, this.thetas);
@@ -364,6 +381,7 @@ export class Stage {
     if (!plan) return Promise.resolve();
     this.settle();
     this.endPresent();
+    this.burst.stop();
     const end = revealEnd(kind);
     const cues: RevealCueEvent[] = revealCues(kind, plan).map((cue) => ({
       type: 'cue',
@@ -403,7 +421,14 @@ export class Stage {
           lerp(from.distance, rest.z, f),
         );
       }
-      while (next < cues.length && cues[next]!.cue.t <= at) this.publish(cues[next++]!);
+      while (next < cues.length && cues[next]!.cue.t <= at) {
+        const passed = cues[next++]!;
+        // The snow burst leaves from behind the flake, timed from its cue, not from this frame.
+        // A reveal jumped to its end (`finishReveal`) goes straight to rest, with no burst.
+        if (passed.cue.type === 'burst' && !this.finishing && !this.reducedMotion())
+          this.burst.start(this.reach, at - passed.cue.t);
+        this.publish(passed);
+      }
       event.t = at;
       this.publish(event);
       return t >= end;
@@ -484,7 +509,9 @@ export class Stage {
     const playing = this.animation;
     if (!playing) return;
     this.stepping = true;
+    this.finishing = true;
     playing.step(playing.duration);
+    this.finishing = false;
     this.stepping = false;
     this.animation = null;
     playing.resolve();
@@ -692,6 +719,7 @@ export class Stage {
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
     this.scraps.dispose();
+    this.burst.dispose();
     this.paperMesh.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
@@ -734,6 +762,7 @@ export class Stage {
       if (more) this.invalidate();
     }
     if (this.scraps.step(now)) this.invalidate();
+    if (this.burst.step(now)) this.invalidate();
     this.renderer.render(this.scene, this.camera);
     this.framesDrawn += 1;
   };

@@ -57,7 +57,7 @@ export function App() {
   useEffect(() => {
     const canvas = stage.current;
     if (!canvas) return;
-    const view = new Stage(canvas);
+    const view = new Stage(canvas, { reducedMotion });
     let live = true;
     const fixture = fixtureOrder();
     exposeDebug('store', useStore);

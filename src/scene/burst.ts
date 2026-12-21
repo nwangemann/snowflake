@@ -1,0 +1,156 @@
+// The snow burst: when the reveal passes its `burst` cue, BURST.count small soft sprites leave
+// from behind the lifted flake, straight out from its centre, and fade. They are one `Points`
+// object (one draw call) whose sprites are placed once, as a direction, a start radius, a speed,
+// a size and an opacity each; the vertex shader moves and fades them from one uniform, the
+// burst's age. Stepping it changes that uniform and nothing else, so the render loop allocates
+// nothing and uploads no buffers.
+//
+// The sprites sit a little behind the flake's plane, in the flake's own space (the stage adds
+// them to the group that rises and turns), so the paper hides each one until it passes the
+// flake's edge or a hole, whichever way the flake is turned. The burst keeps its own clock, so it runs on after the
+// reveal's animation has ended.
+
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Points,
+  ShaderMaterial,
+  type IUniform,
+} from 'three';
+import { colors } from '../design/tokens.ts';
+import { mulberry32 } from './backdrop.ts';
+import { BURST, CAMERA_FOV_DEG } from './layout.ts';
+
+const VERTEX = /* glsl */ `
+uniform float age;
+uniform float seconds;
+uniform float fadeIn;
+uniform float pixels;
+uniform float reach;
+attribute vec4 motion;
+varying float alpha;
+void main() {
+  float u = clamp(age / seconds, 0.0, 1.0);
+  float r = position.z * reach + motion.x * age;
+  vec4 view = modelViewMatrix * vec4(position.xy * r, 0.0, 1.0);
+  gl_Position = projectionMatrix * view;
+  gl_PointSize = motion.y * pixels / -view.z;
+  alpha = motion.z * smoothstep(0.0, fadeIn, u) * (1.0 - u * u);
+}
+`;
+
+const FRAGMENT = /* glsl */ `
+uniform vec3 color;
+varying float alpha;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float a = alpha * (1.0 - smoothstep(0.25, 1.0, d));
+  if (a <= 0.0) discard;
+  gl_FragColor = vec4(color, a);
+  #include <colorspace_fragment>
+}
+`;
+
+export class Burst {
+  /** Add this to the scene; it is hidden while no burst runs. */
+  readonly points: Points<BufferGeometry, ShaderMaterial>;
+  private readonly uniforms: {
+    age: IUniform<number>;
+    seconds: IUniform<number>;
+    fadeIn: IUniform<number>;
+    pixels: IUniform<number>;
+    reach: IUniform<number>;
+    color: IUniform<Color>;
+  };
+  private active = false;
+  /** Frame time the burst left at, in milliseconds; negative until its first step. */
+  private startedAt = -1;
+  /** Seconds the burst had already run when it was started (a cue passed late, a skip). */
+  private offset = 0;
+
+  constructor() {
+    const rand = mulberry32(BURST.seed);
+    const range = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * rand();
+    const place = new Float32Array(BURST.count * 3);
+    const motion = new Float32Array(BURST.count * 4);
+    for (let i = 0; i < BURST.count; i++) {
+      // Directions spread evenly round the circle, each nudged, so no side is left bare.
+      const angle = ((i + rand()) / BURST.count) * 2 * Math.PI;
+      place[i * 3] = Math.cos(angle);
+      place[i * 3 + 1] = Math.sin(angle);
+      place[i * 3 + 2] = range(BURST.startRadius);
+      motion[i * 4] = range(BURST.speed);
+      motion[i * 4 + 1] = range(BURST.size);
+      motion[i * 4 + 2] = range(BURST.alpha);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(place, 3));
+    geometry.setAttribute('motion', new BufferAttribute(motion, 4));
+    this.uniforms = {
+      age: { value: 0 },
+      seconds: { value: BURST.seconds },
+      fadeIn: { value: BURST.fadeIn },
+      pixels: { value: 1 },
+      reach: { value: 1 },
+      color: { value: new Color(colors.paper) },
+    };
+    const material = new ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.points = new Points(geometry, material);
+    // The positions hold directions, not places: the bounds three.js would cull by are wrong.
+    this.points.frustumCulled = false;
+    this.points.visible = false;
+    // In the flake's own space (it moves and turns with the flake), just behind the paper.
+    this.points.position.set(0, 0, -BURST.behind);
+  }
+
+  /** Follows the drawing buffer's height in pixels, so a sprite's size is in paper units. */
+  setScreen(bufferHeight: number): void {
+    this.uniforms.pixels.value =
+      bufferHeight / (2 * Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180));
+  }
+
+  /**
+   * Starts a burst behind a flake whose paper reaches `reach` units from its centre (the start
+   * radii are shares of it), as if it had left `age` seconds ago. Its clock starts at the next
+   * `step`.
+   */
+  start(reach: number, age = 0): void {
+    this.uniforms.reach.value = reach;
+    this.offset = age;
+    this.startedAt = -1;
+    this.uniforms.age.value = age;
+    this.active = true;
+    this.points.visible = true;
+  }
+
+  /** Ends any burst at once. */
+  stop(): void {
+    this.active = false;
+    this.points.visible = false;
+  }
+
+  /** Moves the burst to frame time `now` (ms); returns true while it still runs. */
+  step(now: number): boolean {
+    if (!this.active) return false;
+    if (this.startedAt < 0) this.startedAt = now - this.offset * 1000;
+    const age = (now - this.startedAt) / 1000;
+    if (age >= BURST.seconds) {
+      this.stop();
+      return false;
+    }
+    this.uniforms.age.value = age;
+    return true;
+  }
+
+  dispose(): void {
+    this.points.geometry.dispose();
+    this.points.material.dispose();
+  }
+}
