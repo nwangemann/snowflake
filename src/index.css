@@ -847,6 +847,13 @@ button:focus-visible {
   display: none;
 }
 
+/* While the loupe shows, the handle discs and the buttons step aside so they do not sit on the lens;
+   the handles keep their hit areas, so a handle being dragged keeps the finger. */
+:root[data-loupe] .stamp-handle::after,
+:root[data-loupe] .stamp-actions {
+  visibility: hidden;
+}
+
 .stamp-action {
   background: var(--panel);
   border: 1px solid var(--hairline);

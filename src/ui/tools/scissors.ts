@@ -48,6 +48,9 @@ export function createScissors(deps: ScissorsDeps): Tool {
   let raw: Vec2[] = [];
   /** True from the start of a stroke to its end or cancel; other stroke events are ignored. */
   let stroking = false;
+  /** The pointer's last screen point, and the fit last drawn: what the loupe shows. */
+  let lastAt: ScreenPoint | null = null;
+  let lastCut: StrokeCut | null = null;
   let frameRequest = 0;
   let misses = 0;
   let noticeId = 0;
@@ -80,6 +83,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
   const draw = (): void => {
     frameRequest = 0;
     const fitted = fit();
+    lastCut = fitted?.cut ?? null;
     overlay.set({
       raw,
       fitted: fitted?.cut.path ?? null,
@@ -99,6 +103,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
 
   const add = (points: readonly ScreenPoint[]): void => {
     for (const p of points) {
+      lastAt = p;
       const q = toPaper(p);
       if (q) raw.push(q);
     }
@@ -162,6 +167,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
       strokeStart: (p) => {
         stroking = true;
         raw = [];
+        lastCut = null;
         add([p]);
         schedule();
       },
@@ -180,6 +186,15 @@ export function createScissors(deps: ScissorsDeps): Tool {
     refresh: () => overlay.redraw(),
     settle: () => {},
     cancel,
+    focus: () =>
+      stroking && lastAt
+        ? {
+            at: { x: lastAt.x, y: lastAt.y },
+            line: lastCut?.path ?? raw,
+            closed: lastCut?.closed ?? false,
+            hole: false,
+          }
+        : null,
     dispose: () => {
       stopFrame();
       overlay.destroy();

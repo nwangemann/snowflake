@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
+import { currentPaper } from './core/history.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
@@ -24,6 +25,8 @@ import { Notices } from './ui/Notices.tsx';
 import { PiecesChip } from './ui/PiecesChip.tsx';
 import { connectGuides } from './ui/guides.ts';
 import { GuideOverlay } from './ui/tools/guideOverlay.ts';
+import { Loupe } from './ui/tools/loupe.ts';
+import type { DragFocus } from './ui/tools/tool.ts';
 import { Toast } from './ui/Toast.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
@@ -174,15 +177,24 @@ export function App() {
         reducedMotion,
       });
       let input: InputHandle | null = null;
+      // The loupe reads the drag in progress through the conductor, made just below.
+      let lens: { focus: () => DragFocus | null } | null = null;
+      const loupe = new Loupe(overlay.current, {
+        port,
+        paper: () => currentPaper(store().history),
+        focus: () => lens?.focus() ?? null,
+      });
       const conductor = createConductor({
         stage: view,
         follow: fixture === null,
         tools,
         surprise,
+        loupe,
         guides,
         abandonGesture: () => input?.abandon(),
         reducedMotion,
       });
+      lens = conductor;
       setStampTool(stamp);
       input = attachInput(
         overlay.current,

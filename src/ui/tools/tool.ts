@@ -2,8 +2,10 @@
 // conductor holds the tools in a record keyed by tool id, hands the armed tool's `input` to the
 // pointer handler, and calls the rest: `refresh` when the view or the tool's options change,
 // `settle` and then `cancel` when the tool is left, `cancel` on every tool when the mode leaves
-// cutting, and `dispose` at the end.
+// cutting, and `dispose` at the end. While a drag is under way each tool also reports, through
+// `focus`, the screen point it is dragging and the line it would cut, for the loupe.
 
+import type { Vec2 } from '../../core/symmetry.ts';
 import type { View, ViewFrame } from '../../scene/view.ts';
 import type { ToolInput } from '../input/pointerInput.ts';
 
@@ -11,6 +13,17 @@ import type { ToolInput } from '../input/pointerInput.ts';
 export interface OverlayPort {
   getFrame: () => ViewFrame | null;
   getView: () => View | null;
+}
+
+/** What a drag in progress is doing: where the pointer is and the line it would cut. */
+export interface DragFocus {
+  /** The pointer, in CSS pixels from the overlay's top-left corner. */
+  at: { x: number; y: number };
+  /** The cut line in paper coordinates: the fitted stroke, a stamp's or a patch's outline. */
+  line: readonly Vec2[];
+  closed: boolean;
+  /** The line encloses the hole it would cut (a stamp): the lens shows the ground through it. */
+  hole: boolean;
 }
 
 export interface Tool {
@@ -25,5 +38,7 @@ export interface Tool {
    * Whatever is left of the gesture does nothing.
    */
   cancel: () => void;
+  /** The drag in progress (a stroke, a stamp or a patch being moved or shaped); null when none. */
+  focus: () => DragFocus | null;
   dispose: () => void;
 }

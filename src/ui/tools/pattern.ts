@@ -91,6 +91,8 @@ export function createPattern(deps: PatternDeps): Tool {
 
   let patches: Patch[] = [];
   let drag: Drag = null;
+  /** Where the pointer is while a patch is dragged: what the loupe shows. */
+  let dragAt: ScreenPoint | null = null;
   let frameRequest = 0;
   let dropTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -272,6 +274,7 @@ export function createPattern(deps: PatternDeps): Tool {
         const found = hit(p);
         const at = toPaper(p);
         if (!at) return;
+        dragAt = p;
         if (found?.edge) drag = { kind: 'size', index: found.index };
         else if (found) drag = { kind: 'move', index: found.index, last: at };
         else {
@@ -283,6 +286,7 @@ export function createPattern(deps: PatternDeps): Tool {
         if (!drag) return;
         const d = drag;
         for (const point of points) {
+          dragAt = point;
           const at = toPaper(point);
           const patch = patches[d.index];
           if (!at || !patch) continue;
@@ -304,6 +308,12 @@ export function createPattern(deps: PatternDeps): Tool {
       strokeCancel: () => {
         drag = null;
       },
+    },
+    focus: () => {
+      const patch = drag ? patches[drag.index] : undefined;
+      return patch && dragAt
+        ? { at: { x: dragAt.x, y: dragAt.y }, line: patchOutline(patch), closed: true, hole: false }
+        : null;
     },
     /** The view or the options changed: a new option recomputes the holes, a new view only redraws. */
     refresh: () => {

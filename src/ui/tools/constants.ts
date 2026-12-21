@@ -96,3 +96,22 @@ export const IDLE_CUE = {
   dotMs: 700,
   opacity: 0.9,
 } as const;
+
+/**
+ * The loupe (S5): while a finger drags a tool, a `diameter` px circle shows the area under the
+ * finger at `scale` times the view, centred `offset` px above the finger, or below it when the
+ * finger is within `flipWithin` px of the top. It stays `margin` px inside the sides.
+ */
+export const LOUPE = {
+  diameter: 96,
+  offset: 72,
+  flipWithin: 110,
+  scale: 2,
+  margin: 4,
+  /** The ring round the lens: `ink` at this opacity. */
+  ring: { width: 1.5, opacity: 0.55 },
+  /** The cut line inside the lens: amber, this wide on screen. */
+  line: { width: 2 },
+  /** A stamp's hole inside the lens shows the night ground at this opacity, as on the overlay. */
+  holeOpacity: STAMPS.hole.opacity,
+} as const;

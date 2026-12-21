@@ -5,7 +5,8 @@
 //   ends in the open flake (`present`), the fold-back in `cutting`.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
-//   when the mode leaves cutting, and all of them follow the view.
+//   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
+//   (`Tool.focus`) is what the loupe shows; the loupe follows the paper and the view.
 // It knows the stage only through `StagePort`, so the interface layer imports no three.js. The
 // reveal's frames and cues (`StagePort.onReveal`) are the one clock for whatever follows it.
 
@@ -16,7 +17,7 @@ import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
 import { POINTS_FADE_MS } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
-import type { Tool } from './tools/tool.ts';
+import type { DragFocus, Tool } from './tools/tool.ts';
 
 /** What the conductor asks of the stage. */
 export interface StagePort {
@@ -51,6 +52,8 @@ export interface ConductorDeps {
   tools: Readonly<Record<ToolId, Tool>>;
   /** Surprise: its line is drawn on the overlay, so it is cancelled and refreshed with the tools. */
   surprise: Companion & { run: () => void };
+  /** The loupe: refreshed when the paper or the view changes, hidden with the tools. */
+  loupe: Companion;
   /** The fold guides and first-visit labels: redrawn when the view changes. */
   guides: { redraw: () => void };
   /** Tells the pointer handler to give the rest of the gesture in progress to no tool. */
@@ -61,6 +64,8 @@ export interface ConductorDeps {
 export interface Conductor {
   /** The armed tool's input; nothing outside cutting. The pointer handler reads it at each press. */
   armed: () => ToolInput;
+  /** The drag in progress in any tool (a tray drag can outlast a tool change); null outside cutting. */
+  focus: () => DragFocus | null;
   dispose: () => void;
 }
 
@@ -91,6 +96,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
   const cancelAll = (): void => {
     for (const tool of all) tool.cancel();
     surprise.cancel();
+    deps.loupe.cancel();
     deps.abandonGesture();
   };
 
@@ -98,6 +104,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
   const leave = (tool: Tool): void => {
     tool.settle();
     tool.cancel();
+    deps.loupe.cancel();
     deps.abandonGesture();
   };
 
@@ -147,12 +154,14 @@ export function createConductor(deps: ConductorDeps): Conductor {
     }
     if (patternOptionsChanged(state, prev)) tools.pattern.refresh();
     if (follow && state.history !== prev.history) showChange(state, prev);
+    if (state.history !== prev.history) deps.loupe.refresh();
   });
 
   const stopView = stage.onViewChange(() => {
     deps.guides.redraw();
     for (const tool of all) tool.refresh();
     surprise.refresh();
+    deps.loupe.refresh();
   });
 
   return {
@@ -160,12 +169,21 @@ export function createConductor(deps: ConductorDeps): Conductor {
       const { tool, mode } = useStore.getState();
       return follow && mode === 'cutting' ? tools[tool].input : NO_INPUT;
     },
+    focus: () => {
+      if (!follow || useStore.getState().mode !== 'cutting') return null;
+      for (const tool of all) {
+        const found = tool.focus();
+        if (found) return found;
+      }
+      return null;
+    },
     dispose: () => {
       unsubscribe();
       stopView();
       store.setSettle(() => {});
       store.setSurprise(() => {});
       surprise.dispose();
+      deps.loupe.dispose();
       for (const tool of all) tool.dispose();
     },
   };

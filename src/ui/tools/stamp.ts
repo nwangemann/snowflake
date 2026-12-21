@@ -111,6 +111,8 @@ export function createStamp(deps: StampDeps): Stamp {
   let cleanupHandle: (() => void) | null = null;
   let noticeId = 0;
   let cleanupDrag: (() => void) | null = null;
+  /** Where the pointer is while the stamp is dragged (body, handle or from the tray); else null. */
+  let dragAt: { x: number; y: number } | null = null;
 
   const actions = document.createElement('div');
   actions.className = 'stamp-actions';
@@ -252,6 +254,7 @@ export function createStamp(deps: StampDeps): Stamp {
   const clear = (): void => {
     pending = null;
     moving = null;
+    dragAt = null;
     heldLine = null;
     heldRotation = false;
     cleanupHandle?.();
@@ -313,9 +316,11 @@ export function createStamp(deps: StampDeps): Stamp {
     target.setPointerCapture(event.pointerId);
     const start = pending;
     heldRotation = false;
+    dragAt = local(event);
     const onMove = (e: PointerEvent): void => {
       if (e.pointerId !== event.pointerId || !pending) return;
-      const to = toPaper(local(e));
+      dragAt = local(e);
+      const to = toPaper(dragAt);
       if (!to) return;
       if (id === 'rotate') {
         const radius = Math.hypot(to[0] - start.x, to[1] - start.y) / unitNow();
@@ -333,6 +338,7 @@ export function createStamp(deps: StampDeps): Stamp {
       target.removeEventListener('pointercancel', stop);
       if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
       cleanupHandle = null;
+      dragAt = null;
       heldRotation = false;
       render();
     };
@@ -436,7 +442,8 @@ export function createStamp(deps: StampDeps): Stamp {
           if (pending) pending = { ...pending, stamp: id };
         }
         if (!dragging) return;
-        const at = toPaper(local(e));
+        dragAt = local(e);
+        const at = toPaper(dragAt);
         if (!at) return;
         if (pending) {
           pending = clampPlacement({ ...pending, x: at[0], y: at[1] });
@@ -466,6 +473,7 @@ export function createStamp(deps: StampDeps): Stamp {
         if (target.hasPointerCapture(event.pointerId))
           target.releasePointerCapture(event.pointerId);
         cleanupDrag = null;
+        dragAt = null;
       };
       target.addEventListener('pointermove', onMove);
       target.addEventListener('pointerup', end);
@@ -484,6 +492,7 @@ export function createStamp(deps: StampDeps): Stamp {
       strokeStart: (p) => {
         const at = toPaper(p);
         moving = pending && at && grabs(p) ? { last: at, raw: [pending.x, pending.y] } : null;
+        dragAt = moving ? p : null;
         heldLine = null;
       },
       strokeMove: (points) => {
@@ -491,16 +500,19 @@ export function createStamp(deps: StampDeps): Stamp {
         for (const p of points) {
           const at = toPaper(p);
           if (!at) continue;
+          dragAt = p;
           moveBy(moving, at);
         }
       },
       strokeEnd: () => {
         moving = null;
+        dragAt = null;
         heldLine = null;
         render();
       },
       strokeCancel: () => {
         moving = null;
+        dragAt = null;
         heldLine = null;
         render();
       },
@@ -508,6 +520,10 @@ export function createStamp(deps: StampDeps): Stamp {
       pinch,
     },
     refresh: () => render(),
+    focus: () =>
+      pending && dragAt
+        ? { at: { x: dragAt.x, y: dragAt.y }, line: placeStamp(pending), closed: true, hole: true }
+        : null,
     /** Confirms the pending stamp if it makes a cut, otherwise drops it. */
     settle: () => confirm(true),
     /** Drops the pending stamp and any drag of it, its handles or a tray icon. */
