@@ -2,6 +2,7 @@ import { STAMP_IDS, stampOutline } from '../core/stamps.ts';
 import type { StrokeMode } from '../core/stroke.ts';
 import { useStore } from '../state/store.ts';
 import { SCISSORS_MODES, TOOLS } from './constants.ts';
+import { PatternOptions } from './PatternOptions.tsx';
 import { STAMPS } from './tools/constants.ts';
 import type { Stamp } from './tools/stamp.ts';
 
@@ -56,6 +57,7 @@ export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
           ))}
         </div>
       )}
+      {tool === 'pattern' && <PatternOptions />}
       {tool === 'scissors' && (
         <div className="segmented" role="group" aria-label="Cut style">
           {SCISSORS_MODES.map((m) => (

@@ -17,6 +17,7 @@ import {
   undo,
   type History,
 } from '../core/history.ts';
+import { PATTERN, type Motif } from '../core/patterns.ts';
 import type { StampId } from '../core/stamps.ts';
 import type { SymmetryOrder } from '../core/symmetry.ts';
 import type { Stage } from '../scene/Stage.ts';
@@ -55,6 +56,11 @@ export interface AppState {
   scissorsMode: StrokeMode;
   /** The stamp that is armed: tapping the paper places it. */
   stampId: StampId;
+  /** The pattern options: motif, density 0 to 1, patch shape and the lattice angle in degrees. */
+  patternMotif: Motif;
+  patternDensity: number;
+  patternShape: 'circle' | 'square';
+  patternAngle: number;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
   settle: () => void;
   history: History;
@@ -84,6 +90,11 @@ export interface AppState {
   setTool: (tool: Tool) => void;
   setStampId: (id: StampId) => void;
   setSettle: (settle: () => void) => void;
+  setPattern: (
+    options: Partial<
+      Pick<AppState, 'patternMotif' | 'patternDensity' | 'patternShape' | 'patternAngle'>
+    >,
+  ) => void;
   /** Sets the scissors mode and keeps it for the next visit. */
   setScissorsMode: (mode: StrokeMode) => void;
   setMode: (mode: Mode) => void;
@@ -94,6 +105,10 @@ export const useStore = create<AppState>()((set, get) => ({
   tool: 'scissors',
   scissorsMode: loadScissorsMode(),
   stampId: 'circle',
+  patternMotif: 'dots',
+  patternDensity: PATTERN.defaultDensity,
+  patternShape: 'circle',
+  patternAngle: 0,
   settle: () => {},
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
@@ -149,6 +164,7 @@ export const useStore = create<AppState>()((set, get) => ({
   setTool: (tool) => set({ tool }),
   setStampId: (stampId) => set({ stampId }),
   setSettle: (settle) => set({ settle }),
+  setPattern: (options) => set(options),
   setScissorsMode: (scissorsMode) => {
     set({ scissorsMode });
     try {

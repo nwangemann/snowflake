@@ -47,3 +47,28 @@ export const STAMPS = {
   /** Tray icons: the drawing box, in CSS pixels, and its stroke. */
   icon: { size: 28, stroke: 1.75 },
 } as const;
+
+/** The patterns (S6.4): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+export const PATTERNS = {
+  /** The holes the pattern would make show the night ground; each patch outline is dashed amber. */
+  hole: { opacity: 0.85 },
+  outline: { width: 1, dash: '5 4' },
+  /** A patch that makes no holes shakes sideways, then is dropped. */
+  shake: STAMPS.shake,
+  /** A press this close to a patch's edge resizes it; inside the patch it moves it. */
+  edgeGrabPx: 14,
+  /** Where a patch may be put, in paper units from the centre. */
+  reach: 1.5,
+  /** Corners of the polygon drawn for a circular patch. */
+  circleSegments: 56,
+  /** The lattice angle moves in steps of this many degrees. */
+  angleStepDeg: 15,
+  /** The knob: its diameter, and how far a needle reaches from the middle, in pixels. */
+  knob: { size: 44, needle: 14 },
+  /** The density slider's width in pixels, and its step. */
+  density: { width: 110, step: 0.05 },
+  /** A swatch is a lattice of the motif cut on a small square patch of a unit sheet. */
+  swatch: { size: 28, half: 0.1, density: 0.9 },
+  /** The confirm and discard buttons, as for a stamp. */
+  actions: STAMPS.actions,
+} as const;

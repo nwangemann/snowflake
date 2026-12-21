@@ -39,7 +39,7 @@ export const TOOLS: readonly {
     ready: true,
     hint: '',
   },
-  { id: 'pattern', label: 'Patterns', key: 'p', ready: false, hint: '' },
+  { id: 'pattern', label: 'Patterns', key: 'p', ready: true, hint: '' },
 ];
 
 /** The scissors' two readings of a stroke, in switch order. */

@@ -19,6 +19,8 @@ import { Notices } from './ui/Notices.tsx';
 import { Toast } from './ui/Toast.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
+import { createPattern } from './ui/tools/pattern.ts';
+import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, connectStage, useStore } from './state/store.ts';
@@ -121,17 +123,29 @@ export function App() {
         notify: setNotice,
         reducedMotion,
       });
-      store().setSettle(stamp.settle);
+      const pattern = createPattern({
+        port,
+        overlay: new PatternOverlay(overlay.current, port),
+        host: chrome.current,
+        history: () => useStore.getState().history,
+        commit: (source) => useStore.getState().commitCut(source),
+        reducedMotion,
+      });
+      store().setSettle(() => {
+        stamp.settle();
+        pattern.settle();
+      });
       setStampTool(stamp);
       const stopView = view.onViewChange(() => {
         scissors.refresh();
         stamp.refresh();
+        pattern.refresh();
       });
       // The fixture shows a paper the store does not hold, so nothing can be cut there.
       const armed = () => {
         const { tool, mode } = useStore.getState();
         if (fixture !== null || mode !== 'cutting') return {};
-        return tool === 'scissors' ? scissors : tool === 'stamp' ? stamp : {};
+        return tool === 'scissors' ? scissors : tool === 'stamp' ? stamp : pattern;
       };
       const stopPointer = attachInput(
         overlay.current,
@@ -180,6 +194,7 @@ export function App() {
       stopStamp = () => {
         store().setSettle(() => {});
         stamp.dispose();
+        pattern.dispose();
       };
     }
 

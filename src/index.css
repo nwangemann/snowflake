@@ -177,7 +177,7 @@ button:focus-visible {
   font-size: 0.85rem;
 }
 
-.options:has(> span:empty):not(:has(> .segmented, > .stamp-tray)) {
+.options:has(> span:empty):not(:has(> .segmented, > .stamp-tray, > .pattern-options)) {
   visibility: hidden;
 }
 
@@ -592,4 +592,56 @@ button:focus-visible {
   border: 1px solid var(--hairline);
   backdrop-filter: blur(14px);
   font-size: 1.25rem;
+}
+
+/* The pattern options: swatches, patch shape, angle knob and density, in one row that scrolls
+   sideways where it does not fit. Its controls take the pointer from the layer under them. */
+.pattern-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  pointer-events: auto;
+}
+
+.swatches {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.angle-knob {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--amber);
+  cursor: grab;
+  touch-action: none;
+}
+
+.density {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.density input {
+  accent-color: var(--amber);
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* The pattern options need more room than the other strips where the strip floats on top. */
+@media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
+  .options:has(> .pattern-options) {
+    width: min(720px, calc(100% - 520px));
+  }
 }
