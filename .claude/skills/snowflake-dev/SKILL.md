@@ -28,3 +28,5 @@ The repo's `.claude/launch.json` defines `snowflake-web` (dev server, port 5185)
 - A reflected ring must be reversed before it goes into a union (the fill rule is non-zero), as `mirrorA` does.
 - Vitest compares `-0` and `0` as different in `toEqual`: add `+ 0` to rounded values.
 - To look at core output without the app: build an SVG string in a scratch script, then screenshot it with the installed Playwright (`chromium.launch()`, `page.setContent`, `page.screenshot`), importing `@playwright/test` by its absolute path in `node_modules`.
+- To film `playReveal` or `foldBack` frame by frame, replace `window.requestAnimationFrame` in the page with a queue and flush it at 1/60 s steps of a virtual clock, passing the virtual time as the timestamp; set `stage.request = 0` first so the stage queues afresh. Playwright's `page.clock` with `pauseAt` hangs `page.screenshot`, and without pausing the clock runs on in real time between steps.
+- `page.evaluate('stage.playReveal(...)')` waits for the returned promise; with a faked frame clock it never settles. End the expression with `; 0`.
