@@ -6,21 +6,25 @@
 // layout.ts) and eased in and out, so each fold starts and ends at rest and
 // there is no jump where one fold hands over to the next.
 //
-// The camera keeps everything unfolded so far in frame. Its target moves with
-// the folds, from the folded wedge's centre to the sheet's centre O, and its
-// height keeps every corner of every layer inside a circle REVEAL_FIT_MARGIN
-// wider than the corners' own, on the shorter side of the screen. Layers that
-// swing up toward the camera mid-fold are measured where they are, perspective
-// included, so the paper never leaves the frame. The height is planned once per
-// sheet and screen (`revealPath`) so it pulls back in one smooth breath.
+// The camera keeps everything unfolded so far in frame. It starts where the cutting
+// view's home framing is, so the wedge does not change size when the controls go.
+// Its target moves with the folds, from there to the sheet's centre O, and its
+// height eases over the first fold from the cutting view's to one that keeps every
+// corner of every layer inside a circle REVEAL_FIT_MARGIN wider than the corners'
+// own, on the shorter side of the screen. Layers that swing up toward the camera
+// mid-fold are measured where they are, perspective included, and every corner stays
+// inside the screen (REVEAL_SCREEN_MARGIN), so the paper never leaves the frame. The
+// height is planned once per sheet and screen (`revealPath`) so it pulls back in one
+// smooth breath.
 //
 // The reveal is one timeline, a function of time from the tap. `revealFrame` gives
 // every channel at a moment: the hush (still folded, the camera easing onto the
 // path), the unfold, then the lift, where the flat flake rises toward the camera
 // and turns about the screen's vertical axis, easing out, to end face-on; and the
-// look (scale, lights, shadow, backdrop, lamp): over the lift the backdrop, the rim and
-// key lights and the shadow move together from the table's (REVEAL_LOOK) to the lifted
-// flake's (REVEAL_OPEN_LOOK); the rest hold their resting values. `revealCues` lists the moments
+// look (scale, lights, shadow, backdrop, lamp): the lamp pool narrows in the hush; at the
+// end of each fold the flake settles with a small scale overshoot (REVEAL_SETTLE); over the
+// lift the backdrop, the rim and key lights and the shadow move together from the table's
+// (REVEAL_LOOK) to the lifted flake's (REVEAL_OPEN_LOOK). `revealCues` lists the moments
 // something happens once: the hush begins, each fold ends, the snow burst, the
 // Present state. The stage applies the frames and publishes frames and cues.
 //
@@ -52,14 +56,17 @@ import {
   OPEN_SPIN,
   REVEAL_CAMERA_SMOOTHING,
   REVEAL_FIT_MARGIN,
+  REVEAL_HUSH,
   REVEAL_LIFT,
   REVEAL_LOOK,
   REVEAL_OPEN_LOOK,
+  REVEAL_SCREEN_MARGIN,
+  REVEAL_SETTLE,
   REVEAL_TIMING,
   THICKNESS,
   UNFOLD_SHARES,
 } from './layout.ts';
-import { wedgeAngle, wedgeBounds } from './view.ts';
+import { wedgeAngle } from './view.ts';
 
 /** Which timing a reveal plays: the first of a session, or a quicker later one. */
 export type RevealKind = keyof typeof REVEAL_TIMING;
@@ -107,6 +114,11 @@ export interface RevealFrame extends RevealLook {
    * 0 to 1; 1 from the end of the hush on.
    */
   hush: number;
+  /**
+   * How far the paper has moved from where the cutting view shows it (the middle of the area
+   * the bars leave free) to the middle of the canvas, 0 to 1: it moves with the first fold.
+   */
+  centred: number;
 }
 
 /** Something that happens once in a reveal, at `t` seconds from the tap. */
@@ -159,10 +171,19 @@ export function revealSpin(plan: FoldPlan, p: number): number {
   return from + (OPEN_SPIN - from) * easeInOutCubic(clamp01(p));
 }
 
-/** The folded wedge's centre (the middle of its on-screen bounds), in paper coordinates. */
-function wedgeCentre(plan: FoldPlan): Vec2 {
-  const b = wedgeBounds(plan);
-  return turn([(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2], -wedgeAngle(plan));
+/** Where the first fold ends, as unfold progress p. */
+function firstFoldEnd(plan: FoldPlan): number {
+  const folds = plan.accordions.length;
+  if (folds <= 1) return 1;
+  const shares = unfoldShares(plan);
+  let total = 0;
+  for (let s = 0; s < folds; s++) total += shares[s]!;
+  return shares[0]! / total;
+}
+
+/** The first fold's own eased progress at unfold progress p, 0 to 1. */
+function firstFoldEase(plan: FoldPlan, p: number): number {
+  return easeInOutCubic(clamp01(p / firstFoldEnd(plan)));
 }
 
 interface Circle {
@@ -224,18 +245,30 @@ function corners(plan: FoldPlan, thetas: readonly number[]): [number, number, nu
   return out;
 }
 
+/** Where the unfold's camera starts: the cutting view's home camera, in paper coordinates. */
+export interface RevealStart {
+  /** The point straight below the camera, in paper (not turned) coordinates. */
+  readonly target: Vec2;
+  /** Height above the table. */
+  readonly distance: number;
+}
+
 /**
- * The camera's path through one unfold, for a plan and a canvas aspect (width ÷ height).
- * Built once per sheet and screen size; `revealCamera` reads it at any p.
+ * The camera's path through one unfold, for a plan, a canvas aspect (width ÷ height) and the
+ * cutting view's home camera. Built once per sheet and screen size; `revealCamera` reads it
+ * at any p.
  */
 export interface RevealPath {
   /** Where each fold's opening starts and ends, in p: folds + 1 entries from 0 to 1. */
   readonly bounds: readonly number[];
-  /** The target at each of those moments, in paper coordinates: the folded wedge's centre,
+  /** The target at each of those moments, in paper coordinates: the cutting view's centre,
    * then the centre of the smallest circle around what lies flat once each fold is open. */
   readonly targets: readonly Vec2[];
   /** Camera height per unit of corner distance from the target (the fit's slope). */
   readonly slope: number;
+  /** Tangents of the screen's half-angles, narrowed by REVEAL_SCREEN_MARGIN. */
+  readonly tanX: number;
+  readonly tanY: number;
   /** Camera heights sampled evenly over p, each at least what that moment needs. */
   readonly heights: Float64Array;
 }
@@ -268,19 +301,82 @@ function heightNeeded(
 }
 
 /**
- * Plans the camera for an unfold. The height needed rises and falls as layers swing up
- * toward the camera; the path keeps one breath of it: it never comes closer and then pulls
- * back again (the lower of the highest need before and the highest need after each moment),
- * widened and softened by REVEAL_CAMERA_SMOOTHING so it has no corners.
+ * The least height above `target` that keeps every corner inside the screen narrowed by
+ * REVEAL_SCREEN_MARGIN, perspective included, with the paper turned by `spin` on screen.
  */
-export function revealPath(plan: FoldPlan, aspect: number): RevealPath {
-  const tanFit = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180) * Math.min(1, aspect);
-  const slope = (1 + REVEAL_FIT_MARGIN) / tanFit;
+function screenHeight(
+  path: Pick<RevealPath, 'tanX' | 'tanY'>,
+  points: readonly [number, number, number][],
+  target: Vec2,
+  spin: number,
+): number {
+  const c = Math.cos(spin);
+  const s = Math.sin(spin);
+  let height = 0;
+  for (const [x, y, z] of points) {
+    const dx = x - target[0];
+    const dy = y - target[1];
+    const reach = Math.max(
+      Math.abs(c * dx - s * dy) / path.tanX,
+      Math.abs(s * dx + c * dy) / path.tanY,
+    );
+    height = Math.max(height, z + reach);
+  }
+  return height;
+}
+
+/** The lower of the running highest from the start and from the end: one rise, one settle. */
+function oneBreath(need: Float64Array): Float64Array {
+  const last = need.length - 1;
+  const fromStart = new Float64Array(last + 1);
+  const fromEnd = new Float64Array(last + 1);
+  for (let i = 0; i <= last; i++) fromStart[i] = Math.max(need[i]!, i > 0 ? fromStart[i - 1]! : 0);
+  for (let i = last; i >= 0; i--) fromEnd[i] = Math.max(need[i]!, i < last ? fromEnd[i + 1]! : 0);
+  return need.map((_, i) => Math.min(fromStart[i]!, fromEnd[i]!));
+}
+
+/**
+ * Widens by the highest within `spread` samples, then averages over the same window: every
+ * value averaged is at least the value at the centre, so the result never falls below it.
+ */
+function soften(values: Float64Array, spread: number): Float64Array {
+  const last = values.length - 1;
+  const wide = values.map((_, i) => {
+    let m = -Infinity;
+    for (let j = Math.max(0, i - spread); j <= Math.min(last, i + spread); j++) {
+      m = Math.max(m, values[j]!);
+    }
+    return m;
+  });
+  return wide.map((_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - spread); j <= Math.min(last, i + spread); j++) {
+      sum += wide[j]!;
+      count += 1;
+    }
+    return sum / count;
+  });
+}
+
+/**
+ * Plans the camera for an unfold that starts at the cutting view's home camera `start`.
+ * The comfortable height (the circle fit) rises and falls as layers swing up toward the
+ * camera; the path keeps one breath of it: it never comes closer and then pulls back again,
+ * widened and softened by REVEAL_CAMERA_SMOOTHING so it has no corners. Over the first fold
+ * the height eases from the cutting view's to that one, as the target does, never lower than
+ * what keeps every corner on screen; what that adds is kept to one breath and softened too.
+ */
+export function revealPath(plan: FoldPlan, aspect: number, start: RevealStart): RevealPath {
+  const tanHalf = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
+  const slope = (1 + REVEAL_FIT_MARGIN) / (tanHalf * Math.min(1, aspect));
+  const tanY = tanHalf / (1 + REVEAL_SCREEN_MARGIN);
+  const tanX = tanY * aspect;
   const folds = plan.accordions.length;
   const shares = unfoldShares(plan).slice(0, folds);
   const total = shares.reduce((a, b) => a + b, 0);
   const bounds = [0];
-  const targets: Vec2[] = [wedgeCentre(plan)];
+  const targets: Vec2[] = [[start.target[0], start.target[1]]];
   const thetas = plan.accordions.map(() => Math.PI);
   for (let s = 0; s < folds; s++) {
     bounds.push(s === folds - 1 ? 1 : bounds[s]! + shares[s]! / total);
@@ -289,50 +385,40 @@ export function revealPath(plan: FoldPlan, aspect: number): RevealPath {
     targets.push(s === folds - 1 ? [0, 0] : [c.x, c.y]);
   }
   const { samples, spread } = REVEAL_CAMERA_SMOOTHING;
-  const partial = { bounds, targets, slope };
+  const partial = { bounds, targets, slope, tanX, tanY };
   const need = new Float64Array(samples + 1);
+  const hard = new Float64Array(samples + 1);
+  const ease = new Float64Array(samples + 1);
   for (let i = 0; i <= samples; i++) {
     const p = i / samples;
     const target = targetAt(partial, p);
-    need[i] = heightNeeded(partial, corners(plan, unfoldThetas(plan, p)), target);
+    const points = corners(plan, unfoldThetas(plan, p));
+    need[i] = heightNeeded(partial, points, target);
+    hard[i] = screenHeight(partial, points, target, revealSpin(plan, p));
+    ease[i] = firstFoldEase(plan, p);
   }
-  // One breath: the lower of the running highest from the start and from the end.
-  const fromStart = new Float64Array(samples + 1);
-  const fromEnd = new Float64Array(samples + 1);
-  for (let i = 0; i <= samples; i++)
-    fromStart[i] = Math.max(need[i]!, i > 0 ? fromStart[i - 1]! : 0);
-  for (let i = samples; i >= 0; i--) {
-    fromEnd[i] = Math.max(need[i]!, i < samples ? fromEnd[i + 1]! : 0);
-  }
-  const breath = need.map((_, i) => Math.min(fromStart[i]!, fromEnd[i]!));
-  // Widen by the highest within `spread` samples, then average over the same window: every
-  // value averaged is at least the need at the centre, so the result never falls below it.
-  const wide = breath.map((_, i) => {
-    let m = 0;
-    for (let j = Math.max(0, i - spread); j <= Math.min(samples, i + spread); j++) {
-      m = Math.max(m, breath[j]!);
-    }
-    return m;
-  });
-  const heights = wide.map((_, i) => {
-    let sum = 0;
-    let count = 0;
-    for (let j = Math.max(0, i - spread); j <= Math.min(samples, i + spread); j++) {
-      sum += wide[j]!;
-      count += 1;
-    }
-    return sum / count;
-  });
-  // The ends are exact: the cutting fit's circle at the start, the whole sheet at the end.
-  heights[0] = breath[0]!;
-  heights[samples] = breath[samples]!;
-  return { bounds, targets, slope, heights };
+  const settled = oneBreath(need);
+  const comfort = soften(settled, spread);
+  comfort[samples] = settled[samples]!;
+  // From the cutting view's height to the comfortable one over the first fold, then whatever
+  // more the screen needs, as one breath, softened and added back.
+  const glide = comfort.map((c, i) => start.distance + (c - start.distance) * ease[i]!);
+  const breath = oneBreath(glide.map((g, i) => Math.max(g, hard[i]!)));
+  const extra = soften(
+    breath.map((b, i) => b - glide[i]!),
+    spread,
+  );
+  const heights = glide.map((g, i) => g + extra[i]!);
+  // The ends are exact: the cutting view at the start, the whole sheet's fit at the end.
+  heights[0] = Math.max(start.distance, hard[0]!);
+  heights[samples] = glide[samples]!;
+  return { ...partial, heights };
 }
 
 /**
  * The camera at unfold progress p, with `thetas` the fold angles at p. Reads the planned
- * path, and checks it against what this moment needs, so the paper is never clipped even
- * between the path's samples.
+ * path, and checks it against what this moment needs to keep every corner on screen, so the
+ * paper is never clipped even between the path's samples.
  */
 export function revealCamera(
   plan: FoldPlan,
@@ -347,8 +433,9 @@ export function revealCamera(
   const i = Math.min(last - 1, Math.floor(at));
   const f = at - i;
   const planned = path.heights[i]! * (1 - f) + path.heights[i + 1]! * f;
-  const distance = Math.max(planned, heightNeeded(path, corners(plan, thetas), target));
-  const [cx, cy] = turn(target, revealSpin(plan, q));
+  const spin = revealSpin(plan, q);
+  const distance = Math.max(planned, screenHeight(path, corners(plan, thetas), target, spin));
+  const [cx, cy] = turn(target, spin);
   return { cx, cy, distance };
 }
 
@@ -366,7 +453,27 @@ export function revealEnd(kind: RevealKind): number {
 
 /** A frame with every channel at rest, to fill in place. */
 export function restingRevealFrame(): RevealFrame {
-  return { p: 0, lift: 0, yaw: 0, spin: 0, hush: 0, ...REVEAL_LOOK };
+  return { p: 0, lift: 0, yaw: 0, spin: 0, hush: 0, centred: 0, ...REVEAL_LOOK };
+}
+
+/**
+ * The flake's scale at t seconds from the tap: 1, but for a smooth pulse of REVEAL_SETTLE's
+ * overshoot (sin²) over its `seconds` after each fold ends.
+ */
+function settleScale(kind: RevealKind, plan: FoldPlan, t: number): number {
+  const timing = REVEAL_TIMING[kind];
+  const folds = plan.accordions.length;
+  const shares = unfoldShares(plan);
+  let total = 0;
+  for (let s = 0; s < folds; s++) total += shares[s]!;
+  let end = 0;
+  for (let s = 0; s < folds; s++) {
+    end = s === folds - 1 ? 1 : end + shares[s]! / total;
+    const u = (t - timing.hush - timing.unfold * end) / REVEAL_SETTLE.seconds;
+    if (u > 0 && u < 1)
+      return REVEAL_LOOK.scale * (1 + REVEAL_SETTLE.overshoot * Math.sin(Math.PI * u) ** 2);
+  }
+  return REVEAL_LOOK.scale;
 }
 
 /** Puts the look channels at their resting values into `out`. */
@@ -412,9 +519,14 @@ export function revealFrame(
   out.yaw = !lifting || rise === 1 ? 0 : -timing.turn * (1 - rise);
   out.spin = revealSpin(plan, out.p);
   out.hush = t < timing.hush ? easeInOutCubic(clamp01(t / timing.hush)) : 1;
+  out.centred = firstFoldEase(plan, out.p);
   // Over the whole lift the backdrop cross-fades from the table to the window, the rim light
   // rises, the key drops and the shadow fades.
   openLook(out, easeInOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift)));
+  // The hush narrows the lamp pool; each fold settles with a small overshoot.
+  out.lampRadius =
+    REVEAL_LOOK.lampRadius + (REVEAL_HUSH.lampRadius - REVEAL_LOOK.lampRadius) * out.hush;
+  out.scale = settleScale(kind, plan, t);
   return out;
 }
 
@@ -449,6 +561,8 @@ export interface FoldBackStart {
   spin: number;
   /** The backdrop's blend when folding back starts (1 when the window is fully shown). */
   blend: number;
+  /** The lamp pool's radius when folding back starts, as a multiple of its resting radius. */
+  lamp: number;
 }
 
 /**
@@ -500,6 +614,8 @@ export function foldBackFrame(
   // The window gives way to the table, and the lights and the shadow return to the table's,
   // while the flake turns face-on.
   openLook(out, start.blend * (1 - face));
+  // The lamp pool widens again as the camera heads home.
+  out.lampRadius = start.lamp + (REVEAL_LOOK.lampRadius - start.lamp) * out.home;
   return out;
 }
 

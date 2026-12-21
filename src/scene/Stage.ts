@@ -16,7 +16,8 @@
 // drawn frame steps it by the frame's time and asks for the next frame; when
 // it ends the loop stops and its promise resolves. Both ease the camera
 // between the cutting view and the reveal's path, so neither starts or ends
-// with a jump. Each reads its timeline (`revealFrame`, `foldBackFrame`), applies
+// with a jump: the path starts at the cutting view's home framing, and is
+// planned when the paper's order or the screen changes, not at the tap. Each reads its timeline (`revealFrame`, `foldBackFrame`), applies
 // the channels the stage owns, and publishes every frame and each cue it passes
 // to `onReveal` listeners, so the rest of the app follows the same clock.
 // `finishReveal` jumps a playing one to its end.
@@ -67,6 +68,7 @@ import {
   revealPath,
   revealSpin,
   unfoldThetas,
+  type RevealCamera,
   type FoldBackFrame,
   type FoldBackFrameEvent,
   type FoldBackStart,
@@ -77,8 +79,16 @@ import {
   type RevealKind,
   type RevealLook,
   type RevealPath,
+  type RevealStart,
 } from './reveal.ts';
 import { cameraDistance, fitView, type View, type ViewFrame } from './view.ts';
+
+/** Turns a point about the origin by `angle` radians. */
+function turned(x: number, y: number, angle: number): [number, number] {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [c * x - s * y, s * x + c * y];
+}
 
 /**
  * One running animation: stepped at t seconds from its first frame; returns true when done,
@@ -140,8 +150,12 @@ export class Stage {
   private view: View | null = null;
   /** Which camera is in charge: the cutting view, or the reveal's path. */
   private cameraMode: 'view' | 'reveal' = 'view';
-  /** The reveal's camera path for this plan and screen; made when first needed. */
+  /**
+   * The reveal's camera path for this plan and screen: planned soon after the order or the
+   * screen changes (`pathTimer`), or when first needed if that comes sooner.
+   */
   private path: RevealPath | null = null;
+  private pathTimer: ReturnType<typeof setTimeout> | undefined;
   private width = 1;
   private height = 1;
   private request = 0;
@@ -159,6 +173,8 @@ export class Stage {
   private readonly poseListeners = new Set<(pose: StagePose) => void>();
   /** The backdrop's blend as last applied (the reveal's and the fold-back's channel). */
   private blend = 0;
+  /** The lamp pool's radius as last applied, a multiple of its resting radius. */
+  private lamp: number = REVEAL_LOOK.lampRadius;
   private readonly poseOut: StagePose = { yaw: 0, backdropBlend: 0, lampRadius: 1 };
   /** Kept and filled in place while playing, so the render loop allocates nothing. */
   private readonly revealOut: RevealFrame = restingRevealFrame();
@@ -362,22 +378,30 @@ export class Stage {
       frame: this.revealOut,
     };
     let next = 0;
+    // Where the camera starts the hush from: the cutting view as a view, so a resize during
+    // the hush keeps it in step with the screen, else wherever the camera is.
+    const fromView = this.cameraMode === 'view' && this.view ? { ...this.view } : null;
     const { x, y, z } = this.camera.position;
-    this.applyReveal(kind, 0);
-    const rest = {
-      x: this.camera.position.x,
-      y: this.camera.position.y,
-      z: this.camera.position.z,
-    };
-    this.aim(x, y, z);
+    const from: RevealCamera = { cx: x, cy: y, distance: z };
     this.view = fitView(plan, this.width, this.height).view;
     return this.animate(end, (t) => {
       const at = Math.min(t, end);
       const frame = this.applyReveal(kind, at);
-      // During the hush the camera eases from where it was onto the path.
+      // During the hush the camera eases from where it was onto the path's start (the cutting
+      // view's home framing), both read afresh each frame.
       if (frame.hush < 1) {
+        if (fromView && this.frame) {
+          from.cx = fromView.cx;
+          from.cy = fromView.cy;
+          from.distance = cameraDistance(this.frame, fromView);
+        }
         const f = frame.hush;
-        this.aim(lerp(x, rest.x, f), lerp(y, rest.y, f), lerp(z, rest.z, f));
+        const rest = this.camera.position;
+        this.aim(
+          lerp(from.cx, rest.x, f),
+          lerp(from.cy, rest.y, f),
+          lerp(from.distance, rest.z, f),
+        );
       }
       while (next < cues.length && cues[next]!.cue.t <= at) this.publish(cues[next++]!);
       event.t = at;
@@ -404,6 +428,7 @@ export class Stage {
       pitch: this.flakeGroup.rotation.x,
       spin: this.paperGroup.rotation.z,
       blend: this.blend,
+      lamp: this.lamp,
     };
     const { frame, view } = fitView(plan, this.width, this.height);
     this.frame = frame;
@@ -428,7 +453,7 @@ export class Stage {
       const pose = foldBackFrame(plan, start, at, this.foldBackOut);
       this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
       this.turnPaper(pose.spin);
-      this.flakeGroup.position.z = pose.lift;
+      this.flakeGroup.position.set(0, 0, pose.lift);
       this.applyLook(pose);
       this.unfold = pose.p;
       this.thetas = unfoldThetas(plan, pose.p);
@@ -489,7 +514,7 @@ export class Stage {
     if (this.poseListeners.size === 0) return;
     this.poseOut.yaw = yaw;
     this.poseOut.backdropBlend = this.blend;
-    this.poseOut.lampRadius = REVEAL_LOOK.lampRadius;
+    this.poseOut.lampRadius = this.lamp;
     for (const listener of this.poseListeners) listener(this.poseOut);
   }
 
@@ -583,10 +608,16 @@ export class Stage {
   private applyReveal(kind: RevealKind, t: number): RevealFrame {
     if (!this.plan) return this.revealOut;
     const frame = revealFrame(kind, this.plan, t, this.revealOut);
-    this.flakeGroup.position.z = frame.lift;
     this.flakeGroup.rotation.set(0, frame.yaw, 0);
     this.applyLook(frame);
     this.openTo(frame.p);
+    // The settle's scale is about the point under the camera, so the flake breathes in place.
+    const grow = 1 - frame.scale;
+    this.flakeGroup.position.set(
+      this.camera.position.x * grow,
+      this.camera.position.y * grow,
+      frame.lift,
+    );
     return frame;
   }
 
@@ -597,6 +628,7 @@ export class Stage {
     this.key.intensity = look.key;
     this.shadow.material.opacity = SHADOW.alpha * look.shadow;
     this.blend = look.backdropBlend;
+    this.lamp = look.lampRadius;
   }
 
   /** Turns the flake about the screen's vertical (yaw) and horizontal (pitch) axes, in radians. */
@@ -656,6 +688,7 @@ export class Stage {
   dispose(): void {
     this.settle();
     this.endPresent();
+    clearTimeout(this.pathTimer);
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
     this.scraps.dispose();
@@ -712,6 +745,7 @@ export class Stage {
     this.frame = frame;
     this.view = view;
     this.path = null;
+    this.schedulePath();
     const { bounds } = frame;
     const grow = 1 + SHADOW.margin;
     this.shadow.scale.set(
@@ -752,9 +786,34 @@ export class Stage {
     this.aim(this.view.cx, this.view.cy, cameraDistance(this.frame, this.view));
   }
 
+  /**
+   * Plans the reveal's camera path a moment after the order or the screen changed (a run of
+   * resizes plans once), so a tap on Unfold finds it ready.
+   */
+  private schedulePath(): void {
+    clearTimeout(this.pathTimer);
+    this.pathTimer = setTimeout(() => {
+      this.pathTimer = undefined;
+      this.path ??= this.planPath();
+    }, 0);
+  }
+
+  /** The reveal's camera path for this plan and screen, from the cutting view's home framing. */
+  private planPath(): RevealPath | null {
+    const { plan, frame } = this;
+    if (!plan || !frame) return null;
+    const home = frame.home;
+    const start: RevealStart = {
+      target: turned(home.cx, home.cy, -frame.angle),
+      distance: cameraDistance(frame, home),
+    };
+    return revealPath(plan, this.width / this.height, start);
+  }
+
   private placeRevealCamera(): void {
     if (!this.plan) return;
-    this.path ??= revealPath(this.plan, this.width / this.height);
+    this.path ??= this.planPath();
+    if (!this.path) return;
     const { cx, cy, distance } = revealCamera(this.plan, this.path, this.thetas, this.unfold);
     this.aim(cx, cy, distance / this.zoom);
   }

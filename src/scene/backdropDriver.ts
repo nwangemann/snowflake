@@ -106,10 +106,10 @@ export function createBackdropDriver(
     },
     onReveal(event) {
       if (event.type !== 'frame') return;
-      // The reveal's camera centres the flake on the canvas as the hush ends; folding back
-      // carries it to the cutting view's place.
+      // The reveal's camera carries the paper from the cutting view's place to the middle of
+      // the canvas with the first fold; folding back carries it home again.
       const frame = event.frame;
-      const centre = event.timeline === 'reveal' ? event.frame.hush : 1 - event.frame.home;
+      const centre = event.timeline === 'reveal' ? event.frame.centred : 1 - event.frame.home;
       set(frame.backdropBlend, frame.lampRadius, frame.yaw, centre);
     },
     onPose(pose) {

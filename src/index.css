@@ -323,7 +323,7 @@ button:focus-visible {
   margin-top: 44px;
 }
 
-/* The controls that belong to cutting fade out for the reveal and back in after (S7.1).
+/* The controls that belong to cutting fade out for the reveal and back in after.
    Durations mirror `motion.fadeOutMs` and `motion.controlMs` in src/design/tokens.ts. */
 .chrome {
   position: absolute;
@@ -339,6 +339,26 @@ button:focus-visible {
   transition:
     opacity 200ms ease-out,
     visibility 0s linear 200ms;
+}
+
+/* As they fade, the controls slide toward the edge they sit on, by `motion.slidePx`. */
+.chrome :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
+  transition:
+    translate 160ms ease-out,
+    background-color 160ms ease-out;
+}
+
+.chrome[data-hidden='true']
+  :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
+  transition-duration: 200ms;
+}
+
+.chrome[data-hidden='true'] :is(.menu-button, .unfold-button) {
+  translate: 0 -16px;
+}
+
+.chrome[data-hidden='true'] :is(.bar, .options, .dock) {
+  translate: 0 16px;
 }
 
 .unfold-button {
@@ -418,6 +438,9 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .chrome,
+  .chrome :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock),
+  .chrome[data-hidden='true']
+    :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock),
   .card {
     transition-duration: 0s;
   }
@@ -491,6 +514,17 @@ button:focus-visible {
   }
 }
 
+/* In the left rail the tools slide left and the top row up. */
+@media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
+  .chrome[data-hidden='true'] :is(.history, .options) {
+    translate: 0 -16px;
+  }
+
+  .chrome[data-hidden='true'] .tools {
+    translate: -16px 0;
+  }
+}
+
 /* Wide screen: labels under the icons, Unfold bottom right. */
 @media (min-width: 900px) and (min-height: 480px) {
   .label {
@@ -507,6 +541,10 @@ button:focus-visible {
     top: auto;
     bottom: 16px;
     right: 16px;
+  }
+
+  .chrome[data-hidden='true'] .unfold-button {
+    translate: 0 16px;
   }
 }
 

@@ -144,6 +144,26 @@ export const MAX_LAYERS = 24;
  */
 export const REVEAL_FIT_MARGIN = 0.14;
 
+/**
+ * While the reveal plays, every corner of the paper stays inside the screen narrowed by this
+ * share on both axes: the hard limit under the planned camera. The unfold starts from the
+ * cutting view's own framing and eases out to REVEAL_FIT_MARGIN's comfortable fit over the
+ * first fold; this keeps the paper on screen until then.
+ */
+export const REVEAL_SCREEN_MARGIN = 0.04;
+
+/**
+ * The hush: the backdrop's lamp pool narrows to `lampRadius` of its resting radius (and returns
+ * over the fold-back's camera glide).
+ */
+export const REVEAL_HUSH = { lampRadius: 0.7 } as const;
+
+/**
+ * The settle at the end of each fold: the whole flake grows by `overshoot` of its size and back
+ * over `seconds` (a smooth pulse, sin²), about the middle of the screen.
+ */
+export const REVEAL_SETTLE = { overshoot: 0.02, seconds: 0.12 } as const;
+
 /** After the unfold the flake rises this far toward the camera, in paper units (radius 1). */
 export const REVEAL_LIFT = 0.25;
 
