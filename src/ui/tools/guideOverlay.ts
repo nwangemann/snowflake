@@ -101,7 +101,7 @@ export class GuideOverlay {
       SVGTextElement,
     ];
     put(tA, mid(o, aEnd), [0, -1]);
-    put(tB, mid(o, bEnd), [Math.sin(omega), -Math.cos(omega)]);
+    put(tB, mid(o, bEnd), [-Math.sin(omega), Math.cos(omega)]);
     const rim = mid(aEnd, bEnd);
     put(tEdge, rim, rim);
     put(tCentre, o, [-rim[0], -rim[1]]);
