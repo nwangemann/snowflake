@@ -91,6 +91,12 @@ export const UNFOLD_SHARES: Readonly<Record<number, readonly number[]>> = {
   4: [1.2, 1.0, 0.85, 0.7],
 };
 
+/**
+ * A ring edge within this distance of fold edge A or B at both ends is a hinge, not a cut,
+ * and gets no wall: four steps of the core's integer grid (10⁶ per unit), in paper units.
+ */
+export const HINGE_TOLERANCE = 4e-6;
+
 /** Layers in the deepest stack the core can fold (order 12): the paper meshes' instance room. */
 export const MAX_LAYERS = 24;
 
@@ -113,6 +119,29 @@ export const REVEAL_TIMING = {
   first: { hush: 0.4, unfold: 3.5, lift: 1.5, present: 1.6, turn: 2 * Math.PI },
   later: { hush: 0.2, unfold: 1.4, lift: 0.6, present: 0.4, turn: Math.PI },
 } as const;
+
+/**
+ * Folding back (Keep cutting), 0.9 s in all, each part a window in seconds from the tap,
+ * eased in and out: the flake turns face-on and comes down to the table while the layers
+ * fold back to π in reverse order and the camera returns to the cutting view. The camera's
+ * height is planned over `samples` steps, widened and averaged over `spread` either side.
+ */
+export const FOLD_BACK_TIMING = {
+  duration: 0.9,
+  turn: [0, 0.45],
+  lower: [0, 0.3],
+  fold: [0.1, 0.78],
+  camera: [0.15, 0.9],
+  samples: 90,
+  spread: 12,
+} as const;
+
+/**
+ * While folding back, every corner of the paper stays inside the screen narrowed by this
+ * share on both axes (smaller than the cutting view's own margin, so the glide home never
+ * has to stop short of it).
+ */
+export const FOLD_BACK_FIT_MARGIN = 0.04;
 
 /**
  * How the reveal's camera height is planned: sampled this many times over the unfold, then

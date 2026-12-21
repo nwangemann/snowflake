@@ -50,6 +50,23 @@ export function App() {
       });
     }
 
+    // With the fixture, `U` plays the reveal (the first of the session, then the quicker
+    // later one) and, once it has played, folds the flake back.
+    let revealed = false;
+    let open = false;
+    const onKey = (event: KeyboardEvent) => {
+      if (fixture === null || event.key.toLowerCase() !== 'u' || view.isPlaying()) return;
+      if (open) {
+        open = false;
+        void view.foldBack();
+      } else {
+        open = true;
+        void view.playReveal(revealed ? 'later' : 'first');
+        revealed = true;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+
     const paint = () => {
       const ground = backdrop.current;
       const ctx = ground?.getContext('2d');
@@ -65,6 +82,7 @@ export function App() {
     return () => {
       live = false;
       window.removeEventListener('resize', paint);
+      window.removeEventListener('keydown', onKey);
       view.dispose();
     };
   }, []);

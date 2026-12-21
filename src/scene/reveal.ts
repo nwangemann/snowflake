@@ -18,6 +18,11 @@
 // unfold, then the lift, where the flat flake rises toward the camera and turns
 // about the screen's vertical axis, easing out, to end face-on.
 //
+// Folding back runs the other way in 0.9 s (`foldBackPose`): the flake turns
+// face-on and comes down while the folds close, first opened last. Its camera
+// (`foldBackPath`) glides from where it is to the cutting view, pulling back
+// only as far as the closing layers need to stay inside the screen.
+//
 // Pure arithmetic: no three.js, no DOM.
 
 import {
@@ -29,6 +34,8 @@ import {
 } from '../core/symmetry.ts';
 import {
   CAMERA_FOV_DEG,
+  FOLD_BACK_FIT_MARGIN,
+  FOLD_BACK_TIMING,
   REVEAL_CAMERA_SMOOTHING,
   REVEAL_FIT_MARGIN,
   REVEAL_LIFT,
@@ -297,4 +304,166 @@ export function revealPose(kind: RevealKind, t: number): RevealPose {
   // A whole turn ends where it began; any other ends at its own angle.
   const yaw = rise === 1 ? timing.turn % (2 * Math.PI) : timing.turn * rise;
   return { p, lift: REVEAL_LIFT * rise, yaw };
+}
+
+/** Where folding back starts from: the pose the flake is in when it begins. */
+export interface FoldBackStart {
+  p: number;
+  lift: number;
+  yaw: number;
+  pitch: number;
+}
+
+/** The fold-back at one moment: the flake's pose, and how far the camera is on its way home. */
+export interface FoldBackPose {
+  p: number;
+  lift: number;
+  yaw: number;
+  pitch: number;
+  /** The camera's progress from where it started to the cutting view, 0 to 1. */
+  home: number;
+}
+
+/** Eased progress, 0 to 1, of time t through a window [from, to] in seconds. */
+function windowed(t: number, [from, to]: readonly [number, number]): number {
+  return easeInOutCubic(clamp01((t - from) / (to - from)));
+}
+
+/**
+ * The fold-back at t seconds: the flake turns to the nearest face-on angle and comes down,
+ * and the folds close in reverse order while the camera heads home (FOLD_BACK_TIMING).
+ */
+export function foldBackPose(start: FoldBackStart, t: number): FoldBackPose {
+  const timing = FOLD_BACK_TIMING;
+  const face = windowed(t, timing.turn);
+  const fold = windowed(t, timing.fold);
+  const faceOn = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  return {
+    p: start.p * (1 - fold),
+    lift: start.lift * (1 - windowed(t, timing.lower)),
+    yaw: start.yaw + (faceOn - start.yaw) * face,
+    pitch: start.pitch * (1 - face),
+    home: windowed(t, timing.camera),
+  };
+}
+
+/** The camera's plan for one fold-back: where it starts, where it ends, its heights over time. */
+export interface FoldBackPath {
+  readonly from: RevealCamera;
+  readonly to: RevealCamera;
+  /** Camera heights sampled evenly over the fold-back's duration. */
+  readonly heights: Float64Array;
+  /** Tangents of the screen's half-angles, narrowed by FOLD_BACK_FIT_MARGIN. */
+  readonly tanX: number;
+  readonly tanY: number;
+}
+
+/** The camera's centre at a moment of the fold-back. */
+function foldBackTarget(path: Pick<FoldBackPath, 'from' | 'to'>, home: number): Vec2 {
+  const { from, to } = path;
+  return [from.cx + (to.cx - from.cx) * home, from.cy + (to.cy - from.cy) * home];
+}
+
+/**
+ * The least height above `target` (world coordinates) that keeps every corner on screen,
+ * lift and perspective included: each corner within the narrowed half-angles on both axes.
+ */
+function screenNeed(
+  plan: FoldPlan,
+  path: Pick<FoldBackPath, 'tanX' | 'tanY'>,
+  thetas: readonly number[],
+  lift: number,
+  target: Vec2,
+): number {
+  const angle = wedgeAngle(plan);
+  let height = 0;
+  for (const [x, y, z] of corners(plan, thetas)) {
+    const [wx, wy] = turn([x, y], angle);
+    const reach = Math.max(
+      Math.abs(wx - target[0]) / path.tanX,
+      Math.abs(wy - target[1]) / path.tanY,
+    );
+    height = Math.max(height, z + lift + reach);
+  }
+  return height;
+}
+
+/**
+ * Plans the camera for a fold-back from camera `from` to the cutting view's camera `to`.
+ * The height glides from one to the other, and wherever the closing layers would leave the
+ * screen it pulls back just enough, as one breath (as `revealPath`), smoothed.
+ */
+export function foldBackPath(
+  plan: FoldPlan,
+  aspect: number,
+  start: FoldBackStart,
+  from: RevealCamera,
+  to: RevealCamera,
+): FoldBackPath {
+  const tan = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180) / (1 + FOLD_BACK_FIT_MARGIN);
+  const partial = { from, to, tanX: tan * aspect, tanY: tan };
+  const { samples, spread } = FOLD_BACK_TIMING;
+  const glide = new Float64Array(samples + 1);
+  const need = new Float64Array(samples + 1);
+  for (let i = 0; i <= samples; i++) {
+    const pose = foldBackPose(start, (i / samples) * FOLD_BACK_TIMING.duration);
+    glide[i] = from.distance + (to.distance - from.distance) * pose.home;
+    const target = foldBackTarget(partial, pose.home);
+    const thetas = unfoldThetas(plan, pose.p);
+    need[i] = Math.max(glide[i]!, screenNeed(plan, partial, thetas, pose.lift, target));
+  }
+  need[0] = from.distance;
+  need[samples] = to.distance;
+  // One breath: the lower of the running highest from the start and from the end.
+  const fromStart = new Float64Array(samples + 1);
+  const fromEnd = new Float64Array(samples + 1);
+  for (let i = 0; i <= samples; i++)
+    fromStart[i] = Math.max(need[i]!, i > 0 ? fromStart[i - 1]! : 0);
+  for (let i = samples; i >= 0; i--) {
+    fromEnd[i] = Math.max(need[i]!, i < samples ? fromEnd[i + 1]! : 0);
+  }
+  // What the breath adds over the glide is softened (widened, then averaged over the same
+  // window, so it never falls below the need) and added back: the ends stay exact.
+  const extra = need.map((_, i) => Math.min(fromStart[i]!, fromEnd[i]!) - glide[i]!);
+  const wide = extra.map((_, i) => {
+    let m = 0;
+    for (let j = Math.max(0, i - spread); j <= Math.min(samples, i + spread); j++) {
+      m = Math.max(m, extra[j]!);
+    }
+    return m;
+  });
+  const heights = wide.map((_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - spread); j <= Math.min(samples, i + spread); j++) {
+      sum += wide[j]!;
+      count += 1;
+    }
+    return glide[i]! + sum / count;
+  });
+  heights[0] = from.distance;
+  heights[samples] = to.distance;
+  return { ...partial, heights };
+}
+
+/**
+ * The camera at t seconds into a fold-back, with the pose at t: the planned height, checked
+ * against what this moment needs so the paper stays on screen between samples.
+ */
+export function foldBackCamera(
+  plan: FoldPlan,
+  path: FoldBackPath,
+  pose: FoldBackPose,
+  thetas: readonly number[],
+  t: number,
+): RevealCamera {
+  const [cx, cy] = foldBackTarget(path, pose.home);
+  const last = path.heights.length - 1;
+  const at = clamp01(t / FOLD_BACK_TIMING.duration) * last;
+  const i = Math.min(last - 1, Math.floor(at));
+  const f = at - i;
+  const planned = path.heights[i]! * (1 - f) + path.heights[i + 1]! * f;
+  if (at >= last) return { cx, cy, distance: path.to.distance };
+  const distance = Math.max(planned, screenNeed(plan, path, thetas, pose.lift, [cx, cy]));
+  return { cx, cy, distance };
 }

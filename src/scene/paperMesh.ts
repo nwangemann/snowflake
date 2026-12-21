@@ -2,8 +2,10 @@
 //
 // The wedge's region becomes two geometries, built once per paper: the faces
 // (rings grouped into outlines with their holes, triangulated with earcut, at
-// z = 0 with normals +z) and the walls (a thin quad on every ring edge, facing
-// out of the paper, so cut edges have thickness). Each is drawn by an
+// z = 0 with normals +z) and the walls (a thin quad on every cut edge, facing
+// out of the paper, so cut edges have thickness). Ring edges that lie on the
+// fold edges A and B are hinges, where the paper carries on into the mirrored
+// neighbour, so they get no wall. Each is drawn by an
 // InstancedMesh with one instance per layer, placed by `layerMatrix`; changing
 // the fold only rewrites the instance matrices.
 
@@ -24,7 +26,7 @@ import {
 import { toRings, type Region } from '../core/paper.ts';
 import { layerMatrix, type FoldPlan, type Vec2 } from '../core/symmetry.ts';
 import { colors } from '../design/tokens.ts';
-import { MAX_LAYERS, PAPER_MATERIAL, THICKNESS } from './layout.ts';
+import { HINGE_TOLERANCE, MAX_LAYERS, PAPER_MATERIAL, THICKNESS } from './layout.ts';
 
 /** One outline with the holes inside it. */
 export interface RingGroup {
@@ -107,11 +109,25 @@ export function faceGeometry(region: Region): BufferGeometry {
 }
 
 /**
- * The cut edges: a quad on every ring edge from −h to +h (h = wallHalfHeight ·
- * THICKNESS), facing out of the paper. Outlines run counter-clockwise and holes
- * clockwise, so the paper is always on an edge's left and outward is its right.
+ * True when the segment p–q lies along a fold edge: edge A (the x axis) or edge B
+ * (the ray at angle omega), within HINGE_TOLERANCE of the line at both ends.
  */
-export function wallGeometry(region: Region): BufferGeometry {
+export function onFoldEdge(p: Vec2, q: Vec2, omega: number): boolean {
+  const s = Math.sin(omega);
+  const c = Math.cos(omega);
+  const offB = (v: Vec2): number => Math.abs(c * v[1] - s * v[0]);
+  const onA = Math.abs(p[1]) <= HINGE_TOLERANCE && Math.abs(q[1]) <= HINGE_TOLERANCE;
+  const onB = offB(p) <= HINGE_TOLERANCE && offB(q) <= HINGE_TOLERANCE;
+  return onA || onB;
+}
+
+/**
+ * The cut edges: a quad on every ring edge from −h to +h (h = wallHalfHeight ·
+ * THICKNESS), facing out of the paper, except along the fold edges (wedge angle
+ * `omega`), which are hinges. Outlines run counter-clockwise and holes clockwise,
+ * so the paper is always on an edge's left and outward is its right.
+ */
+export function wallGeometry(region: Region, omega: number): BufferGeometry {
   const h = PAPER_MATERIAL.wallHalfHeight * THICKNESS;
   const positions: number[] = [];
   const normals: number[] = [];
@@ -121,7 +137,7 @@ export function wallGeometry(region: Region): BufferGeometry {
       const [px, py] = ring[i]!;
       const [qx, qy] = ring[(i + 1) % ring.length]!;
       const length = Math.hypot(qx - px, qy - py);
-      if (length === 0) continue;
+      if (length === 0 || onFoldEdge(ring[i]!, ring[(i + 1) % ring.length]!, omega)) continue;
       const nx = (qy - py) / length;
       const ny = -(qx - px) / length;
       const v = positions.length / 3;
@@ -198,7 +214,7 @@ export class PaperMesh {
     this.faces.geometry.dispose();
     this.walls.geometry.dispose();
     this.faces.geometry = faceGeometry(region);
-    this.walls.geometry = wallGeometry(region);
+    this.walls.geometry = wallGeometry(region, plan.omega);
   }
 
   /** Places every layer for fold angles `thetas` (π folded, 0 open). */

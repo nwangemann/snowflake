@@ -9,6 +9,12 @@
 // follows the view; while the paper unfolds it follows the reveal's path
 // (reveal.ts), which keeps all of the opening paper in frame. The paper group
 // sits in a flake group that rises and turns about the sheet's centre.
+//
+// `playReveal` and `foldBack` run on the same loop: while one plays, each
+// drawn frame steps it by the frame's time and asks for the next frame; when
+// it ends the loop stops and its promise resolves. Both ease the camera
+// between the cutting view and the reveal's path, so neither starts or ends
+// with a jump.
 
 import {
   Color,
@@ -32,21 +38,37 @@ import { colors } from '../design/tokens.ts';
 import {
   CAMERA_CLIP,
   CAMERA_FOV_DEG,
+  FOLD_BACK_TIMING,
   LIGHTS,
   MAX_PIXEL_RATIO,
+  REVEAL_TIMING,
   SHADOW,
   THICKNESS,
 } from './layout.ts';
 import { PaperMesh } from './paperMesh.ts';
 import {
+  easeInOutCubic,
+  foldBackCamera,
+  foldBackPath,
+  foldBackPose,
   revealCamera,
   revealPath,
   revealPose,
   unfoldThetas,
+  type FoldBackStart,
   type RevealKind,
   type RevealPath,
 } from './reveal.ts';
 import { cameraDistance, fitView, type View, type ViewFrame } from './view.ts';
+
+/** One running animation: stepped at t seconds from its first frame; returns true when done. */
+interface Animation {
+  start: number;
+  step: (t: number) => boolean;
+  resolve: () => void;
+}
+
+const lerp = (a: number, b: number, f: number): number => a + (b - a) * f;
 
 /** A radial gradient in alpha: opaque out to SHADOW.core of the radius, then easing to clear at the edge. */
 function shadowTexture(): DataTexture {
@@ -91,6 +113,10 @@ export class Stage {
   private width = 1;
   private height = 1;
   private request = 0;
+  /** The reveal or fold-back playing, if any. */
+  private animation: Animation | null = null;
+  /** True while an animation steps inside a frame: its changes need no extra frame. */
+  private stepping = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -178,6 +204,12 @@ export class Stage {
    */
   setUnfold(p: number): void {
     if (!this.plan) return;
+    this.settle();
+    this.openTo(p);
+  }
+
+  private openTo(p: number): void {
+    if (!this.plan) return;
     this.unfold = Math.min(1, Math.max(0, p));
     this.thetas = unfoldThetas(this.plan, this.unfold);
     this.paperMesh.setFold(this.plan, this.thetas);
@@ -192,14 +224,100 @@ export class Stage {
    * face-on (see reveal.ts).
    */
   setReveal(kind: RevealKind, t: number): void {
+    this.settle();
+    this.applyReveal(kind, t);
+  }
+
+  /**
+   * Plays the reveal from the folded stack, starting from wherever the camera is: the
+   * hush eases it onto the reveal's path, then the stack unfolds, rises and turns. Resolves
+   * when the lift ends, face-on (the Present state begins there). The cutting view is
+   * sent home, so `foldBack` returns to it.
+   */
+  playReveal(kind: RevealKind): Promise<void> {
+    const plan = this.plan;
+    if (!plan) return Promise.resolve();
+    this.settle();
+    const timing = REVEAL_TIMING[kind];
+    const end = timing.hush + timing.unfold + timing.lift;
+    const { x, y, z } = this.camera.position;
+    this.applyReveal(kind, 0);
+    const rest = {
+      x: this.camera.position.x,
+      y: this.camera.position.y,
+      z: this.camera.position.z,
+    };
+    this.aim(x, y, z);
+    this.view = fitView(plan, this.width, this.height).view;
+    return this.animate((t) => {
+      if (t < timing.hush) {
+        const f = easeInOutCubic(t / timing.hush);
+        this.aim(lerp(x, rest.x, f), lerp(y, rest.y, f), lerp(z, rest.z, f));
+        return false;
+      }
+      this.applyReveal(kind, Math.min(t, end));
+      return t >= end;
+    });
+  }
+
+  /**
+   * Folds the flake back into the stack (Keep cutting): it turns face-on and comes down
+   * while the folds close in reverse order, and the camera eases from the reveal's path
+   * back to the cutting view. Resolves when the stack is folded and the view is home.
+   */
+  foldBack(): Promise<void> {
+    const plan = this.plan;
+    if (!plan) return Promise.resolve();
+    this.settle();
+    const start: FoldBackStart = {
+      p: this.unfold,
+      lift: this.flakeGroup.position.z,
+      yaw: this.flakeGroup.rotation.y,
+      pitch: this.flakeGroup.rotation.x,
+    };
+    const { frame, view } = fitView(plan, this.width, this.height);
+    this.frame = frame;
+    this.view = view;
+    const { x, y, z } = this.camera.position;
+    const path = foldBackPath(
+      plan,
+      this.width / this.height,
+      start,
+      { cx: x, cy: y, distance: z },
+      { cx: view.cx, cy: view.cy, distance: cameraDistance(frame, view) },
+    );
+    return this.animate((t) => {
+      const pose = foldBackPose(start, t);
+      this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
+      this.flakeGroup.position.z = pose.lift;
+      this.unfold = pose.p;
+      this.thetas = unfoldThetas(plan, pose.p);
+      this.paperMesh.setFold(plan, this.thetas);
+      const camera = foldBackCamera(plan, path, pose, this.thetas, t);
+      this.aim(camera.cx, camera.cy, camera.distance);
+      if (t < FOLD_BACK_TIMING.duration) return false;
+      this.flakeGroup.rotation.set(0, 0, 0);
+      this.cameraMode = 'view';
+      this.placeCamera();
+      return true;
+    });
+  }
+
+  /** True while the reveal or the fold-back is playing. */
+  isPlaying(): boolean {
+    return this.animation !== null;
+  }
+
+  private applyReveal(kind: RevealKind, t: number): void {
     const pose = revealPose(kind, t);
     this.flakeGroup.position.z = pose.lift;
     this.flakeGroup.rotation.set(0, pose.yaw, 0);
-    this.setUnfold(pose.p);
+    this.openTo(pose.p);
   }
 
   /** Turns the flake about the screen's vertical (yaw) and horizontal (pitch) axes, in radians. */
   setTurn(yaw: number, pitch: number): void {
+    this.settle();
     this.flakeGroup.rotation.set(pitch, yaw, 0);
     this.invalidate();
   }
@@ -211,6 +329,7 @@ export class Stage {
 
   /** Moves the camera to a view (world coordinates, see view.ts). */
   setView(view: View): void {
+    this.settle();
     this.view = { ...view };
     this.cameraMode = 'view';
     this.placeCamera();
@@ -229,10 +348,12 @@ export class Stage {
 
   /** Asks for one frame to be drawn at the next animation frame. */
   invalidate(): void {
+    if (this.stepping) return;
     if (this.request === 0) this.request = requestAnimationFrame(this.draw);
   }
 
   dispose(): void {
+    this.settle();
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
     this.paperMesh.dispose();
@@ -242,8 +363,34 @@ export class Stage {
     this.renderer.dispose();
   }
 
-  private readonly draw = (): void => {
+  /** Starts an animation on the render loop; it replaces any that is playing. */
+  private animate(step: (t: number) => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      this.animation = { start: -1, step, resolve };
+      this.invalidate();
+    });
+  }
+
+  /** Stops the animation playing, where it is, and resolves its promise. */
+  private settle(): void {
+    const playing = this.animation;
+    this.animation = null;
+    playing?.resolve();
+  }
+
+  private readonly draw = (now: number): void => {
     this.request = 0;
+    const playing = this.animation;
+    if (playing) {
+      if (playing.start < 0) playing.start = now;
+      this.stepping = true;
+      const done = playing.step((now - playing.start) / 1000);
+      this.stepping = false;
+      if (done) {
+        this.animation = null;
+        playing.resolve();
+      } else this.invalidate();
+    }
     this.renderer.render(this.scene, this.camera);
     this.framesDrawn += 1;
   };
