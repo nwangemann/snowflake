@@ -29,7 +29,9 @@ Numbers that size, time, colour or threshold anything live in a named table in `
 
 Each algorithm's tuning table is exported beside it (`FIT`, `PATTERN`, `STAMP_LIMITS`, and the clean-up widths at the top of `paper.ts`), in paper units or screen pixels as its comment says.
 
-Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
+- `core/history.ts`: the cutting history as an immutable value: the document, its plan, the paper after every cut and the undone cuts. `commit`, `undo` and `redo` return new histories (a cut is quantised and applied here); the current paper is `papers[cuts.length]`.
+
+Later modules (`codec`, `naming`) sit beside these in `src/core`.
 
 ## Scene
 
@@ -43,6 +45,12 @@ Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
 - `App.tsx` stacks four full-screen layers: backdrop canvas, stage canvas, SVG overlay and the controls root. Canvases follow the window size and the device pixel ratio (at most 2). It mounts the stage once and shows the uncut sheet, folded to six arms.
 
 ## Script handle
+
+## State
+
+- `state/store.ts`: the zustand store: mode, tool and the cutting history, with actions for committing, undoing, redoing and starting a new sheet. `connectStage` shows the store's current paper on the stage whenever the history changes.
+- `state/db.ts`: IndexedDB database `snowflake` with the stores `work` (the working document under the key `current`, with its undone cuts) and `flakes`. Every call is wrapped: when storage is missing or throws, the app runs without saving and says nothing.
+- `connectAutosave` restores the saved work on load and saves 300 ms after each change (at once when the page is hidden).
 
 `debug.ts` sets `window.__snow` in the dev server, or when the URL carries `?debug`, and other modules add the objects scripts need to it (`exposeDebug`). Browser tests and the screenshot script read state and drive the stage through it. In a normal visit nothing is exposed.
 

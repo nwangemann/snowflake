@@ -1,13 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { sheetRegion } from './core/paper.ts';
-import { OFFERED_ORDERS, foldPlan, type SymmetryOrder } from './core/symmetry.ts';
+import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
-
-/** The order the first sheet is folded to. */
-const DEFAULT_ORDER: SymmetryOrder = 6;
+import { connectAutosave, connectStage, useStore } from './state/store.ts';
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {
@@ -36,11 +33,16 @@ export function App() {
     if (!canvas) return;
     const view = new Stage(canvas);
     let live = true;
-    const plan = foldPlan(DEFAULT_ORDER);
-    view.setPaper(sheetRegion(plan), plan);
     const fixture = fixtureOrder();
-    if (!import.meta.env.DEV || fixture === null) exposeDebug('stage', view);
-    else {
+    exposeDebug('store', useStore);
+    let stopStage = () => {};
+    let stopSave = () => {};
+    if (fixture === null) {
+      // The stage shows the store's paper; the working document is restored and then saved.
+      stopStage = connectStage(view);
+      stopSave = connectAutosave();
+      exposeDebug('stage', view);
+    } else {
       // Scripts wait for the stage on the handle, so it appears once the fixture is showing.
       void import('./scene/fixture.ts').then(({ fixturePaper }) => {
         if (!live) return;
@@ -81,6 +83,8 @@ export function App() {
     window.addEventListener('resize', paint);
     return () => {
       live = false;
+      stopStage();
+      stopSave();
       window.removeEventListener('resize', paint);
       window.removeEventListener('keydown', onKey);
       view.dispose();
