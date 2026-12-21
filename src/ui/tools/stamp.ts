@@ -54,6 +54,8 @@ export interface StampDeps {
   setStampId: (id: StampId) => void;
   /** Makes the stamps the active tool (a drag or tap from the tray). */
   arm: () => void;
+  /** A confirm that cut nothing (it shook, or let the stamp go). */
+  onMiss?: () => void;
 }
 
 export interface Stamp extends Tool {
@@ -264,6 +266,7 @@ export function createStamp(deps: StampDeps): Stamp {
     const before = currentPaper(h);
     const out = applyCut(h.plan, before, removalOf(quantise(source), before), { keep: 0 });
     if (!out.changed) {
+      deps.onMiss?.();
       if (drop) clear();
       else overlay.shake(deps.reducedMotion());
       return;

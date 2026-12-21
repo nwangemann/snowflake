@@ -129,6 +129,15 @@ button:focus-visible {
   backdrop-filter: blur(14px);
 }
 
+.mute-button {
+  position: absolute;
+  top: calc((var(--row) - 44px) / 2);
+  left: 60px;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(14px);
+}
+
 .bar {
   position: absolute;
   left: 0;
@@ -342,18 +351,18 @@ button:focus-visible {
 }
 
 /* As they fade, the controls slide toward the edge they sit on, by `motion.slidePx`. */
-.chrome :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
+.chrome :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
   transition:
     translate 160ms ease-out,
     background-color 160ms ease-out;
 }
 
 .chrome[data-hidden='true']
-  :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
+  :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
   transition-duration: 200ms;
 }
 
-.chrome[data-hidden='true'] :is(.menu-button, .unfold-button) {
+.chrome[data-hidden='true'] :is(.menu-button, .mute-button, .unfold-button) {
   translate: 0 -16px;
 }
 
@@ -438,9 +447,9 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .chrome,
-  .chrome :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock),
+  .chrome :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock),
   .chrome[data-hidden='true']
-    :is(.menu-button, .bar, .tools, .history, .options, .unfold-button, .dock),
+    :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock),
   .card {
     transition-duration: 0s;
   }
@@ -511,6 +520,21 @@ button:focus-visible {
   .dock {
     left: calc(var(--bar-rail) + 8px);
     bottom: 16px;
+  }
+}
+
+/* In the left rail layouts the sound switch sits top right (a phone on its side leaves room
+   for Unfold, which is up there too). */
+@media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
+  .mute-button {
+    left: auto;
+    right: 16px;
+  }
+}
+
+@media (max-height: 479px) {
+  .mute-button {
+    right: 124px;
   }
 }
 

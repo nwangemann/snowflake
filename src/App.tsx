@@ -14,6 +14,8 @@ import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
+import { MuteButton } from './ui/MuteButton.tsx';
+import { attachMuteKey, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
 import { BAR_VARS } from './ui/constants.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
@@ -44,6 +46,7 @@ const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = (): boolean => motionQuery.matches;
 
 const store = () => useStore.getState();
+const onMiss = (): void => sound.noCut();
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
@@ -104,7 +107,11 @@ export function App() {
     let stopGuides = () => {};
     if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
-      const commit = (source: CutSource) => store().commitCut(source);
+      const commit = (source: CutSource) => {
+        const before = store().history;
+        store().commitCut(source);
+        if (store().history !== before) sound.snip();
+      };
       const history = () => store().history;
       const guides = new GuideOverlay(overlay.current, port);
       if (fixture === null) stopGuides = connectGuides(guides);
@@ -117,6 +124,7 @@ export function App() {
         commit,
         notify: setNotice,
         reducedMotion,
+        onMiss,
         stampId: () => store().stampId,
         setStampId: (id) => store().setStampId(id),
         arm: () => store().setTool('stamp'),
@@ -130,6 +138,7 @@ export function App() {
           mode: () => store().scissorsMode,
           notify: setNotice,
           reducedMotion,
+          onMiss,
         }),
         stamp,
         pattern: createPattern({
@@ -148,6 +157,7 @@ export function App() {
             };
           },
           reducedMotion,
+          onMiss,
         }),
       };
       const surprise = createSurprise({
@@ -242,6 +252,9 @@ export function App() {
       : null;
     const stopRevealFeed = driver ? view.onReveal(driver.onReveal) : () => {};
     const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
+    const stopSoundFeed = view.onReveal(sound.cue);
+    const stopMuteKey = attachMuteKey();
+    exposeDebug('sound', sound);
     exposeDebug('backdrop', driver);
     const paint = () => {
       driver?.resize();
@@ -253,6 +266,8 @@ export function App() {
       live = false;
       stopRevealFeed();
       stopPoseFeed();
+      stopSoundFeed();
+      stopMuteKey();
       driver?.dispose();
       stopInput();
       stopConductor();
@@ -273,6 +288,7 @@ export function App() {
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
           <Menu />
+          <MuteButton />
           <Bar />
           <OptionsStrip stamp={stampTool} />
           <UnfoldButton />

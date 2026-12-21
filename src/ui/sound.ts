@@ -1,0 +1,353 @@
+// Sound: every voice is synthesised with Web Audio (no files), quiet, and muted from one switch.
+// - The voices (`VOICES`) are plain functions that schedule nodes on any `BaseAudioContext`, so
+//   an `OfflineAudioContext` can render each one for a check. All their numbers are in
+//   `VOICE`, beside them.
+// - The context is created on the first sound asked for, which is always one a gesture caused
+//   (a cut, a miss, the Unfold tap). Nothing is made before that and no sound plays while muted.
+// - The reveal's sounds follow its cue list (`RevealCueEvent`, from `Stage.onReveal`), never
+//   timers of their own. Cues that arrive together (a skip, or the reduced-motion reveal, which
+//   publishes them all at one frame) would pile their sounds up, so a batch plays only the voice
+//   of its last cue: the Present bell.
+// - Mute ramps the master gain to 0 over `MUTE_RAMP_S` and is kept in localStorage.
+
+import type { RevealEvent } from '../scene/reveal.ts';
+import { SOUND_KEY } from '../state/constants.ts';
+
+/** The master gain every voice goes through. */
+export const MASTER_GAIN = 0.18;
+
+/** Seconds the master gain takes to reach 0 (or back) when the mute switch moves. */
+export const MUTE_RAMP_S = 0.06;
+
+/** Every number a voice uses. Levels are fractions of the master gain's full scale. */
+export const VOICE = {
+  noiseSeconds: 1,
+  noiseSeed: 0x5eed,
+  snip: {
+    bursts: [
+      { at: 0, hz: 3200, level: 1 },
+      { at: 0.03, hz: 4400, level: 0.6 },
+    ],
+    q: 1.2,
+    seconds: 0.045,
+    attack: 0.002,
+  },
+  noCut: { hz: 220, seconds: 0.03, level: 0.3, attack: 0.004 },
+  swish: { seconds: 0.5, level: 0.5, lowFrom: 600, lowTo: 1800, curvePoints: 64 },
+  settle: { hz: 160, seconds: 0.08, level: 0.4, attack: 0.004 },
+  chime: { hz: 392, fifthHz: 588, fifthDb: -8, attack: 0.02, seconds: 1.6, level: 0.6 },
+  bell: {
+    hz: [523, 659, 784],
+    gapSeconds: 0.11,
+    partial: 2.76,
+    partialDb: -14,
+    seconds: 1.8,
+    level: 0.35,
+    attack: 0.01,
+  },
+  /** The floor an exponential decay runs down to. */
+  floor: 0.001,
+} as const;
+
+/** A voice schedules its nodes into `out`, starting at `at` (context time). */
+export type Voice = (ctx: BaseAudioContext, out: AudioNode, at: number, noise: AudioBuffer) => void;
+
+const dbToGain = (db: number): number => 10 ** (db / 20);
+
+/** A second of white noise from a seeded generator, so a render is the same every time. */
+export function makeNoise(ctx: BaseAudioContext): AudioBuffer {
+  const length = Math.round(ctx.sampleRate * VOICE.noiseSeconds);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let state = VOICE.noiseSeed;
+  for (let i = 0; i < length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    data[i] = (state / 0x80000000 - 1) * 1;
+  }
+  return buffer;
+}
+
+/** A gain node that rises to `level` in `attack` seconds and falls to 0 by `seconds`. */
+function envelope(
+  ctx: BaseAudioContext,
+  at: number,
+  level: number,
+  attack: number,
+  seconds: number,
+  curve: 'linear' | 'exponential',
+): GainNode {
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(level, at + attack);
+  if (curve === 'linear') gain.gain.linearRampToValueAtTime(0, at + seconds);
+  else {
+    gain.gain.exponentialRampToValueAtTime(level * VOICE.floor, at + seconds);
+    gain.gain.linearRampToValueAtTime(0, at + seconds + 0.01);
+  }
+  return gain;
+}
+
+function tone(
+  ctx: BaseAudioContext,
+  hz: number,
+  at: number,
+  seconds: number,
+  into: AudioNode,
+): void {
+  const osc = ctx.createOscillator();
+  osc.frequency.value = hz;
+  osc.connect(into);
+  osc.start(at);
+  osc.stop(at + seconds + 0.02);
+}
+
+const snip: Voice = (ctx, out, at, noise) => {
+  const { bursts, q, seconds, attack } = VOICE.snip;
+  for (const burst of bursts) {
+    const start = at + burst.at;
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = burst.hz;
+    band.Q.value = q;
+    const gain = envelope(ctx, start, burst.level, attack, seconds, 'linear');
+    source.connect(band).connect(gain).connect(out);
+    source.start(start);
+    source.stop(start + seconds + 0.01);
+  }
+};
+
+const noCut: Voice = (ctx, out, at) => {
+  const { hz, seconds, level, attack } = VOICE.noCut;
+  const gain = envelope(ctx, at, level, attack, seconds, 'linear');
+  gain.connect(out);
+  tone(ctx, hz, at, seconds, gain);
+};
+
+const swish: Voice = (ctx, out, at, noise) => {
+  const { seconds, level, lowFrom, lowTo, curvePoints } = VOICE.swish;
+  const source = ctx.createBufferSource();
+  source.buffer = noise;
+  source.loop = true;
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.setValueAtTime(lowFrom, at);
+  low.frequency.linearRampToValueAtTime(lowTo, at + seconds);
+  // Sine-shaped: 0 → level → 0 over the half period.
+  const curve = new Float32Array(curvePoints);
+  for (let i = 0; i < curvePoints; i++)
+    curve[i] = level * Math.sin((Math.PI * i) / (curvePoints - 1));
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.setValueCurveAtTime(curve, at, seconds);
+  source.connect(low).connect(gain).connect(out);
+  source.start(at);
+  source.stop(at + seconds + 0.01);
+};
+
+const settle: Voice = (ctx, out, at) => {
+  const { hz, seconds, level, attack } = VOICE.settle;
+  const gain = envelope(ctx, at, level, attack, seconds, 'exponential');
+  gain.connect(out);
+  tone(ctx, hz, at, seconds, gain);
+};
+
+const chime: Voice = (ctx, out, at) => {
+  const { hz, fifthHz, fifthDb, attack, seconds, level } = VOICE.chime;
+  const gain = envelope(ctx, at, level, attack, seconds, 'exponential');
+  gain.connect(out);
+  tone(ctx, hz, at, seconds, gain);
+  const fifth = ctx.createGain();
+  fifth.gain.value = dbToGain(fifthDb);
+  fifth.connect(gain);
+  tone(ctx, fifthHz, at, seconds, fifth);
+};
+
+const bell: Voice = (ctx, out, at) => {
+  const { hz, gapSeconds, partial, partialDb, seconds, level, attack } = VOICE.bell;
+  hz.forEach((note, index) => {
+    const start = at + index * gapSeconds;
+    const gain = envelope(ctx, start, level, attack, seconds, 'exponential');
+    gain.connect(out);
+    tone(ctx, note, start, seconds, gain);
+    const upper = ctx.createGain();
+    upper.gain.value = dbToGain(partialDb);
+    upper.connect(gain);
+    tone(ctx, note * partial, start, seconds, upper);
+  });
+};
+
+/** The voices by name. */
+export const VOICES = { snip, noCut, swish, settle, chime, bell } as const;
+export type VoiceName = keyof typeof VOICES;
+
+/** The longest a voice sounds, in seconds, for a render long enough to hold it. */
+export function voiceLength(name: VoiceName): number {
+  switch (name) {
+    case 'snip':
+      return VOICE.snip.bursts[1].at + VOICE.snip.seconds;
+    case 'noCut':
+      return VOICE.noCut.seconds;
+    case 'swish':
+      return VOICE.swish.seconds;
+    case 'settle':
+      return VOICE.settle.seconds;
+    case 'chime':
+      return VOICE.chime.seconds;
+    case 'bell':
+      return VOICE.bell.seconds + VOICE.bell.gapSeconds * (VOICE.bell.hz.length - 1);
+  }
+}
+
+/** The voices a reveal cue sounds; the burst is silent. */
+const voiceOf = (event: RevealEvent): VoiceName[] => {
+  if (event.type !== 'cue') return [];
+  switch (event.cue.type) {
+    case 'hush':
+      return ['chime'];
+    case 'foldEnd':
+      return ['swish', 'settle'];
+    case 'present':
+      return ['bell'];
+    default:
+      return [];
+  }
+};
+
+export interface SoundDeps {
+  createContext: () => AudioContext;
+  read: () => string | null;
+  write: (value: string) => void;
+}
+
+const browserDeps = (): SoundDeps => ({
+  createContext: () => new AudioContext(),
+  read: () => {
+    try {
+      return localStorage.getItem(SOUND_KEY);
+    } catch {
+      return null;
+    }
+  },
+  write: (value) => {
+    try {
+      localStorage.setItem(SOUND_KEY, value);
+    } catch {
+      // Storage that fails only means the choice is forgotten next visit.
+    }
+  },
+});
+
+export interface Sound {
+  /** A cut was made. */
+  snip: () => void;
+  /** A tool's attempt cut nothing. */
+  noCut: () => void;
+  /** The reveal passed a cue; cues arriving together play only the last one's voice. */
+  cue: (event: RevealEvent) => void;
+  muted: () => boolean;
+  setMuted: (muted: boolean) => void;
+  toggle: () => void;
+  /** Calls `listener` whenever the mute choice changes; returns the way to stop. */
+  subscribe: (listener: () => void) => () => void;
+  /** The master gain's current value (0 while muted, once the ramp ends). */
+  level: () => number;
+}
+
+/** The sound layer: one lazily made context, one master gain, one mute switch. */
+export function createSound(deps: SoundDeps = browserDeps()): Sound {
+  let muted = deps.read() === 'off';
+  let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let noise: AudioBuffer | null = null;
+  const listeners = new Set<() => void>();
+  let batch: RevealEvent[] = [];
+
+  const ramp = (): void => {
+    if (!ctx || !master) return;
+    const now = ctx.currentTime;
+    const param = master.gain;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    param.linearRampToValueAtTime(muted ? 0 : MASTER_GAIN, now + MUTE_RAMP_S);
+  };
+
+  /** Makes the context on first use; null when the browser has none. */
+  const ensure = (): AudioContext | null => {
+    if (!ctx) {
+      try {
+        ctx = deps.createContext();
+      } catch {
+        return null;
+      }
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : MASTER_GAIN;
+      master.connect(ctx.destination);
+      noise = makeNoise(ctx);
+    }
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    return ctx;
+  };
+
+  const play = (...names: VoiceName[]): void => {
+    if (muted) return;
+    const context = ensure();
+    if (!context || !master || !noise) return;
+    for (const name of names) VOICES[name](context, master, context.currentTime, noise);
+  };
+
+  const flush = (): void => {
+    const last = batch[batch.length - 1];
+    batch = [];
+    if (last) play(...voiceOf(last));
+  };
+
+  const setMuted = (next: boolean): void => {
+    if (next === muted) return;
+    muted = next;
+    deps.write(muted ? 'off' : 'on');
+    ensure();
+    ramp();
+    for (const listener of listeners) listener();
+  };
+
+  return {
+    snip: () => play('snip'),
+    noCut: () => play('noCut'),
+    cue: (event) => {
+      if (event.type !== 'cue') return;
+      batch.push(event);
+      if (batch.length === 1) queueMicrotask(flush);
+    },
+    muted: () => muted,
+    setMuted,
+    toggle: () => setMuted(!muted),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    level: () => master?.gain.value ?? (muted ? 0 : MASTER_GAIN),
+  };
+}
+
+/** The app's one sound layer. */
+export const sound = createSound();
+
+/** `M` toggles the mute from anywhere but a text field; returns the way to stop. */
+export function attachMuteKey(target: Sound = sound): () => void {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (event.key.toLowerCase() !== 'm') return;
+    const el = event.target;
+    if (
+      el instanceof HTMLElement &&
+      (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+    )
+      return;
+    event.preventDefault();
+    target.toggle();
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}

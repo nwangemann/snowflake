@@ -31,6 +31,8 @@ export interface ScissorsDeps {
   mode: () => StrokeMode;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
+  /** A stroke that cut nothing (it shook instead). */
+  onMiss?: () => void;
 }
 
 /** What a stroke would do, at the current view. */
@@ -104,6 +106,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
 
   const miss = (): void => {
     overlay.shake(deps.reducedMotion());
+    deps.onMiss?.();
     misses += 1;
     if (misses <= SCISSORS.hint.count) {
       noticeId += 1;

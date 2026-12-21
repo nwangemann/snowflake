@@ -41,6 +41,8 @@ export interface PatternDeps {
   commit: (source: CutSource) => void;
   options: () => PatternOptions;
   reducedMotion: () => boolean;
+  /** Patches that made no holes (they shook and were let go). */
+  onMiss?: () => void;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -186,6 +188,7 @@ export function createPattern(deps: PatternDeps): Tool {
     patches = empty;
     recompute();
     overlay.shake(deps.reducedMotion());
+    deps.onMiss?.();
     clearTimeout(dropTimer);
     dropTimer = setTimeout(
       () => {

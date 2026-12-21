@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
 import { CLASSIC_ORDER, MENU_ITEMS } from './constants.ts';
+import { useMuted } from './useMuted.ts';
+import { sound } from './sound.ts';
 import { CloseIcon, MenuIcon, PointsGlyph } from './icons.tsx';
 
 /**
@@ -13,6 +15,7 @@ export function Menu() {
   const startNew = useStore((s) => s.startNew);
   const setPoints = useStore((s) => s.setPoints);
   const order = useStore((s) => s.history.doc.n);
+  const muted = useMuted();
   const [view, setView] = useState<'list' | 'points'>('list');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.
@@ -85,11 +88,15 @@ export function Menu() {
                       setView('points');
                       return;
                     }
+                    if (id === 'sound') {
+                      sound.toggle();
+                      return;
+                    }
                     if (id === 'new') startNew();
                     close();
                   }}
                 >
-                  {label}
+                  {id === 'sound' ? `Sound: ${muted ? 'off' : 'on'}` : label}
                 </button>
               </li>
             ))}

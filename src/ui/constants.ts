@@ -61,7 +61,7 @@ export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
 export const MENU_ITEMS = [
   { id: 'new', label: 'New', ready: true },
   { id: 'points', label: 'Points', ready: true },
-  { id: 'sound', label: 'Sound', ready: false },
+  { id: 'sound', label: 'Sound', ready: true },
   { id: 'shelf', label: 'Shelf', ready: false },
   { id: 'about', label: 'About', ready: false },
 ] as const;

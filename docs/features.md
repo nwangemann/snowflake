@@ -36,3 +36,7 @@
 - Points (in the menu) offers five fold orders as small flake glyphs: 4, 5, 6 (marked "classic", the first sheet's order), 8 and 12. With no cuts the sheet changes with a 0.4 s cross-fade (none under reduced motion); with cuts it starts a new sheet and offers the same Undo as New. The wedge is refitted to the screen for each order.
 - New (in the menu) replaces the sheet with a fresh one and offers Undo for eight seconds (the Undo button and `Cmd/Ctrl+Z` bring the old sheet back too).
 - Your work is saved on the device as you go; cuts, undone cuts and the current sheet are all there when you come back.
+
+## Sound
+
+A soft snip for each cut, a tick when a stroke, stamp or pattern cuts nothing, and for the unfold a low chime, a swish and a settle at each fold, and a small bell when the flake is open. It is quiet and starts after your first action. The speaker button beside the menu (top right on a wide screen or a phone on its side), the menu's Sound item and the `M` key turn it off and on; the choice is remembered on this device. When the unfold is skipped, or motion is reduced, only the bell sounds.

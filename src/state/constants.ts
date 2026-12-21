@@ -11,3 +11,6 @@ export const INTRO_SEEN_KEY = 'snowflake.introSeen';
 
 /** The scissors mode on a first visit, before the switch has been used. */
 export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
+
+/** The localStorage key holding the sound choice, `on` or `off`. */
+export const SOUND_KEY = 'snowflake.sound';
