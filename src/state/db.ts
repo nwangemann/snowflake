@@ -2,7 +2,12 @@
 // when storage is missing or throws (private browsing, a full disk), the call
 // resolves to nothing and the app carries on without saving.
 
-import type { CutSource, FlakeDocument } from '../core/document.ts';
+import {
+  validateCuts,
+  validateDocument,
+  type CutSource,
+  type FlakeDocument,
+} from '../core/document.ts';
 
 const DB_NAME = 'snowflake';
 const DB_VERSION = 1;
@@ -54,17 +59,19 @@ async function run<T>(
   }
 }
 
-const isRecord = (v: unknown): v is WorkRecord => {
-  const r = v as WorkRecord | undefined;
-  return (
-    !!r && !!r.doc && r.doc.version === 1 && Array.isArray(r.doc.cuts) && Array.isArray(r.redo)
-  );
-};
+/** A stored value as a work record, checked field by field; null when anything is off. */
+function toRecord(value: unknown): WorkRecord | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const doc = validateDocument(v.doc);
+  const redo = validateCuts(v.redo);
+  return doc && redo ? { doc, redo } : null;
+}
 
-/** The saved working document, or null when there is none or storage fails. */
+/** The saved working document, or null when there is none, it is malformed or storage fails. */
 export async function loadWork(): Promise<WorkRecord | null> {
   const value = await run('readonly', (s) => s.get(CURRENT));
-  return isRecord(value) ? value : null;
+  return toRecord(value);
 }
 
 /** Saves the working document; failures are swallowed. */

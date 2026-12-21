@@ -19,6 +19,10 @@ import {
 } from './paper.ts';
 import type { Vec2 } from './symmetry.ts';
 
+/**
+ * Every motif, in a fixed order. A share link stores a motif as its index here,
+ * so this list is a file format: append only, never reorder or remove.
+ */
 export const MOTIFS = [
   'dots',
   'honeycomb',

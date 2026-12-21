@@ -6,10 +6,13 @@
 // 1/16384, angles to 1/4096 of a turn, stretch and density to 1/256. A
 // removal is always computed from the quantised source, so a document, its
 // saved copy and its share link all replay to the identical paper.
+//
+// A document read from outside (the saved work, a share link) goes through
+// `validateDocument` first, which checks every field and returns it quantised.
 
 import { applyCut, kerfRegion, outlineRegion, sheetRegion, type Region } from './paper.ts';
-import { patternRegion, type Patch, type PatternSpec } from './patterns.ts';
-import { placeStamp, type StampPlacement } from './stamps.ts';
+import { MOTIFS, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
+import { STAMP_IDS, placeStamp, type StampPlacement } from './stamps.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
 export type CutSource =
@@ -121,4 +124,136 @@ export function replayDocument(doc: FlakeDocument): { plan: FoldPlan; papers: Re
     papers.push(outcome.paper);
   }
   return { plan, papers };
+}
+
+/** Limits a document is checked against. The saved work has none; a share link has `SHARE_LIMITS`. */
+export interface DocumentLimits {
+  /** Cuts in the document. */
+  cuts: number;
+  /** Points in one scissors path. */
+  points: number;
+  /** Patches in one pattern. */
+  patches: number;
+  /** Largest magnitude of a quantised integer (a length or a stretch in steps). */
+  steps: number;
+}
+
+/** No limit beyond a well-formed document: the app's own undo is unlimited. */
+export const NO_LIMITS: DocumentLimits = {
+  cuts: Infinity,
+  points: Infinity,
+  patches: Infinity,
+  steps: Infinity,
+};
+
+/** What a share link may hold (S3.3); `steps` keeps every stored integer within 32 bits. */
+export const SHARE_LIMITS: DocumentLimits = {
+  cuts: 400,
+  points: 4000,
+  patches: 64,
+  steps: 2 ** 31 - 1,
+};
+
+/** The orders a document may be folded to. */
+const ORDERS: readonly number[] = [3, 4, 5, 6, 8, 12] satisfies SymmetryOrder[];
+
+type Loose = Record<string, unknown>;
+const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null;
+const isKeep = (v: unknown): v is 0 | 1 => v === 0 || v === 1;
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** A length (or stretch) whose quantised step count stays within the limit. */
+const inSteps = (v: unknown, steps: number, limits: DocumentLimits): v is number =>
+  finite(v) && Math.abs(Math.round(v * steps)) <= limits.steps;
+
+function isPoint(v: unknown, limits: DocumentLimits): v is Vec2 {
+  return (
+    Array.isArray(v) &&
+    v.length === 2 &&
+    inSteps(v[0], QUANT.length, limits) &&
+    inSteps(v[1], QUANT.length, limits)
+  );
+}
+
+function isPatch(v: unknown, limits: DocumentLimits): v is Patch {
+  return (
+    isObject(v) &&
+    (v.shape === 'circle' || v.shape === 'square') &&
+    inSteps(v.x, QUANT.length, limits) &&
+    inSteps(v.y, QUANT.length, limits) &&
+    inSteps(v.size, QUANT.length, limits)
+  );
+}
+
+function isSource(v: unknown, limits: DocumentLimits): boolean {
+  if (!isObject(v)) return false;
+  switch (v.tool) {
+    case 'scissors':
+      return (
+        typeof v.closed === 'boolean' &&
+        isKeep(v.keep) &&
+        Array.isArray(v.points) &&
+        v.points.length >= 2 &&
+        v.points.length <= limits.points &&
+        v.points.every((p) => isPoint(p, limits))
+      );
+    case 'stamp': {
+      const p = v.placement;
+      return (
+        isKeep(v.keep) &&
+        isObject(p) &&
+        (STAMP_IDS as readonly unknown[]).includes(p.stamp) &&
+        inSteps(p.x, QUANT.length, limits) &&
+        inSteps(p.y, QUANT.length, limits) &&
+        inSteps(p.size, QUANT.length, limits) &&
+        inSteps(p.stretch, QUANT.ratio, limits) &&
+        (p.stretch as number) >= 0 &&
+        finite(p.rotation)
+      );
+    }
+    case 'pattern': {
+      const s = v.spec;
+      return (
+        v.keep === 0 &&
+        isObject(s) &&
+        (MOTIFS as readonly unknown[]).includes(s.motif) &&
+        finite(s.density) &&
+        s.density >= 0 &&
+        s.density <= 1 &&
+        finite(s.angle) &&
+        Array.isArray(s.patches) &&
+        s.patches.length <= limits.patches &&
+        s.patches.every((p) => isPatch(p, limits))
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Checks a list of cut sources read from outside (storage, a link) and returns
+ * it quantised, or null when anything is missing, of the wrong kind or past the
+ * limits. Only the fields a source has are kept.
+ */
+export function validateCuts(
+  value: unknown,
+  limits: DocumentLimits = NO_LIMITS,
+): CutSource[] | null {
+  if (!Array.isArray(value) || value.length > limits.cuts) return null;
+  if (!value.every((v) => isSource(v, limits))) return null;
+  return (value as CutSource[]).map(quantise);
+}
+
+/**
+ * Checks a document read from outside (storage, a link) and returns it
+ * quantised, or null when it is malformed or past the limits. A document that
+ * passes replays without reading anything it does not have.
+ */
+export function validateDocument(
+  value: unknown,
+  limits: DocumentLimits = NO_LIMITS,
+): FlakeDocument | null {
+  if (!isObject(value) || value.version !== 1 || !ORDERS.includes(value.n as number)) return null;
+  const cuts = validateCuts(value.cuts, limits);
+  return cuts ? { version: 1, n: value.n as SymmetryOrder, cuts } : null;
 }

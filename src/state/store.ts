@@ -217,7 +217,8 @@ export const selectCanRedo = (s: AppState): boolean => canRedo(s.history);
 
 /**
  * Restores the saved work (once) and then saves every change, 300 ms after it.
- * Returns a function that stops both. A stored document that fails to replay is dropped.
+ * Returns a function that stops both. A stored document that fails its check (`loadWork`) or
+ * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
  */
 export function connectAutosave(): () => void {
   let live = true;

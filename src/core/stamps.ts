@@ -4,6 +4,10 @@
 
 import type { Vec2 } from './symmetry.ts';
 
+/**
+ * Every stamp, in a fixed order. A share link stores a stamp as its index here,
+ * so this list is a file format: append only, never reorder or remove.
+ */
 export const STAMP_IDS = [
   'circle',
   'diamond',
