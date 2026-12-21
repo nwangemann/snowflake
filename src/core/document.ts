@@ -9,10 +9,12 @@
 //
 // A document read from outside (the saved work, a share link) goes through
 // `validateDocument` first, which checks every field and returns it quantised.
+// Patch and stamp sizes and stamp stretch must lie within `SOURCE_LIMITS`, the
+// tools' own ranges, whatever other limits apply.
 
 import { applyCut, kerfRegion, outlineRegion, sheetRegion, type Region } from './paper.ts';
-import { MOTIFS, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
-import { STAMP_IDS, placeStamp, type StampPlacement } from './stamps.ts';
+import { MOTIFS, PATTERN, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
+import { STAMP_IDS, STAMP_LIMITS, placeStamp, type StampPlacement } from './stamps.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
 export type CutSource =
@@ -154,6 +156,31 @@ export const SHARE_LIMITS: DocumentLimits = {
   steps: 2 ** 31 - 1,
 };
 
+/**
+ * Ranges every document must keep, saved work and links alike, in quantised
+ * steps: the tools' own limits (`PATTERN`, `STAMP_LIMITS`) on the grid a
+ * clamped value is quantised to. A pattern's work grows with its patch area,
+ * so a patch past the pattern tool's largest would let a short link freeze or
+ * crash the tab; nothing the tools make falls outside these ranges.
+ */
+export const SOURCE_LIMITS = {
+  /** A patch's size (radius or half side), in length steps. */
+  patchSize: [
+    Math.round(PATTERN.minPatch * QUANT.length),
+    Math.round(PATTERN.maxPatch * QUANT.length),
+  ],
+  /** A stamp's size, in length steps. */
+  stampSize: [
+    Math.round(STAMP_LIMITS.minSize * QUANT.length),
+    Math.round(STAMP_LIMITS.maxSize * QUANT.length),
+  ],
+  /** A stamp's stretch, in ratio steps. */
+  stampStretch: [
+    Math.round(STAMP_LIMITS.minStretch * QUANT.ratio),
+    Math.round(STAMP_LIMITS.maxStretch * QUANT.ratio),
+  ],
+} as const satisfies Record<string, readonly [number, number]>;
+
 /** The orders a document may be folded to. */
 const ORDERS: readonly number[] = [3, 4, 5, 6, 8, 12] satisfies SymmetryOrder[];
 
@@ -164,6 +191,13 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 /** A length (or stretch) whose quantised step count stays within the limit. */
 const inSteps = (v: unknown, steps: number, limits: DocumentLimits): v is number =>
   finite(v) && Math.abs(Math.round(v * steps)) <= limits.steps;
+
+/** A value whose quantised step count lies within `range` (both ends included). */
+const inRange = (v: unknown, steps: number, range: readonly [number, number]): v is number => {
+  if (!finite(v)) return false;
+  const q = Math.round(v * steps);
+  return q >= range[0] && q <= range[1];
+};
 
 function isPoint(v: unknown, limits: DocumentLimits): v is Vec2 {
   return (
@@ -180,7 +214,7 @@ function isPatch(v: unknown, limits: DocumentLimits): v is Patch {
     (v.shape === 'circle' || v.shape === 'square') &&
     inSteps(v.x, QUANT.length, limits) &&
     inSteps(v.y, QUANT.length, limits) &&
-    inSteps(v.size, QUANT.length, limits)
+    inRange(v.size, QUANT.length, SOURCE_LIMITS.patchSize)
   );
 }
 
@@ -204,9 +238,8 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
         (STAMP_IDS as readonly unknown[]).includes(p.stamp) &&
         inSteps(p.x, QUANT.length, limits) &&
         inSteps(p.y, QUANT.length, limits) &&
-        inSteps(p.size, QUANT.length, limits) &&
-        inSteps(p.stretch, QUANT.ratio, limits) &&
-        (p.stretch as number) >= 0 &&
+        inRange(p.size, QUANT.length, SOURCE_LIMITS.stampSize) &&
+        inRange(p.stretch, QUANT.ratio, SOURCE_LIMITS.stampStretch) &&
         finite(p.rotation)
       );
     }
