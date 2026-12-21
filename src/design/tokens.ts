@@ -43,6 +43,10 @@ export const radii = {
 export const motion = {
   /** Control transitions, in milliseconds; nothing bounces. */
   controlMs: 160,
+  /** The controls fade out for the reveal over this long and back in over `controlMs`. */
+  fadeOutMs: 200,
+  /** The card rises from the bottom over this long. */
+  cardMs: 400,
   controlEase: 'ease-out',
 } as const;
 

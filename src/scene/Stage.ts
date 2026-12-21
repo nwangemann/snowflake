@@ -41,11 +41,13 @@ import {
   FOLD_BACK_TIMING,
   LIGHTS,
   MAX_PIXEL_RATIO,
+  PRESENT,
   REVEAL_TIMING,
   SHADOW,
   THICKNESS,
 } from './layout.ts';
 import { PaperMesh } from './paperMesh.ts';
+import { PresentPose } from './present.ts';
 import { Scraps } from './scraps.ts';
 import {
   easeInOutCubic,
@@ -115,11 +117,16 @@ export class Stage {
   private width = 1;
   private height = 1;
   private request = 0;
+  /** The Present zoom: the camera sits at the fitted distance divided by this. */
+  private zoom = 1;
   /** The reveal or fold-back playing, if any. */
   private animation: Animation | null = null;
   /** True while an animation steps inside a frame: its changes need no extra frame. */
   private stepping = false;
   private readonly viewListeners = new Set<() => void>();
+  /** The open flake's pose while it is looked at; null unless `beginPresent` is on. */
+  private present: PresentPose | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -274,6 +281,7 @@ export class Stage {
     const plan = this.plan;
     if (!plan) return Promise.resolve();
     this.settle();
+    this.endPresent();
     const timing = REVEAL_TIMING[kind];
     const end = timing.hush + timing.unfold + timing.lift;
     const { x, y, z } = this.camera.position;
@@ -305,6 +313,7 @@ export class Stage {
     const plan = this.plan;
     if (!plan) return Promise.resolve();
     this.settle();
+    this.endPresent();
     const start: FoldBackStart = {
       p: this.unfold,
       lift: this.flakeGroup.position.z,
@@ -335,8 +344,85 @@ export class Stage {
       this.flakeGroup.rotation.set(0, 0, 0);
       this.cameraMode = 'view';
       this.placeCamera();
+      this.notifyView();
       return true;
     });
+  }
+
+  /**
+   * Starts the Present state: the open flake can be turned, zoomed and left to ease back
+   * (S7.2). Call it when the reveal has ended. Any later reveal, fold-back or `setPaper`
+   * for a new order ends it.
+   */
+  beginPresent(): void {
+    this.endPresent();
+    this.present = new PresentPose(this.flakeGroup.rotation.y, this.flakeGroup.rotation.x);
+    this.restIdle();
+  }
+
+  /** Ends the Present state; the flake keeps its pose and the camera its distance. */
+  endPresent(): void {
+    this.present = null;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.zoom = 1;
+  }
+
+  /** A pointer holds the flake and moves it by (dx, dy) screen pixels at time `t` ms. */
+  presentDrag(dx: number, dy: number, t: number): void {
+    if (!this.present) return;
+    clearTimeout(this.idleTimer);
+    this.present.drag(dx, dy, t);
+    this.applyPose();
+    this.invalidate();
+  }
+
+  /** The pointer lets go at time `t` ms: a fling coasts on, then the flake rests. */
+  presentRelease(t: number): void {
+    if (!this.present) return;
+    this.present.release(t);
+    this.restIdle();
+    this.invalidate();
+  }
+
+  /** Zooms the camera by a factor (a pinch or the wheel), within the Present limits. */
+  presentZoom(factor: number): void {
+    if (!this.present) return;
+    this.present.zoomBy(factor);
+    this.restIdle();
+    this.applyPose();
+    this.invalidate();
+  }
+
+  /** Eases the flake back to face-on at the fitted distance (double tap). */
+  presentReset(): void {
+    if (!this.present) return;
+    clearTimeout(this.idleTimer);
+    this.present.easeHome(true);
+    this.invalidate();
+  }
+
+  /** True once the open flake is being looked at. */
+  isPresenting(): boolean {
+    return this.present !== null;
+  }
+
+  /** After `PRESENT.idleMs` untouched, the flake eases back to face-on. */
+  private restIdle(): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.present?.easeHome(false);
+      this.invalidate();
+    }, PRESENT.idleMs);
+  }
+
+  /** Puts the flake and the camera where the Present pose says. */
+  private applyPose(): void {
+    const pose = this.present;
+    if (!pose) return;
+    this.zoom = pose.zoom;
+    this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
+    this.placeRevealCamera();
   }
 
   /** True while the reveal or the fold-back is playing. */
@@ -354,6 +440,7 @@ export class Stage {
   /** Turns the flake about the screen's vertical (yaw) and horizontal (pitch) axes, in radians. */
   setTurn(yaw: number, pitch: number): void {
     this.settle();
+    this.endPresent();
     this.flakeGroup.rotation.set(pitch, yaw, 0);
     this.invalidate();
   }
@@ -405,6 +492,7 @@ export class Stage {
 
   dispose(): void {
     this.settle();
+    this.endPresent();
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
     this.scraps.dispose();
@@ -442,6 +530,12 @@ export class Stage {
         this.animation = null;
         playing.resolve();
       } else this.invalidate();
+    }
+    if (this.present) {
+      const was = this.present.moving;
+      const more = this.present.step(now);
+      if (was) this.applyPose();
+      if (more) this.invalidate();
     }
     if (this.scraps.step(now)) this.invalidate();
     this.renderer.render(this.scene, this.camera);
@@ -482,7 +576,7 @@ export class Stage {
     if (!this.plan) return;
     this.path ??= revealPath(this.plan, this.width / this.height);
     const { cx, cy, distance } = revealCamera(this.plan, this.path, this.thetas, this.unfold);
-    this.aim(cx, cy, distance);
+    this.aim(cx, cy, distance / this.zoom);
   }
 
   /** Puts the camera at height d above (cx, cy), looking straight down. */

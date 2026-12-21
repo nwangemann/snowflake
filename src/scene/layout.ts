@@ -172,3 +172,26 @@ export const SCRAPS = {
   /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbours. */
   lift: 1.5,
 } as const;
+
+/**
+ * Turning the open flake (Present): a drag turns it by `degPerPx` per pixel (pitch limited to
+ * `pitchMaxDeg`); on release it coasts, its speed halving every `halfLife` seconds, until it is
+ * slower than `stopSpeed` radians per second. A release counts as a fling only when the last
+ * move was less than `flingWindowMs` before it. After `idleMs` untouched it eases back to face-on
+ * over `returnSeconds` (so does a double tap). Zoom is a multiple of the fitted distance, between
+ * `zoomMin` and `zoomMax`, a wheel notch scaling it by `exp(-deltaY * wheelExponent)`.
+ */
+export const PRESENT = {
+  degPerPx: 0.4,
+  pitchMaxDeg: 65,
+  halfLife: 0.35,
+  stopSpeed: 0.03,
+  flingWindowMs: 80,
+  idleMs: 4000,
+  returnSeconds: 0.9,
+  zoomMin: 0.6,
+  zoomMax: 3,
+  wheelExponent: 0.0015,
+  /** A frame longer than this many seconds steps as if it were this long. */
+  maxStep: 0.05,
+} as const;

@@ -5,6 +5,9 @@ import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
 import { attachInput } from './ui/input/pointerInput.ts';
+import { attachTurnInput } from './ui/input/turnInput.ts';
+import { Card } from './ui/Card.tsx';
+import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { HistoryButtons } from './ui/HistoryButtons.tsx';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
@@ -40,6 +43,7 @@ export function App() {
   const backdrop = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
+  const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -120,7 +124,15 @@ export function App() {
         redo: () => store().redo(),
         enabled: () => fixture === null && !view.isPlaying() && view.getUnfold() === 0,
       });
+      const stopTurn = attachTurnInput(overlay.current, {
+        enabled: () => view.isPresenting() && useStore.getState().mode === 'present',
+        drag: (dx, dy, t) => view.presentDrag(dx, dy, t),
+        release: (t) => view.presentRelease(t),
+        zoom: (factor) => view.presentZoom(factor),
+        reset: () => view.presentReset(),
+      });
       stopInput = () => {
+        stopTurn();
         stopPointer();
         stopKeys();
         stopView();
@@ -160,9 +172,13 @@ export function App() {
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
-        <HistoryButtons />
-        <Notices notice={notice} onDone={clearNotice} />
-        <Toast />
+        <div className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
+          <HistoryButtons />
+          <UnfoldButton />
+          <Notices notice={notice} onDone={clearNotice} />
+          <Toast />
+        </div>
+        <Card />
       </div>
     </main>
   );

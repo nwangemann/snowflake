@@ -13,6 +13,12 @@
 - When a cut splits the paper in two, "Keep the other piece" appears for a few seconds and swaps which piece stays.
 - The piece a cut removes falls away from the paper: it drifts out, drops down the screen, spins and fades in about a second. With reduced motion it fades in place instead.
 
+## Unfolding
+
+- The amber Unfold button (top right) opens the paper into the whole snowflake. The other controls fade away while it plays. The first unfold of a session takes about five and a half seconds to open and lift; later ones about two.
+- The open snowflake can be turned: drag to spin it (it coasts on when let go), pinch or use the wheel to bring it nearer (up to three times) or further (to 0.6 times). Left alone for four seconds it eases back to face-on, and a double tap or double click sends it home at once.
+- A card with the open snowflake offers Keep cutting, which folds the paper back to the cutting view with every cut intact, and New snowflake, which folds a fresh uncut sheet.
+
 ## Undo, redo and starting again
 
 - Undo and Redo buttons dim when there is nothing to do. `Cmd/Ctrl+Z` undoes, `Shift+Cmd+Z` or `Ctrl+Y` redoes. A quick two-finger tap undoes and a three-finger tap redoes.

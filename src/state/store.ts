@@ -40,6 +40,8 @@ export interface AppState {
   tool: Tool;
   history: History;
   discarded: Discarded | null;
+  /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
+  revealedThisSession: boolean;
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
   commitCut: (source: CutSource) => void;
@@ -47,6 +49,12 @@ export interface AppState {
   redo: () => void;
   /** Replaces the last cut with the same source keeping the other piece (`keep: 1`). */
   keepOther: () => void;
+  /** The Unfold button: from cutting, starts the reveal. */
+  unfold: () => void;
+  /** Keep cutting: from the open flake, folds it back to the cutting view. */
+  keepCutting: () => void;
+  /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
+  newSnowflake: () => void;
   /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
   startNew: (n?: SymmetryOrder) => void;
   /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
@@ -63,30 +71,49 @@ export const useStore = create<AppState>()((set, get) => ({
   tool: 'scissors',
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
+  revealedThisSession: false,
   restored: false,
-  commitCut: (source) => set({ history: commit(get().history, source) }),
+  commitCut: (source) => {
+    if (get().mode === 'cutting') set({ history: commit(get().history, source) });
+  },
+  unfold: () => {
+    if (get().mode === 'cutting') set({ mode: 'revealing', revealedThisSession: true });
+  },
+  keepCutting: () => {
+    if (get().mode === 'present') set({ mode: 'folding' });
+  },
+  newSnowflake: () => {
+    if (get().mode !== 'present') return;
+    get().startNew();
+    set({ mode: 'folding' });
+  },
   undo: () => {
-    const { history: h, discarded } = get();
+    const { history: h, discarded, mode } = get();
+    if (mode !== 'cutting') return;
     // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back.
     if (discarded && discarded.after === h) get().undoNew();
     else set({ history: undo(h) });
   },
-  redo: () => set({ history: redo(get().history) }),
+  redo: () => {
+    if (get().mode === 'cutting') set({ history: redo(get().history) });
+  },
   keepOther: () => {
+    if (get().mode !== 'cutting') return;
     const h = get().history;
     const last = h.doc.cuts[h.doc.cuts.length - 1];
     if (!last || last.tool === 'pattern') return;
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
   startNew: (n) => {
+    if (get().mode !== 'cutting' && get().mode !== 'present') return;
     const before = get().history;
     const after = newHistory(n ?? before.doc.n);
     const work = canUndo(before) || canRedo(before);
-    set({ history: after, discarded: work ? { before, after } : null });
+    set({ history: after, discarded: work ? { before, after } : null, revealedThisSession: false });
   },
   undoNew: () => {
     const { discarded, history } = get();
-    if (discarded && discarded.after === history)
+    if (get().mode === 'cutting' && discarded && discarded.after === history)
       set({ history: discarded.before, discarded: null });
   },
   dismissNew: () => set({ discarded: null }),
@@ -109,6 +136,7 @@ export function connectStage(stage: Stage, reducedMotion: () => boolean): () => 
   let fading = false;
   show(useStore.getState().history);
   return useStore.subscribe((state, prev) => {
+    if (state.mode !== prev.mode) playMode(stage, state.mode, prev.revealedThisSession);
     if (state.history === prev.history) return;
     ticket += 1;
     const mine = ticket;
@@ -128,6 +156,25 @@ export function connectStage(stage: Stage, reducedMotion: () => boolean): () => 
     show(state.history);
     if (change) stage.dropScraps(change.pieces, reducedMotion());
   });
+}
+
+/**
+ * Plays what a new mode asks of the stage and, when it ends, moves on: the reveal ends in the
+ * open flake (Present), the fold-back in cutting. A mode that changed again meanwhile wins.
+ */
+function playMode(stage: Stage, mode: Mode, revealedBefore: boolean): void {
+  const next = (from: Mode, to: Mode, then?: () => void) => () => {
+    if (useStore.getState().mode !== from) return;
+    then?.();
+    useStore.setState({ mode: to });
+  };
+  if (mode === 'revealing') {
+    void stage
+      .playReveal(revealedBefore ? 'later' : 'first')
+      .then(next('revealing', 'present', () => stage.beginPresent()));
+  } else if (mode === 'folding') {
+    void stage.foldBack().then(next('folding', 'cutting'));
+  }
 }
 
 /**
