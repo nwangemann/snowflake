@@ -4,7 +4,7 @@
 //
 // Starts Vite's dev server on a free port, opens headless Chromium on the GPU,
 // loads the app (with `--url`, e.g. `?fixture=6`, appended), waits for the
-// `window.__snow` handle and two frames, optionally runs the default export of
+// stage on the `window.__snow` handle and two frames, optionally runs the default export of
 // `--do <module>` as `async (page, size) => {}`, and writes one PNG per size.
 // Sizes under 900 px wide are shot at device pixel ratio 2, as a phone shows them.
 
@@ -81,7 +81,7 @@ try {
       if (message.type() === 'error') console.error(`[${size.name}] ${message.text()}`);
     });
     await page.goto(base + values.url);
-    await page.waitForFunction('window.__snow !== undefined');
+    await page.waitForFunction('window.__snow?.stage !== undefined');
     await page.evaluate(
       'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))',
     );

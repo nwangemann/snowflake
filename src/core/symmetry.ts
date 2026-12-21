@@ -23,6 +23,9 @@ export type Mat4 = Float64Array;
 
 export type SymmetryOrder = 3 | 4 | 5 | 6 | 8 | 12;
 
+/** The orders the app offers. Order 3 folds, but reads as a triangle rather than a snowflake. */
+export const OFFERED_ORDERS: readonly SymmetryOrder[] = [4, 5, 6, 8, 12];
+
 export interface FoldPlan {
   /** Mirror lines through the centre: the snowflake has n arms. */
   readonly n: SymmetryOrder;

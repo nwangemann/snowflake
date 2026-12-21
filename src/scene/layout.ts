@@ -34,3 +34,46 @@ export const CAMERA_FOV_DEG = 30;
 
 /** Viewport width from which the tools sit in a left rail instead of a bottom bar. */
 export const DESKTOP_MIN_WIDTH = 900;
+
+/** Camera clip planes, as shares of the camera's height above the paper: tight, for depth precision. */
+export const CAMERA_CLIP = { near: 0.25, far: 4 } as const;
+
+/** Lights: colours as hex, directions as positions aimed at the origin, intensities. */
+export const LIGHTS = {
+  hemisphere: { sky: '#FFF4E6', ground: '#2A1D1A', intensity: 0.9 },
+  key: { color: '#FFE9CF', position: [-0.6, 0.8, 1.6], intensity: 1.6 },
+  /** Cool rim light from behind; dark while cutting, raised during the reveal. */
+  rim: { position: [0.5, 0.4, -1.2], intensity: 0 },
+} as const;
+
+/** The paper's material. */
+export const PAPER_MATERIAL = {
+  roughness: 0.92,
+  metalness: 0,
+  /** Fibre: a generated grey-noise bump map, its size in texels and strength. */
+  noiseSize: 256,
+  noiseSeed: 0x5eed,
+  bumpScale: 0.0006,
+  /** Walls (cut edges) glow this much of `paperEdge` so they read a touch brighter. */
+  edgeEmissive: 0.35,
+  /** Walls reach this share of THICKNESS above and below each layer's plane. */
+  wallHalfHeight: 0.4,
+} as const;
+
+/** The soft shadow under the folded stack. */
+export const SHADOW = {
+  alpha: 0.38,
+  /** Offset on screen, in paper units: down and to the right of the paper. */
+  offset: [0.012, -0.018],
+  /** Grown beyond the wedge's bounds by this share. */
+  margin: 0.08,
+  /** The gradient is solid out to this share of its radius, then fades to clear at the edge. */
+  core: 0.45,
+  /** Size of the generated radial-gradient texture, in texels. */
+  textureSize: 128,
+  /** Below the bottom layer, in THICKNESS. */
+  depth: 1,
+} as const;
+
+/** Layers in the deepest stack the core can fold (order 12): the paper meshes' instance room. */
+export const MAX_LAYERS = 24;

@@ -1,6 +1,20 @@
 import { useEffect, useRef } from 'react';
+import { sheetRegion } from './core/paper.ts';
+import { OFFERED_ORDERS, foldPlan, type SymmetryOrder } from './core/symmetry.ts';
+import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
+import { Stage } from './scene/Stage.ts';
+
+/** The order the first sheet is folded to. */
+const DEFAULT_ORDER: SymmetryOrder = 6;
+
+/** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
+function fixtureOrder(): SymmetryOrder | null {
+  if (!import.meta.env.DEV) return null;
+  const n = Number(new URLSearchParams(window.location.search).get('fixture'));
+  return OFFERED_ORDERS.find((order) => order === n) ?? null;
+}
 
 /** Sizes a canvas to its CSS box at the device pixel ratio; returns the CSS size. */
 function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; ratio: number } {
@@ -18,18 +32,41 @@ export function App() {
   const stage = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    const canvas = stage.current;
+    if (!canvas) return;
+    const view = new Stage(canvas);
+    let live = true;
+    const plan = foldPlan(DEFAULT_ORDER);
+    view.setPaper(sheetRegion(plan), plan);
+    const fixture = fixtureOrder();
+    if (!import.meta.env.DEV || fixture === null) exposeDebug('stage', view);
+    else {
+      // Scripts wait for the stage on the handle, so it appears once the fixture is showing.
+      void import('./scene/fixture.ts').then(({ fixturePaper }) => {
+        if (!live) return;
+        const { plan: fixturePlan, paper } = fixturePaper(fixture);
+        view.setPaper(paper, fixturePlan);
+        exposeDebug('stage', view);
+      });
+    }
+
     const paint = () => {
-      const canvas = backdrop.current;
-      const ctx = canvas?.getContext('2d');
-      if (!canvas || !ctx) return;
-      const { w, h, ratio } = fitCanvas(canvas);
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      paintBackdrop(ctx, w, h);
-      if (stage.current) fitCanvas(stage.current);
+      const ground = backdrop.current;
+      const ctx = ground?.getContext('2d');
+      if (ground && ctx) {
+        const { w, h, ratio } = fitCanvas(ground);
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        paintBackdrop(ctx, w, h);
+      }
+      view.resize();
     };
     paint();
     window.addEventListener('resize', paint);
-    return () => window.removeEventListener('resize', paint);
+    return () => {
+      live = false;
+      window.removeEventListener('resize', paint);
+      view.dispose();
+    };
   }, []);
 
   return (
