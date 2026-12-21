@@ -34,3 +34,4 @@ The repo's `.claude/launch.json` defines `snowflake-web` (dev server, port 5185)
 - Interactive children of the options strip need `pointer-events: auto`; the strip and the controls layer let clicks through to the overlay.
 - In a shots script, pick an off-paper point from the wedge (the middle of the rim times 1.12), not a fixed paper point: far points fall off screen on a phone.
 - Two clicks at one spot within 300 ms are a double tap (the view refits), so a shots script that drops, discards and drops again at the same point must wait about 450 ms between them.
+- To compare two paints of a 2D canvas (e.g. with and without lights), paint both on the same canvas and read each back: two canvases give a faint all-over difference from the cached grain pattern.

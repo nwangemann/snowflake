@@ -398,6 +398,8 @@ export function revealFrame(
   out.spin = revealSpin(plan, out.p);
   out.hush = t < timing.hush ? easeInOutCubic(clamp01(t / timing.hush)) : 1;
   restLook(out);
+  // The backdrop cross-fades from the table to the window over the whole lift (S7.1).
+  out.backdropBlend = easeInOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift));
   return out;
 }
 
@@ -430,6 +432,8 @@ export interface FoldBackStart {
   pitch: number;
   /** The paper group's turn about z. */
   spin: number;
+  /** The backdrop's blend when folding back starts (1 when the window is fully shown). */
+  blend: number;
 }
 
 /**
@@ -479,6 +483,8 @@ export function foldBackFrame(
   out.spin = start.spin + (wedgeAngle(plan) - start.spin) * fold;
   out.home = windowed(t, timing.camera);
   restLook(out);
+  // The window gives way to the table while the flake turns face-on.
+  out.backdropBlend = start.blend * (1 - face);
   return out;
 }
 

@@ -1,6 +1,9 @@
-// The backdrop: the 2D canvas behind the paper. Only the "table" mode is painted so far; the
-// window mode shows the table until it is built. Every colour inside the paper zone is held to a
-// relative luminance of at most PAPER_ZONE_MAX_LUMINANCE so the paper always reads at 12:1 or more.
+// The backdrop painter: the 2D canvas behind the paper. The "table" is the night ground with
+// the lamp pool; the "window" is a night gradient with far lights and slow snow. `blend`
+// cross-fades the two. Every colour inside the paper zone is held to a relative luminance of at
+// most PAPER_ZONE_MAX_LUMINANCE so the paper always reads at 12:1 or more, and the far lights
+// and the snow never enter the clear disc around the paper at all. The far lights and the snow
+// are data in the state, so more flakes (thumbnails of kept snowflakes) can join the same list.
 
 import { luminance } from '../design/contrast.ts';
 import { colors } from '../design/tokens.ts';
@@ -16,9 +19,91 @@ export interface BackdropState {
   yaw: number;
   /** Where the paper sits on screen, in CSS pixels; defaults to the canvas centre. */
   center?: { x: number; y: number };
+  /** The far lights of the window, in canvas fractions. */
+  lights: readonly FarLight[];
+  /** The snow of the window, in canvas fractions; drawn as dots. */
+  snow: readonly SnowFlake[];
 }
 
-export const DEFAULT_BACKDROP: BackdropState = { mode: 'table', blend: 0, lampRadius: 1, yaw: 0 };
+/** A soft far light: centre as canvas fractions, radius as a share of the shorter side. */
+export interface FarLight {
+  u: number;
+  v: number;
+  radius: number;
+  alpha: number;
+}
+
+/** One snowflake: start position as canvas fractions, size and speed in CSS pixels. */
+export interface SnowFlake {
+  u: number;
+  v: number;
+  size: number;
+  alpha: number;
+  /** Fall speed in pixels per second. */
+  speed: number;
+  /** Sway phase in radians. */
+  phase: number;
+}
+
+/**
+ * The window's numbers (S8.2): how many lights and flakes, their ranges, the seed that places
+ * them, the radius of the clear disc around the paper as a share of the shorter side (it holds
+ * the whole fitted flake), the width over which snow fades in beyond it, the parallax shift
+ * per unit of sine yaw as a share of the shorter side, and the snow's frame rate.
+ */
+export const WINDOW = {
+  lights: 9,
+  lightRadius: [0.03, 0.07],
+  lightAlpha: [0.25, 0.6],
+  snow: 60,
+  snowSize: [1, 2.5],
+  snowAlpha: [0.25, 0.6],
+  snowSpeed: [12, 30],
+  sway: 6,
+  swayRate: 0.7,
+  seed: 0x71d0,
+  clearShare: 0.5,
+  fadeShare: 0.1,
+  parallax: 0.1,
+  fps: 30,
+} as const;
+
+/** A value in [lo, hi] from a unit random number. */
+const lerpRange = (range: readonly [number, number], r: number): number =>
+  range[0] + (range[1] - range[0]) * r;
+
+/** The window's far lights, placed by a fixed seed. */
+export function makeLights(seed: number = WINDOW.seed): FarLight[] {
+  const rand = mulberry32(seed);
+  return Array.from({ length: WINDOW.lights }, () => ({
+    u: rand(),
+    v: rand(),
+    radius: lerpRange(WINDOW.lightRadius, rand()),
+    alpha: lerpRange(WINDOW.lightAlpha, rand()),
+  }));
+}
+
+/** The window's snow, placed by a fixed seed. */
+export function makeSnow(seed: number = WINDOW.seed + 1): SnowFlake[] {
+  const rand = mulberry32(seed);
+  return Array.from({ length: WINDOW.snow }, () => ({
+    u: rand(),
+    v: rand(),
+    size: lerpRange(WINDOW.snowSize, rand()),
+    alpha: lerpRange(WINDOW.snowAlpha, rand()),
+    speed: lerpRange(WINDOW.snowSpeed, rand()),
+    phase: rand() * 2 * Math.PI,
+  }));
+}
+
+export const DEFAULT_BACKDROP: BackdropState = {
+  mode: 'table',
+  blend: 0,
+  lampRadius: 1,
+  yaw: 0,
+  lights: makeLights(),
+  snow: makeSnow(),
+};
 
 /** Highest relative luminance any backdrop colour may have inside the paper zone. */
 export const PAPER_ZONE_MAX_LUMINANCE = 0.029;
@@ -118,20 +203,69 @@ function grainFor(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return pattern;
 }
 
+/** The clear disc around the paper, in CSS pixels. */
+export function clearRadius(w: number, h: number): number {
+  return Math.min(w, h) * WINDOW.clearShare;
+}
+
+/** Where a far light is drawn: shifted by the parallax, then kept outside the clear disc. */
+export function lightPosition(
+  light: FarLight,
+  w: number,
+  h: number,
+  centre: { x: number; y: number },
+  yaw: number,
+): { x: number; y: number; r: number } {
+  const short = Math.min(w, h);
+  const r = light.radius * short;
+  let x = light.u * w + Math.sin(yaw) * WINDOW.parallax * short;
+  let y = light.v * h;
+  const reach = clearRadius(w, h) + r + 2;
+  const d = Math.hypot(x - centre.x, y - centre.y);
+  if (d < reach) {
+    // Push straight out; a light on the centre goes up.
+    const dx = d > 1e-6 ? (x - centre.x) / d : 0;
+    const dy = d > 1e-6 ? (y - centre.y) / d : -1;
+    x = centre.x + dx * reach;
+    y = centre.y + dy * reach;
+  }
+  return { x, y, r };
+}
+
+/** Where a flake is drawn at `time` seconds, and its alpha factor from the clear disc (0..1). */
+export function snowPosition(
+  flake: SnowFlake,
+  w: number,
+  h: number,
+  centre: { x: number; y: number },
+  time: number,
+): { x: number; y: number; fade: number } {
+  const span = h + 8;
+  const y = ((((flake.v * h + flake.speed * time) % span) + span) % span) - 4;
+  const x = flake.u * w + WINDOW.sway * Math.sin(flake.phase + time * WINDOW.swayRate * Math.PI);
+  const d = Math.hypot(x - centre.x, y - centre.y);
+  const clear = clearRadius(w, h);
+  const fade = Math.min(
+    1,
+    Math.max(0, (d - clear - flake.size) / (WINDOW.fadeShare * Math.min(w, h))),
+  );
+  return { x, y, fade };
+}
+
 /**
  * Paints the backdrop into `ctx`, whose size is `w` × `h` CSS pixels (the context's transform
- * already maps CSS pixels to device pixels). `timeSeconds` drives snow in window mode.
+ * already maps CSS pixels to device pixels). `timeSeconds` drives the snow.
  */
 export function paintBackdrop(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   state: BackdropState = DEFAULT_BACKDROP,
-  _timeSeconds = 0,
+  timeSeconds = 0,
 ): void {
   const short = Math.min(w, h);
-  const cx = state.center?.x ?? w / 2;
-  const cy = state.center?.y ?? h / 2;
+  const centre = { x: state.center?.x ?? w / 2, y: state.center?.y ?? h / 2 };
+  const blend = Math.min(1, Math.max(0, state.blend));
 
   // Night ground. Inside the paper zone the colours are already within the clamp (see the test).
   ctx.fillStyle = colors.night;
@@ -139,15 +273,24 @@ export function paintBackdrop(
 
   // The lamp pool under the paper.
   const lampR = short * LAMP_RADIUS_SHARE * state.lampRadius;
-  const pool = ctx.createRadialGradient(cx, cy, 0, cx, cy, lampR);
+  const pool = ctx.createRadialGradient(centre.x, centre.y, 0, centre.x, centre.y, lampR);
   pool.addColorStop(0, colors.lamp);
   pool.addColorStop(1, colors.night);
   ctx.fillStyle = pool;
   ctx.fillRect(0, 0, w, h);
 
+  if (blend > 0) paintWindow(ctx, w, h, state, centre, blend, timeSeconds);
+
   // Vignette to the deep night at the corners.
-  const corner = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
-  const vig = ctx.createRadialGradient(cx, cy, corner * VIGNETTE_START, cx, cy, corner);
+  const corner = Math.hypot(Math.max(centre.x, w - centre.x), Math.max(centre.y, h - centre.y));
+  const vig = ctx.createRadialGradient(
+    centre.x,
+    centre.y,
+    corner * VIGNETTE_START,
+    centre.x,
+    centre.y,
+    corner,
+  );
   vig.addColorStop(0, `${colors.nightDeep}00`);
   vig.addColorStop(1, colors.nightDeep);
   ctx.fillStyle = vig;
@@ -159,6 +302,53 @@ export function paintBackdrop(
     ctx.fillStyle = grain;
     ctx.fillRect(0, 0, w, h);
   }
+}
+
+/** The window layer, drawn over the table at `blend`. */
+function paintWindow(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  state: BackdropState,
+  centre: { x: number; y: number },
+  blend: number,
+  time: number,
+): void {
+  ctx.save();
+  ctx.globalAlpha = blend;
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, colors.windowTop);
+  sky.addColorStop(1, colors.windowBottom);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  for (const light of state.lights) {
+    const { x, y, r } = lightPosition(light, w, h, centre, state.yaw);
+    if (x + r < 0 || x - r > w || y + r < 0 || y - r > h) continue;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, `${colors.ember}${alphaHex(light.alpha)}`);
+    glow.addColorStop(1, `${colors.ember}00`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  for (const flake of state.snow) {
+    const { x, y, fade } = snowPosition(flake, w, h, centre, time);
+    if (fade <= 0) continue;
+    ctx.globalAlpha = blend * flake.alpha * fade;
+    ctx.beginPath();
+    ctx.arc(x, y, flake.size / 2, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Two hex digits for an alpha in 0..1. */
+function alphaHex(alpha: number): string {
+  return Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+    .toString(16)
+    .padStart(2, '0');
 }
 
 /** Half-side of the paper zone in CSS pixels, for a canvas of the given size. */

@@ -3,7 +3,7 @@ import type { CutSource } from './core/document.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
-import { DEFAULT_BACKDROP, paintBackdrop } from './scene/backdrop.ts';
+import { createBackdropDriver } from './scene/backdropDriver.ts';
 import { Stage } from './scene/Stage.ts';
 import { freeCentre } from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
@@ -36,16 +36,6 @@ function fixtureOrder(): SymmetryOrder | null {
   if (!import.meta.env.DEV) return null;
   const n = Number(new URLSearchParams(window.location.search).get('fixture'));
   return OFFERED_ORDERS.find((order) => order === n) ?? null;
-}
-
-/** Sizes a canvas to its CSS box at the device pixel ratio; returns the CSS size. */
-function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; ratio: number } {
-  const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  canvas.width = Math.max(1, Math.round(w * ratio));
-  canvas.height = Math.max(1, Math.round(h * ratio));
-  return { w, h, ratio };
 }
 
 const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -232,21 +222,29 @@ export function App() {
       };
     }
 
+    // The backdrop follows the stage: the reveal's frames and the open flake's turn.
+    const ground = backdrop.current;
+    const driver = ground
+      ? createBackdropDriver(ground, {
+          freeCentre: (w, h) => freeCentre(w, h),
+          reducedMotion,
+          pixelRatio: () => Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
+        })
+      : null;
+    const stopRevealFeed = driver ? view.onReveal(driver.onReveal) : () => {};
+    const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
+    exposeDebug('backdrop', driver);
     const paint = () => {
-      const ground = backdrop.current;
-      const ctx = ground?.getContext('2d');
-      if (ground && ctx) {
-        const { w, h, ratio } = fitCanvas(ground);
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        // The lamp pool sits under the fitted wedge, the middle of the area the bars leave free.
-        paintBackdrop(ctx, w, h, { ...DEFAULT_BACKDROP, center: freeCentre(w, h) });
-      }
+      driver?.resize();
       view.resize();
     };
     paint();
     window.addEventListener('resize', paint);
     return () => {
       live = false;
+      stopRevealFeed();
+      stopPoseFeed();
+      driver?.dispose();
       stopInput();
       stopConductor();
       stopSave();

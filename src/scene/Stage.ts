@@ -47,6 +47,7 @@ import {
   LIGHTS,
   MAX_PIXEL_RATIO,
   PRESENT,
+  REVEAL_LOOK,
   SHADOW,
   THICKNESS,
 } from './layout.ts';
@@ -108,6 +109,13 @@ function shadowTexture(): DataTexture {
   return texture;
 }
 
+/** What `Stage.onPose` publishes: the open flake's yaw and the backdrop's channels. */
+export interface StagePose {
+  yaw: number;
+  backdropBlend: number;
+  lampRadius: number;
+}
+
 export class Stage {
   /** Frames drawn since the stage was made: idle should leave it still. */
   framesDrawn = 0;
@@ -148,6 +156,10 @@ export class Stage {
   private present: PresentPose | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly revealListeners = new Set<(event: RevealEvent) => void>();
+  private readonly poseListeners = new Set<(pose: StagePose) => void>();
+  /** The backdrop's blend as last applied (the reveal's and the fold-back's channel). */
+  private blend = 0;
+  private readonly poseOut: StagePose = { yaw: 0, backdropBlend: 0, lampRadius: 1 };
   /** Kept and filled in place while playing, so the render loop allocates nothing. */
   private readonly revealOut: RevealFrame = restingRevealFrame();
   private readonly foldBackOut: FoldBackFrame = restingFoldBackFrame();
@@ -248,6 +260,7 @@ export class Stage {
       this.flakeGroup.position.set(0, 0, 0);
       this.flakeGroup.rotation.set(0, 0, 0);
       this.applyLook(restingRevealFrame());
+      this.publishPose(0);
       this.cameraMode = 'view';
       this.refit();
     }
@@ -388,6 +401,7 @@ export class Stage {
       yaw: this.flakeGroup.rotation.y,
       pitch: this.flakeGroup.rotation.x,
       spin: this.paperGroup.rotation.z,
+      blend: this.blend,
     };
     const { frame, view } = fitView(plan, this.width, this.height);
     this.frame = frame;
@@ -457,6 +471,24 @@ export class Stage {
   onReveal(listener: (event: RevealEvent) => void): () => void {
     this.revealListeners.add(listener);
     return () => this.revealListeners.delete(listener);
+  }
+
+  /**
+   * Calls `listener` when the open flake is turned outside the reveal (a drag, a coast, the
+   * idle ease, `setTurn`) and when a new order resets the look, with the flake's yaw and the
+   * backdrop channels. The pose object is reused: read it during the call.
+   */
+  onPose(listener: (pose: StagePose) => void): () => void {
+    this.poseListeners.add(listener);
+    return () => this.poseListeners.delete(listener);
+  }
+
+  private publishPose(yaw: number): void {
+    if (this.poseListeners.size === 0) return;
+    this.poseOut.yaw = yaw;
+    this.poseOut.backdropBlend = this.blend;
+    this.poseOut.lampRadius = REVEAL_LOOK.lampRadius;
+    for (const listener of this.poseListeners) listener(this.poseOut);
   }
 
   private publish(event: RevealEvent): void {
@@ -537,6 +569,7 @@ export class Stage {
     this.zoom = pose.zoom;
     this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
     this.placeRevealCamera();
+    this.publishPose(pose.yaw);
   }
 
   /** True while the reveal or the fold-back is playing. */
@@ -561,6 +594,7 @@ export class Stage {
     this.rim.intensity = look.rim;
     this.key.intensity = look.key;
     this.shadow.material.opacity = SHADOW.alpha * look.shadow;
+    this.blend = look.backdropBlend;
   }
 
   /** Turns the flake about the screen's vertical (yaw) and horizontal (pitch) axes, in radians. */
@@ -568,6 +602,7 @@ export class Stage {
     this.settle();
     this.endPresent();
     this.flakeGroup.rotation.set(pitch, yaw, 0);
+    this.publishPose(yaw);
     this.invalidate();
   }
 
