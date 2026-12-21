@@ -87,13 +87,13 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
 
     const { hemisphere, key, rim } = LIGHTS;
-    this.scene.add(
-      new HemisphereLight(
-        new Color(hemisphere.sky),
-        new Color(hemisphere.ground),
-        hemisphere.intensity,
-      ),
+    const hemisphereLight = new HemisphereLight(
+      new Color(hemisphere.sky),
+      new Color(hemisphere.ground),
+      hemisphere.intensity,
     );
+    hemisphereLight.position.set(...hemisphere.position);
+    this.scene.add(hemisphereLight);
     const keyLight = new DirectionalLight(new Color(key.color), key.intensity);
     keyLight.position.set(...key.position);
     this.rim = new DirectionalLight(new Color(colors.iceBlue), rim.intensity);

@@ -38,10 +38,15 @@ export const DESKTOP_MIN_WIDTH = 900;
 /** Camera clip planes, as shares of the camera's height above the paper: tight, for depth precision. */
 export const CAMERA_CLIP = { near: 0.25, far: 4 } as const;
 
-/** Lights: colours as hex, directions as positions aimed at the origin, intensities. */
+/**
+ * Lights: colours as hex, directions as positions aimed at the origin, intensities.
+ * Tuned so flat paper facing the camera reads between #ECEAE4 and #F8F6F1 on screen
+ * (it measures #F4F1EA): the light is all but white, as the paper colour already is the target.
+ */
 export const LIGHTS = {
-  hemisphere: { sky: '#FFF4E6', ground: '#2A1D1A', intensity: 0.9 },
-  key: { color: '#FFE9CF', position: [-0.6, 0.8, 1.6], intensity: 1.6 },
+  /** Sky towards the viewer (+z), ground towards the table under the paper (−z). */
+  hemisphere: { sky: '#FFFFFF', ground: '#2A1D1A', intensity: 1.2, position: [0, 0, 1] },
+  key: { color: '#FFFDF9', position: [-0.6, 0.8, 1.6], intensity: 2.3 },
   /** Cool rim light from behind; dark while cutting, raised during the reveal. */
   rim: { position: [0.5, 0.4, -1.2], intensity: 0 },
 } as const;
