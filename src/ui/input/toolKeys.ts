@@ -1,0 +1,36 @@
+// The tool keys (S5): `S`, `T` and `P` pick a tool, `U` unfolds. They act only when no text field
+// has focus, no modifier is held and `enabled` allows (not while the flake plays, or a menu is open).
+
+import { TOOLS } from '../constants.ts';
+import type { Tool } from '../../state/store.ts';
+
+export interface ToolKeyActions {
+  setTool: (tool: Tool) => void;
+  unfold: () => void;
+  enabled: () => boolean;
+}
+
+const isTextField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+/** Listens on the window; returns a function that stops. */
+export function attachToolKeys(actions: ToolKeyActions): () => void {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (isTextField(event.target) || !actions.enabled()) return;
+    const key = event.key.toLowerCase();
+    if (key === 'u') {
+      event.preventDefault();
+      actions.unfold();
+      return;
+    }
+    const tool = TOOLS.find((t) => t.key === key && t.ready);
+    if (tool) {
+      event.preventDefault();
+      actions.setTool(tool.id);
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}

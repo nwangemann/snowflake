@@ -2,13 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
-import { paintBackdrop } from './scene/backdrop.ts';
+import { DEFAULT_BACKDROP, paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
+import { freeCentre } from './scene/view.ts';
 import { attachInput } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
 import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
-import { HistoryButtons } from './ui/HistoryButtons.tsx';
+import { Bar } from './ui/Bar.tsx';
+import { Menu } from './ui/Menu.tsx';
+import { OptionsStrip } from './ui/OptionsStrip.tsx';
+import { BAR_VARS } from './ui/constants.ts';
+import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
 import { Toast } from './ui/Toast.tsx';
@@ -124,6 +129,15 @@ export function App() {
         redo: () => store().redo(),
         enabled: () => fixture === null && !view.isPlaying() && view.getUnfold() === 0,
       });
+      const stopToolKeys = attachToolKeys({
+        setTool: (tool) => store().setTool(tool),
+        unfold: () => store().unfold(),
+        enabled: () =>
+          fixture === null &&
+          !view.isPlaying() &&
+          view.getUnfold() === 0 &&
+          !document.querySelector('dialog[open]'),
+      });
       const stopTurn = attachTurnInput(overlay.current, {
         enabled: () => view.isPresenting() && useStore.getState().mode === 'present',
         drag: (dx, dy, t) => view.presentDrag(dx, dy, t),
@@ -135,6 +149,7 @@ export function App() {
         stopTurn();
         stopPointer();
         stopKeys();
+        stopToolKeys();
         stopView();
       };
       stopScissors = scissors.dispose;
@@ -146,7 +161,8 @@ export function App() {
       if (ground && ctx) {
         const { w, h, ratio } = fitCanvas(ground);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        paintBackdrop(ctx, w, h);
+        // The lamp pool sits under the fitted wedge, the middle of the area the bars leave free.
+        paintBackdrop(ctx, w, h, { ...DEFAULT_BACKDROP, center: freeCentre(w, h) });
       }
       view.resize();
     };
@@ -165,7 +181,7 @@ export function App() {
   }, []);
 
   return (
-    <main className="app">
+    <main className="app" style={BAR_VARS}>
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />
       <svg ref={overlay} className="layer overlay" aria-hidden="true" />
@@ -173,10 +189,14 @@ export function App() {
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
         <div className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
-          <HistoryButtons />
+          <Menu />
+          <Bar />
+          <OptionsStrip />
           <UnfoldButton />
-          <Notices notice={notice} onDone={clearNotice} />
-          <Toast />
+          <div className="dock">
+            <Notices notice={notice} onDone={clearNotice} />
+            <Toast />
+          </div>
         </div>
         <Card />
       </div>

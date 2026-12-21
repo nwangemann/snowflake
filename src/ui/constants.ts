@@ -1,6 +1,49 @@
 // Interface numbers: times in milliseconds.
 
+import type { CSSProperties } from 'react';
+import { BARS } from '../scene/layout.ts';
+import type { Tool } from '../state/store.ts';
+
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
   undoNewMs: 8000,
 } as const;
+
+/** The bar sizes as CSS custom properties, so the style sheet and the paper's fit share one source. */
+export const BAR_VARS = {
+  '--bar-bottom': `${BARS.bottom}px`,
+  '--bar-options': `${BARS.options}px`,
+  '--bar-rail': `${BARS.leftRail}px`,
+  '--bar-top': `${BARS.top}px`,
+} as CSSProperties;
+
+/** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */
+export const TOOLS: readonly {
+  id: Tool;
+  label: string;
+  key: string;
+  ready: boolean;
+  hint: string;
+}[] = [
+  {
+    id: 'scissors',
+    label: 'Scissors',
+    key: 's',
+    ready: true,
+    hint: 'Drag across the paper to cut.',
+  },
+  { id: 'stamp', label: 'Stamps', key: 't', ready: false, hint: '' },
+  { id: 'pattern', label: 'Patterns', key: 'p', ready: false, hint: '' },
+];
+
+/** The one-tap random cut; it sits with the tools but is not a tool. */
+export const SURPRISE = { label: 'Surprise', key: 'r', ready: false } as const;
+
+/** The menu's items; only New works so far. */
+export const MENU_ITEMS = [
+  { id: 'new', label: 'New', ready: true },
+  { id: 'points', label: 'Points', ready: false },
+  { id: 'sound', label: 'Sound', ready: false },
+  { id: 'shelf', label: 'Shelf', ready: false },
+  { id: 'about', label: 'About', ready: false },
+] as const;

@@ -101,6 +101,18 @@ export function barInsets(width: number, height: number, safe: Insets = NO_INSET
   };
 }
 
+/** Where the fitted wedge is centred on screen: the middle of the area the bars leave free. */
+export function freeCentre(
+  width: number,
+  height: number,
+  insets: Insets = barInsets(width, height),
+): { x: number; y: number } {
+  return {
+    x: (insets.left + width - insets.right) / 2,
+    y: (insets.top + height - insets.bottom) / 2,
+  };
+}
+
 function turn(p: Vec2, angle: number): [number, number] {
   const c = Math.cos(angle);
   const s = Math.sin(angle);

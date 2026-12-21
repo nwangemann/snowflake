@@ -21,7 +21,8 @@
 
 ## Undo, redo and starting again
 
+- The tools, Undo and Redo sit in a bar at the bottom on a phone and in a rail on the left on wide screens or a phone on its side. Every control is at least 44 px. The menu (top left) has New; the other entries are dimmed. `S` picks the scissors and `U` unfolds.
 - Undo and Redo buttons dim when there is nothing to do. `Cmd/Ctrl+Z` undoes, `Shift+Cmd+Z` or `Ctrl+Y` redoes. A quick two-finger tap undoes and a three-finger tap redoes.
 - Undoing a cut fades the removed pieces back onto the paper.
-- "Start a new one" replaces the sheet with a fresh one and offers Undo for eight seconds (the Undo button and `Cmd/Ctrl+Z` bring the old sheet back too).
+- New (in the menu) replaces the sheet with a fresh one and offers Undo for eight seconds (the Undo button and `Cmd/Ctrl+Z` bring the old sheet back too).
 - Your work is saved on the device as you go; cuts, undone cuts and the current sheet are all there when you come back.

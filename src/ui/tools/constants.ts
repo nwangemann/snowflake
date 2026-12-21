@@ -17,5 +17,5 @@ export const SCISSORS = {
   /** The hint after a miss: shown for this long, for the first this many misses of a session. */
   hint: { ms: 3000, count: 2, text: 'Cut all the way across, or close a loop.' },
   /** "Keep the other piece" stays for this long after a cut with a choice. */
-  keepChip: { ms: 4000, text: 'Keep the other piece', rise: 56, margin: 8, flipBelow: 120 },
+  keepChip: { ms: 4000, text: 'Keep the other piece' },
 } as const;

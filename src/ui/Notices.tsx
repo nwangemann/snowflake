@@ -4,8 +4,9 @@ import type { Notice } from './tools/scissors.ts';
 import { useStore } from '../state/store.ts';
 
 /**
- * The little messages over the paper: the hint after a stroke that cut nothing, and the
- * "Keep the other piece" chip near a cut that left a choice. Each goes after its time, and the
+ * The little messages near the paper: the hint after a stroke that cut nothing, and the
+ * "Keep the other piece" chip after a cut that left a choice. They sit in the dock at the foot of
+ * the free area, not over the paper. Each goes after its time, and the
  * chip also goes as soon as the document changes by any other means.
  */
 export function Notices({ notice, onDone }: { notice: Notice | null; onDone: () => void }) {
@@ -26,16 +27,10 @@ export function Notices({ notice, onDone }: { notice: Notice | null; onDone: () 
       </p>
     );
   }
-  const { x, y } = notice.at;
-  const above = y > SCISSORS.keepChip.flipBelow;
   return (
     <button
       type="button"
       className="notice chip"
-      style={{
-        left: `clamp(${SCISSORS.keepChip.margin}px, calc(${x}px - 5.5rem), calc(100% - 11rem - ${SCISSORS.keepChip.margin}px))`,
-        top: above ? y - SCISSORS.keepChip.rise : y + SCISSORS.keepChip.rise / 2,
-      }}
       onClick={() => {
         keepOther();
         onDone();
