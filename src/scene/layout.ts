@@ -44,12 +44,14 @@ export const CAMERA_CLIP = { near: 0.25, far: 4 } as const;
 /**
  * Lights: colours as hex, directions as positions aimed at the origin, intensities.
  * Tuned so flat paper facing the camera reads between #ECEAE4 and #F8F6F1 on screen
- * (it measures #F4F1EA): the light is all but white, as the paper colour already is the target.
+ * (it measures #F4F1EB): the light is all but white, as the paper colour already is the target.
+ * The hemisphere carries most of it, so a flake turned 40° away from the key still reads light
+ * (#D3D1CC) rather than grey; the key gives the fibre and the edges their modelling.
  */
 export const LIGHTS = {
   /** Sky towards the viewer (+z), ground towards the table under the paper (−z). */
-  hemisphere: { sky: '#FFFFFF', ground: '#2A1D1A', intensity: 1.2, position: [0, 0, 1] },
-  key: { color: '#FFFDF9', position: [-0.6, 0.8, 1.6], intensity: 2.3 },
+  hemisphere: { sky: '#FFFFFF', ground: '#2A1D1A', intensity: 2.0, position: [0, 0, 1] },
+  key: { color: '#FFFDF9', position: [-0.6, 0.8, 1.6], intensity: 1.35 },
   /** Cool rim light from behind; dark while cutting, raised during the reveal. */
   rim: { position: [0.5, 0.4, -1.2], intensity: 0 },
 } as const;
@@ -58,15 +60,47 @@ export const LIGHTS = {
 export const PAPER_MATERIAL = {
   roughness: 0.92,
   metalness: 0,
-  /** Fibre: a generated grey-noise bump map, its size in texels and strength. */
-  noiseSize: 256,
-  noiseSeed: 0x5eed,
-  bumpScale: 0.0006,
+  /**
+   * Strength of the fibre bump (FIBRE). three.js measures the height's change per screen
+   * pixel, so the fibre is clearest at the size the open flake is seen and fades as the
+   * cutting view zooms in.
+   */
+  bumpScale: 1.3,
   /** Walls (cut edges) glow this much of `paperEdge` so they read a touch brighter. */
-  edgeEmissive: 0.35,
+  edgeEmissive: 0.7,
   /** Walls reach this share of THICKNESS above and below each layer's plane. */
   wallHalfHeight: 0.4,
 } as const;
+
+/**
+ * The fibre height map: `size`² texels with a fixed `seed`, laid `repeat` times per paper unit
+ * (the sheet's radius). Smooth noise octaves as [lattice period in texels, weight] give the
+ * cloudy formation; `fibres` short fibres of `fibreLength` texels add `fibreWeight` at their
+ * middle. Sampled with mipmaps and `anisotropy` so it holds still while the flake turns.
+ */
+export const FIBRE = {
+  size: 256,
+  seed: 0x5eed,
+  repeat: 1.5,
+  octaves: [
+    [64, 0.15],
+    [32, 0.2],
+    [16, 0.3],
+    [8, 0.35],
+    [4, 0.25],
+  ],
+  fibres: 1500,
+  fibreLength: [3, 10],
+  fibreWeight: 0.25,
+  anisotropy: 4,
+} as const;
+
+/**
+ * The cut edges: each wall's far edge is pushed out across the screen by `widthPx` CSS pixels
+ * and its near edge back over the face by `overlapPx`; the walls draw over the faces with this
+ * polygon offset (negative: toward the camera).
+ */
+export const EDGE = { widthPx: 1, overlapPx: 0.5, polygonOffset: -2 } as const;
 
 /** The soft shadow under the folded stack. */
 export const SHADOW = {
@@ -145,6 +179,17 @@ export const REVEAL_LOOK = {
   shadow: 1,
   backdropBlend: 0,
   lampRadius: 1,
+} as const;
+
+/**
+ * The look once the flake has lifted, reached over the lift with the backdrop's cross-fade (and
+ * left again with it while folding back): the cool rim light from behind rises, the key light
+ * drops a little so the lit cut edges stand out, and the shadow on the table is gone.
+ */
+export const REVEAL_OPEN_LOOK = {
+  rim: 1.4,
+  key: 1.15,
+  shadow: 0,
 } as const;
 
 /**

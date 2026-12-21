@@ -18,8 +18,9 @@
 // every channel at a moment: the hush (still folded, the camera easing onto the
 // path), the unfold, then the lift, where the flat flake rises toward the camera
 // and turns about the screen's vertical axis, easing out, to end face-on; and the
-// look (scale, lights, shadow, backdrop, lamp), at its resting values where the
-// reveal does not animate it yet (REVEAL_LOOK). `revealCues` lists the moments
+// look (scale, lights, shadow, backdrop, lamp): over the lift the backdrop, the rim and
+// key lights and the shadow move together from the table's (REVEAL_LOOK) to the lifted
+// flake's (REVEAL_OPEN_LOOK); the rest hold their resting values. `revealCues` lists the moments
 // something happens once: the hush begins, each fold ends, the snow burst, the
 // Present state. The stage applies the frames and publishes frames and cues.
 //
@@ -53,6 +54,7 @@ import {
   REVEAL_FIT_MARGIN,
   REVEAL_LIFT,
   REVEAL_LOOK,
+  REVEAL_OPEN_LOOK,
   REVEAL_TIMING,
   THICKNESS,
   UNFOLD_SHARES,
@@ -378,6 +380,19 @@ function restLook(out: RevealLook): void {
 }
 
 /**
+ * Puts the look `open` of the way from the table (REVEAL_LOOK) to the lifted flake
+ * (REVEAL_OPEN_LOOK) into `out`: the backdrop's blend, the rim and key lights and the shadow
+ * move together, so the reveal and the fold-back share one channel.
+ */
+function openLook(out: RevealLook, open: number): void {
+  restLook(out);
+  out.backdropBlend = open;
+  out.rim = REVEAL_LOOK.rim + (REVEAL_OPEN_LOOK.rim - REVEAL_LOOK.rim) * open;
+  out.key = REVEAL_LOOK.key + (REVEAL_OPEN_LOOK.key - REVEAL_LOOK.key) * open;
+  out.shadow = REVEAL_LOOK.shadow + (REVEAL_OPEN_LOOK.shadow - REVEAL_LOOK.shadow) * open;
+}
+
+/**
  * The reveal at t seconds from the tap, for a plan: every channel. Fills `out` when given (the
  * stage passes one it keeps, so playing allocates nothing), else a new frame.
  */
@@ -397,9 +412,9 @@ export function revealFrame(
   out.yaw = !lifting || rise === 1 ? 0 : -timing.turn * (1 - rise);
   out.spin = revealSpin(plan, out.p);
   out.hush = t < timing.hush ? easeInOutCubic(clamp01(t / timing.hush)) : 1;
-  restLook(out);
-  // The backdrop cross-fades from the table to the window over the whole lift (S7.1).
-  out.backdropBlend = easeInOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift));
+  // Over the whole lift the backdrop cross-fades from the table to the window, the rim light
+  // rises, the key drops and the shadow fades.
+  openLook(out, easeInOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift)));
   return out;
 }
 
@@ -482,9 +497,9 @@ export function foldBackFrame(
   out.pitch = start.pitch * (1 - face);
   out.spin = start.spin + (wedgeAngle(plan) - start.spin) * fold;
   out.home = windowed(t, timing.camera);
-  restLook(out);
-  // The window gives way to the table while the flake turns face-on.
-  out.backdropBlend = start.blend * (1 - face);
+  // The window gives way to the table, and the lights and the shadow return to the table's,
+  // while the flake turns face-on.
+  openLook(out, start.blend * (1 - face));
   return out;
 }
 

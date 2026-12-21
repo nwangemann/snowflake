@@ -217,8 +217,10 @@ export class Stage {
   resize(): void {
     this.width = Math.max(1, this.canvas.clientWidth);
     this.height = Math.max(1, this.canvas.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
+    this.paperMesh.setScreen(this.width * pixelRatio, this.height * pixelRatio, pixelRatio);
     this.camera.aspect = this.width / this.height;
     this.refit();
     this.invalidate();
