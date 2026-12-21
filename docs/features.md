@@ -12,6 +12,8 @@
 - The options strip has a **Smooth | Exact** switch, and `E` flips it. Smooth tidies the stroke into a clean line or arc; Exact keeps the path as you drew it, wobbles included. The amber preview follows the choice, and it is remembered for your next visit.
 - A stroke that ends in the middle of the paper cuts nothing: the line shakes and fades. The first two times, a hint says "Cut all the way across, or close a loop."
 - When a cut splits the paper in two, "Keep the other piece" appears for a few seconds and swaps which piece stays.
+- When a cut lets go of a fold line, so the flake would unfold into separate pieces, that fold line shows dashed in pale blue and "This will unfold into {n} pieces." appears for a few seconds with Undo. Nothing is blocked.
+- On a first visit the fold edges, the rim and the point are labelled "fold", "edge" and "centre", and on a phone the tools carry their names; both go after the first cut.
 - The piece a cut removes falls away from the paper: it drifts out, drops down the screen, spins and fades in about a second. With reduced motion it fades in place instead.
 
 ## Unfolding

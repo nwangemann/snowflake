@@ -432,6 +432,19 @@ button:focus-visible {
   }
 }
 
+/* A phone on a first visit: the tools carry their names under the icons until the first cut. */
+@media (max-width: 899px) and (min-height: 480px) {
+  .app[data-intro='true'] .bar .tool {
+    flex-direction: column;
+    gap: 0;
+    font-size: 0.65rem;
+  }
+
+  .app[data-intro='true'] .bar .label {
+    display: block;
+  }
+}
+
 /* Left rail: a wide screen (labels under the icons) or a phone on its side. */
 @media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
   .bar {

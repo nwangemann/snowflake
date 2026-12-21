@@ -72,3 +72,18 @@ export const PATTERNS = {
   /** The confirm and discard buttons, as for a stamp. */
   actions: STAMPS.actions,
 } as const;
+
+/** The paper guides (S6.6): the dashed line for a fold the paper has let go of, and the first-visit labels. */
+export const GUIDES = {
+  /** The dashed fold line: `iceBlue` at this opacity. */
+  fold: { width: 2, dash: '7 6', opacity: 0.6 },
+  /** The "pieces" chip shows once per occurrence for this long. */
+  chip: { ms: 6000 },
+  /** First-visit labels: faint text this far (CSS px) outside the paper, fading over `fadeMs`. */
+  label: { offsetPx: 18, size: 13, opacity: 0.7, fadeMs: 600 },
+  /** The text of the labels; the edges A and B share one. */
+  words: { fold: 'fold', edge: 'edge', centre: 'centre' },
+} as const;
+
+/** The chip's message for a flake that unfolds into `n` pieces. */
+export const piecesText = (n: number): string => `This will unfold into ${n} pieces.`;

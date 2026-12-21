@@ -23,7 +23,7 @@ import type { SymmetryOrder } from '../core/symmetry.ts';
 import type { Stage } from '../scene/Stage.ts';
 import type { StrokeMode } from '../core/stroke.ts';
 import { DEFAULT_SCISSORS_MODE } from '../ui/tools/constants.ts';
-import { AUTOSAVE_MS, SCISSORS_MODE_KEY } from './constants.ts';
+import { AUTOSAVE_MS, INTRO_SEEN_KEY, SCISSORS_MODE_KEY } from './constants.ts';
 import { loadWork, saveWork } from './db.ts';
 
 export type Mode = 'cutting' | 'revealing' | 'present' | 'folding';
@@ -36,6 +36,15 @@ function loadScissorsMode(): StrokeMode {
     return kept === 'exact' || kept === 'smooth' ? kept : DEFAULT_SCISSORS_MODE;
   } catch {
     return DEFAULT_SCISSORS_MODE;
+  }
+}
+
+/** Whether a cut was made on an earlier visit; storage that fails counts as not yet. */
+function loadIntroSeen(): boolean {
+  try {
+    return localStorage.getItem(INTRO_SEEN_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -54,6 +63,8 @@ export interface AppState {
   tool: Tool;
   /** How the scissors read a stroke: Smooth fits a clean line, Exact keeps the path as drawn. */
   scissorsMode: StrokeMode;
+  /** True once any cut has been made, now or on an earlier visit: the first-visit labels fade. */
+  introSeen: boolean;
   /** The stamp that is armed: tapping the paper places it. */
   stampId: StampId;
   /** The pattern options: motif, density 0 to 1, patch shape and the lattice angle in degrees. */
@@ -104,6 +115,7 @@ export const useStore = create<AppState>()((set, get) => ({
   mode: 'cutting',
   tool: 'scissors',
   scissorsMode: loadScissorsMode(),
+  introSeen: loadIntroSeen(),
   stampId: 'circle',
   patternMotif: 'dots',
   patternDensity: PATTERN.defaultDensity,
@@ -115,7 +127,16 @@ export const useStore = create<AppState>()((set, get) => ({
   revealedThisSession: false,
   restored: false,
   commitCut: (source) => {
-    if (get().mode === 'cutting') set({ history: commit(get().history, source) });
+    if (get().mode !== 'cutting') return;
+    set({ history: commit(get().history, source) });
+    if (!get().introSeen) {
+      set({ introSeen: true });
+      try {
+        localStorage.setItem(INTRO_SEEN_KEY, '1');
+      } catch {
+        // Storage that fails only means the labels may show again next visit.
+      }
+    }
   },
   unfold: () => {
     if (get().mode !== 'cutting') return;

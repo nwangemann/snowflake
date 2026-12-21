@@ -16,6 +16,9 @@ import { BAR_VARS } from './ui/constants.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
+import { PiecesChip } from './ui/PiecesChip.tsx';
+import { connectGuides } from './ui/guides.ts';
+import { GuideOverlay } from './ui/tools/guideOverlay.ts';
 import { Toast } from './ui/Toast.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
@@ -54,6 +57,7 @@ export function App() {
   const chrome = useRef<HTMLDivElement>(null);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
+  const intro = useStore((s) => !s.introSeen && s.history.doc.cuts.length === 0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -102,8 +106,11 @@ export function App() {
     let stopInput = () => {};
     let stopScissors = () => {};
     let stopStamp = () => {};
+    let stopGuides = () => {};
     if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
+      const guides = new GuideOverlay(overlay.current, port);
+      if (fixture === null) stopGuides = connectGuides(guides);
       const scissors = createScissors({
         port,
         overlay: new ScissorsOverlay(overlay.current, port),
@@ -137,6 +144,7 @@ export function App() {
       });
       setStampTool(stamp);
       const stopView = view.onViewChange(() => {
+        guides.redraw();
         scissors.refresh();
         stamp.refresh();
         pattern.refresh();
@@ -190,7 +198,11 @@ export function App() {
         stopToolKeys();
         stopView();
       };
-      stopScissors = scissors.dispose;
+      stopScissors = () => {
+        scissors.dispose();
+        stopGuides();
+        guides.destroy();
+      };
       stopStamp = () => {
         store().setSettle(() => {});
         stamp.dispose();
@@ -225,7 +237,7 @@ export function App() {
   }, []);
 
   return (
-    <main className="app" style={BAR_VARS}>
+    <main className="app" style={BAR_VARS} data-intro={intro}>
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />
       <svg ref={overlay} className="layer overlay" aria-hidden="true" />
@@ -239,6 +251,7 @@ export function App() {
           <UnfoldButton />
           <div className="dock">
             <Notices notice={notice} onDone={clearNotice} />
+            <PiecesChip />
             <Toast />
           </div>
         </div>
