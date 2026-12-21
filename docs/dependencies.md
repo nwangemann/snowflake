@@ -5,6 +5,7 @@
 | `react`                           | Interface                                                                       |
 | `react-dom`                       | Renders the interface in the browser                                            |
 | `three`                           | 3D rendering (WebGL2) of the unfolded snowflake, driven imperatively            |
+| `clipper2-ts`                     | Polygon booleans and offsets on an integer grid: every cut, clean-up and unfold |
 | `zustand`                         | One store shared by the interface and the scene                                 |
 | `@commitlint/cli`                 | Checks commit messages                                                          |
 | `@commitlint/config-conventional` | Conventional Commits rules for commitlint                                       |

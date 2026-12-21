@@ -13,7 +13,7 @@ three.js and zustand change quickly. Do not code from memory: read the installed
   - `src/ui` is React DOM controls and an SVG overlay.
   - `src/state` is one zustand store.
   - `src/design` holds the tokens.
-- A number that sizes, times, colours or thresholds anything belongs in `src/core/constants.ts`, `src/design/tokens.ts` or `src/scene/layout.ts`, never inline in a component or an algorithm.
+- A number that sizes, times, colours or thresholds anything belongs in a named table in `src/core` beside the algorithm it tunes, `src/design/tokens.ts` or `src/scene/layout.ts`, never inline in a component or an algorithm.
 - Geometry never compares floats with `===`: use the tolerances in `src/core/constants.ts`.
 - No React Three Fiber or drei. No new runtime dependency without an ADR.
 - No accounts, no server, no analytics, no cookies; anything kept stays on the device.

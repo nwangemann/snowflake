@@ -12,14 +12,23 @@ Snowflake is a single-page browser app with no server. A folded paper wedge is c
 | `src/state`  | One zustand store, the single source of truth the interface and the stage both read.                                                                                              | `core`                    |
 | `src/design` | Design tokens (palette, type, sizes) and colour helpers.                                                                                                                          | nothing                   |
 
-Numbers that size, time, colour or threshold anything live in `src/core/constants.ts`, `src/design/tokens.ts` or `src/scene/layout.ts`, never inline in a component or an algorithm.
+Numbers that size, time, colour or threshold anything live in a named table in `src/core` (beside the algorithm they tune), `src/design/tokens.ts` or `src/scene/layout.ts`, never inline in a component or an algorithm.
 
 ## Core modules
 
 - `core/geom`: 2D vectors (`vec.ts`), lines and segments (`line.ts`) and rigid transforms, possibly mirrored (`iso.ts`), over the plain types in `types.ts`.
 - `core/constants.ts`: tolerances.
 
-Later modules (`symmetry`, `paper`, `fit`, `stamps`, `patterns`, `history`, `codec`, `naming`) sit beside `geom` in `src/core`.
+- `core/symmetry.ts`: the fold for a symmetry order n. The cut wedge, the accordion folds that stack the sheet onto it, and `layerMatrix`, the rigid pose of every layer at any moment of unfolding.
+- `core/paper.ts`: the paper as a polygon on an integer grid, and `applyCut`: subtract a shape, clean up, keep the piece that is largest once unfolded. Also point queries, `joined` (is the unfolded sheet one piece) and `unfold` for export.
+- `core/fit.ts`: Exact and Smooth fitting of a hand-drawn stroke (line, arc, curve, corners, circle, ellipse, polygon, or the hand's own path).
+- `core/stroke.ts`: from a pointer path to a cut, carrying ends that stop just short of the paper's edge over it.
+- `core/stamps.ts`: the stamp outlines and their placement.
+- `core/patterns.ts`: lattices of small holes laid through patches, with the rules that keep the sheet in one piece.
+
+Each algorithm's tuning table is exported beside it (`FIT`, `PATTERN`, `STAMP_LIMITS`, and the clean-up widths at the top of `paper.ts`), in paper units or screen pixels as its comment says.
+
+Later modules (`history`, `codec`, `naming`) sit beside these in `src/core`.
 
 ## Design
 
