@@ -8,7 +8,9 @@
 // straight down −z from above the view's centre. While cutting, the camera
 // follows the view; while the paper unfolds it follows the reveal's path
 // (reveal.ts), which keeps all of the opening paper in frame. The paper group
-// sits in a flake group that rises and turns about the sheet's centre.
+// sits in a flake group that rises and turns about the sheet's centre. As the
+// paper opens, the paper group turns from the cutting angle to OPEN_SPIN (edge A
+// straight up), and the shadow turns with it.
 //
 // `playReveal` and `foldBack` run on the same loop: while one plays, each
 // drawn frame steps it by the frame's time and asks for the next frame; when
@@ -62,6 +64,7 @@ import {
   revealEnd,
   revealFrame,
   revealPath,
+  revealSpin,
   unfoldThetas,
   type FoldBackFrame,
   type FoldBackFrameEvent,
@@ -302,6 +305,7 @@ export class Stage {
     this.unfold = Math.min(1, Math.max(0, p));
     this.thetas = unfoldThetas(this.plan, this.unfold);
     this.paperMesh.setFold(this.plan, this.thetas);
+    this.turnPaper(revealSpin(this.plan, this.unfold));
     this.cameraMode = 'reveal';
     this.placeRevealCamera();
     this.invalidate();
@@ -383,6 +387,7 @@ export class Stage {
       lift: this.flakeGroup.position.z,
       yaw: this.flakeGroup.rotation.y,
       pitch: this.flakeGroup.rotation.x,
+      spin: this.paperGroup.rotation.z,
     };
     const { frame, view } = fitView(plan, this.width, this.height);
     this.frame = frame;
@@ -404,8 +409,9 @@ export class Stage {
     };
     return this.animate(duration, (t) => {
       const at = Math.min(t, duration);
-      const pose = foldBackFrame(start, at, this.foldBackOut);
+      const pose = foldBackFrame(plan, start, at, this.foldBackOut);
       this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
+      this.turnPaper(pose.spin);
       this.flakeGroup.position.z = pose.lift;
       this.applyLook(pose);
       this.unfold = pose.p;
@@ -420,6 +426,7 @@ export class Stage {
       }
       this.flakeGroup.rotation.set(0, 0, 0);
       this.cameraMode = 'view';
+      this.turnPaper(frame.angle);
       this.placeCamera();
       this.notifyView();
       this.publish(event);
@@ -668,7 +675,6 @@ export class Stage {
     this.frame = frame;
     this.view = view;
     this.path = null;
-    this.paperGroup.rotation.z = frame.angle;
     const { bounds } = frame;
     const grow = 1 + SHADOW.margin;
     this.shadow.scale.set(
@@ -676,14 +682,32 @@ export class Stage {
       (bounds.maxY - bounds.minY) * grow,
       1,
     );
-    this.shadow.position.set(
-      (bounds.minX + bounds.maxX) / 2 + SHADOW.offset[0],
-      (bounds.minY + bounds.maxY) / 2 + SHADOW.offset[1],
-      -SHADOW.depth * THICKNESS,
-    );
+    this.turnPaper(this.cameraMode === 'reveal' ? revealSpin(this.plan, this.unfold) : frame.angle);
     if (this.cameraMode === 'reveal') this.placeRevealCamera();
     else this.placeCamera();
     this.notifyView();
+  }
+
+  /**
+   * Turns the paper group about z to `spin`, and the shadow about the sheet's centre by as
+   * much as the paper has turned from the cutting angle, so it stays under the paper.
+   */
+  private turnPaper(spin: number): void {
+    const frame = this.frame;
+    if (!frame) return;
+    this.paperGroup.rotation.z = spin;
+    const delta = spin - frame.angle;
+    const { bounds } = frame;
+    const x = (bounds.minX + bounds.maxX) / 2;
+    const y = (bounds.minY + bounds.maxY) / 2;
+    const c = Math.cos(delta);
+    const s = Math.sin(delta);
+    this.shadow.rotation.z = delta;
+    this.shadow.position.set(
+      c * x - s * y + SHADOW.offset[0],
+      s * x + c * y + SHADOW.offset[1],
+      -SHADOW.depth * THICKNESS,
+    );
   }
 
   private placeCamera(): void {

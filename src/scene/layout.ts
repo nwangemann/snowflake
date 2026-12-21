@@ -114,8 +114,16 @@ export const REVEAL_FIT_MARGIN = 0.14;
 export const REVEAL_LIFT = 0.25;
 
 /**
+ * The paper group's turn about z once open, in radians: edge A, a mirror line of the flake,
+ * points straight up the screen, so an arm stands upright and the back view is the same
+ * picture as the front. The unfold eases the group to it from the cutting view's `90° − ω/2`;
+ * folding back eases it home.
+ */
+export const OPEN_SPIN = Math.PI / 2;
+
+/**
  * The reveal's segments in seconds, the turn the lift makes about the screen's vertical
- * axis, in radians, and when the snow burst leaves, in seconds into the lift. The first reveal
+ * axis, in radians (it ends at yaw 0, face-on, so it starts at −turn), and when the snow burst leaves, in seconds into the lift. The first reveal
  * of a session runs 7.0 s with a whole turn and the burst at 4.6 s; later ones run 2.6 s with
  * a half turn and the burst at the same share of their shorter lift.
  */

@@ -23,8 +23,15 @@
 // something happens once: the hush begins, each fold ends, the snow burst, the
 // Present state. The stage applies the frames and publishes frames and cues.
 //
+// While it unfolds, the paper also turns about the screen's normal (`spin`), from
+// the cutting view's `90° − ω/2` to OPEN_SPIN, so the open flake rests with edge A,
+// a mirror line, straight up. Seen from behind, a flake with an upright mirror line
+// is the same picture, so the lift's turn runs from −turn to 0: it starts at a pose
+// that looks like the one the unfold ended on, and every reveal ends at yaw 0.
+//
 // Folding back runs the other way in 0.9 s (`foldBackFrame`): the flake turns
-// face-on and comes down while the folds close, first opened last. Its camera
+// face-on and comes down while the folds close, first opened last, and the paper
+// turns back to the cutting view's angle. Its camera
 // (`foldBackPath`) glides from where it is to the cutting view, pulling back
 // only as far as the closing layers need to stay inside the screen.
 //
@@ -41,6 +48,7 @@ import {
   CAMERA_FOV_DEG,
   FOLD_BACK_FIT_MARGIN,
   FOLD_BACK_TIMING,
+  OPEN_SPIN,
   REVEAL_CAMERA_SMOOTHING,
   REVEAL_FIT_MARGIN,
   REVEAL_LIFT,
@@ -90,6 +98,8 @@ export interface RevealFrame extends RevealLook {
   lift: number;
   /** The flake's turn about the screen's vertical axis, in radians; 0 is face-on. */
   yaw: number;
+  /** The paper's turn about the screen's normal, in radians (the paper group's z turn). */
+  spin: number;
   /**
    * The camera's eased progress during the hush from wherever it was to the reveal's path,
    * 0 to 1; 1 from the end of the hush on.
@@ -136,6 +146,15 @@ function turn(p: Vec2, angle: number): [number, number] {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   return [c * p[0] - s * p[1], s * p[0] + c * p[1]];
+}
+
+/**
+ * The paper's turn about z at unfold progress p: the cutting view's angle folded, OPEN_SPIN
+ * flat (edge A straight up), eased in and out so it starts and ends at rest.
+ */
+export function revealSpin(plan: FoldPlan, p: number): number {
+  const from = wedgeAngle(plan);
+  return from + (OPEN_SPIN - from) * easeInOutCubic(clamp01(p));
 }
 
 /** The folded wedge's centre (the middle of its on-screen bounds), in paper coordinates. */
@@ -327,7 +346,7 @@ export function revealCamera(
   const f = at - i;
   const planned = path.heights[i]! * (1 - f) + path.heights[i + 1]! * f;
   const distance = Math.max(planned, heightNeeded(path, corners(plan, thetas), target));
-  const [cx, cy] = turn(target, wedgeAngle(plan));
+  const [cx, cy] = turn(target, revealSpin(plan, q));
   return { cx, cy, distance };
 }
 
@@ -345,7 +364,7 @@ export function revealEnd(kind: RevealKind): number {
 
 /** A frame with every channel at rest, to fill in place. */
 export function restingRevealFrame(): RevealFrame {
-  return { p: 0, lift: 0, yaw: 0, hush: 0, ...REVEAL_LOOK };
+  return { p: 0, lift: 0, yaw: 0, spin: 0, hush: 0, ...REVEAL_LOOK };
 }
 
 /** Puts the look channels at their resting values into `out`. */
@@ -364,16 +383,19 @@ function restLook(out: RevealLook): void {
  */
 export function revealFrame(
   kind: RevealKind,
-  _plan: FoldPlan,
+  plan: FoldPlan,
   t: number,
   out: RevealFrame = restingRevealFrame(),
 ): RevealFrame {
   const timing = REVEAL_TIMING[kind];
+  const lifting = t >= timing.hush + timing.unfold;
   const rise = easeOutCubic(clamp01((t - timing.hush - timing.unfold) / timing.lift));
   out.p = clamp01((t - timing.hush) / timing.unfold);
   out.lift = REVEAL_LIFT * rise;
-  // A whole turn ends where it began; any other ends at its own angle.
-  out.yaw = rise === 1 ? timing.turn % (2 * Math.PI) : timing.turn * rise;
+  // Face-on until the lift; then from −turn (the same picture: a whole turn, or the back of a
+  // flake whose mirror line is upright) easing to exactly 0.
+  out.yaw = !lifting || rise === 1 ? 0 : -timing.turn * (1 - rise);
+  out.spin = revealSpin(plan, out.p);
   out.hush = t < timing.hush ? easeInOutCubic(clamp01(t / timing.hush)) : 1;
   restLook(out);
   return out;
@@ -406,6 +428,8 @@ export interface FoldBackStart {
   lift: number;
   yaw: number;
   pitch: number;
+  /** The paper group's turn about z. */
+  spin: number;
 }
 
 /**
@@ -417,13 +441,15 @@ export interface FoldBackFrame extends RevealLook {
   lift: number;
   yaw: number;
   pitch: number;
+  /** The paper group's turn about z, back to the cutting view's angle as the folds close. */
+  spin: number;
   /** The camera's progress from where it started to the cutting view, 0 to 1. */
   home: number;
 }
 
 /** A fold-back frame with every channel at rest, to fill in place. */
 export function restingFoldBackFrame(): FoldBackFrame {
-  return { p: 0, lift: 0, yaw: 0, pitch: 0, home: 0, ...REVEAL_LOOK };
+  return { p: 0, lift: 0, yaw: 0, pitch: 0, spin: 0, home: 0, ...REVEAL_LOOK };
 }
 
 /** Eased progress, 0 to 1, of time t through a window [from, to] in seconds. */
@@ -433,10 +459,11 @@ function windowed(t: number, [from, to]: readonly [number, number]): number {
 
 /**
  * The fold-back at t seconds: the flake turns to the nearest face-on angle and comes down,
- * and the folds close in reverse order while the camera heads home (FOLD_BACK_TIMING). Fills
- * `out` when given, else a new frame.
+ * and the folds close in reverse order, the paper turning back to the cutting view's angle,
+ * while the camera heads home (FOLD_BACK_TIMING). Fills `out` when given, else a new frame.
  */
 export function foldBackFrame(
+  plan: FoldPlan,
   start: FoldBackStart,
   t: number,
   out: FoldBackFrame = restingFoldBackFrame(),
@@ -449,6 +476,7 @@ export function foldBackFrame(
   out.lift = start.lift * (1 - windowed(t, timing.lower));
   out.yaw = start.yaw + (faceOn - start.yaw) * face;
   out.pitch = start.pitch * (1 - face);
+  out.spin = start.spin + (wedgeAngle(plan) - start.spin) * fold;
   out.home = windowed(t, timing.camera);
   restLook(out);
   return out;
@@ -480,12 +508,12 @@ function screenNeed(
   path: Pick<FoldBackPath, 'tanX' | 'tanY'>,
   thetas: readonly number[],
   lift: number,
+  spin: number,
   target: Vec2,
 ): number {
-  const angle = wedgeAngle(plan);
   let height = 0;
   for (const [x, y, z] of corners(plan, thetas)) {
-    const [wx, wy] = turn([x, y], angle);
+    const [wx, wy] = turn([x, y], spin);
     const reach = Math.max(
       Math.abs(wx - target[0]) / path.tanX,
       Math.abs(wy - target[1]) / path.tanY,
@@ -513,11 +541,11 @@ export function foldBackPath(
   const glide = new Float64Array(samples + 1);
   const need = new Float64Array(samples + 1);
   for (let i = 0; i <= samples; i++) {
-    const pose = foldBackFrame(start, (i / samples) * FOLD_BACK_TIMING.duration);
+    const pose = foldBackFrame(plan, start, (i / samples) * FOLD_BACK_TIMING.duration);
     glide[i] = from.distance + (to.distance - from.distance) * pose.home;
     const target = foldBackTarget(partial, pose.home);
     const thetas = unfoldThetas(plan, pose.p);
-    need[i] = Math.max(glide[i]!, screenNeed(plan, partial, thetas, pose.lift, target));
+    need[i] = Math.max(glide[i]!, screenNeed(plan, partial, thetas, pose.lift, pose.spin, target));
   }
   need[0] = from.distance;
   need[samples] = to.distance;
@@ -571,7 +599,10 @@ export function foldBackCamera(
   const f = at - i;
   const planned = path.heights[i]! * (1 - f) + path.heights[i + 1]! * f;
   if (at >= last) return { cx, cy, distance: path.to.distance };
-  const distance = Math.max(planned, screenNeed(plan, path, thetas, pose.lift, [cx, cy]));
+  const distance = Math.max(
+    planned,
+    screenNeed(plan, path, thetas, pose.lift, pose.spin, [cx, cy]),
+  );
   return { cx, cy, distance };
 }
 
