@@ -1,11 +1,12 @@
 // One pointer handler for the overlay (S5): the active tool gets one finger, mouse or
 // pen as a tap or a stroke; two fingers pinch and pan the view; the wheel zooms at the
-// cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper.
+// cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper (at the home
+// view, where there is nothing to fit, the second tap goes to the tool).
 // The tool armed when the first pointer lands keeps the whole gesture, until every pointer
 // has lifted or the gesture is abandoned (the tool was left or cancelled).
 // It reads and writes the view through `ViewPort`, so it knows nothing of three.js.
 
-import { panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
+import { isHome, panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
 import { ZOOM } from '../../scene/layout.ts';
 import { INPUT } from './constants.ts';
 
@@ -135,6 +136,13 @@ export function attachInput(
   };
 
   const fit = (): void => apply((frame) => ({ ...frame.home }));
+
+  /** True when the view is already home, where a double tap has nothing to fit. */
+  const atHome = (): boolean => {
+    const frame = port.getFrame();
+    const view = port.getView();
+    return !frame || !view || isHome(frame, view);
+  };
 
   const startPinch = (a: number, b: number): void => {
     gesture = { kind: 'pinch', ids: [a, b] };
@@ -266,8 +274,10 @@ export function attachInput(
   };
 
   const onTap = (p: ScreenPoint): void => {
+    // At the home view a second tap is the tool's (a stamp placed twice, say): fit would do nothing.
     const double =
       lastTap !== null &&
+      !atHome() &&
       p.t - lastTap.t <= INPUT.doubleTapMs &&
       Math.hypot(p.x - lastTap.x, p.y - lastTap.y) <= INPUT.doubleTapDistance;
     if (double) {

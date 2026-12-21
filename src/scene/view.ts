@@ -17,6 +17,7 @@ import {
   CAMERA_FOV_DEG,
   DESKTOP_MIN_WIDTH,
   FIT_MARGIN_SHARE,
+  HOME_TOLERANCE,
   LANDSCAPE_PHONE_MAX_HEIGHT,
   ZOOM,
 } from './layout.ts';
@@ -58,6 +59,8 @@ export interface ViewFrame {
   bounds: Bounds;
   /** The view that fits the wedge (zoom 1): where "fit" returns to. */
   home: View;
+  /** The space the bars and the device's safe areas take, which the fit leaves free. */
+  insets: Insets;
   /**
    * Convex polygon (world coordinates) the focus point may not leave: the hull of
    * the wedge outline and its bounding box's centre, which the home view looks at.
@@ -65,7 +68,7 @@ export interface ViewFrame {
   hull: Vec2[];
 }
 
-const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The group's turn about z for a fold plan: the wedge points down the screen. */
 export function wedgeAngle(plan: FoldPlan): number {
@@ -159,6 +162,7 @@ export function fitView(
     angle,
     bounds,
     home: { cx: 0, cy: 0, zoom: 1 },
+    insets: { ...insets },
     hull: convexHull([...plan.wedge.map((p) => turn(p, angle)), centre]),
   };
   // The free area's centre in pixels, and how far it is from the canvas centre.
@@ -171,6 +175,57 @@ export function fitView(
   };
   frame.home = view;
   return { frame, view: { ...view } };
+}
+
+/** True when a view is the home view, to within half a pixel and a millionth of zoom. */
+export function isHome(frame: ViewFrame, view: View): boolean {
+  const unit = unitPerPixel(frame, frame.home);
+  return (
+    Math.abs(view.zoom - frame.home.zoom) < HOME_TOLERANCE.zoom &&
+    Math.hypot(view.cx - frame.home.cx, view.cy - frame.home.cy) / unit < HOME_TOLERANCE.px
+  );
+}
+
+/** A screen rectangle in CSS pixels. */
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where the open flake is framed: the larger (by its shorter side) of the area above the card
+ * and the area to its left, inside the safe areas. Without a card, the whole safe area.
+ */
+export function openArea(width: number, height: number, safe: Insets, card: Area | null): Area {
+  const left = safe.left;
+  const top = safe.top;
+  const right = width - safe.right;
+  const bottom = height - safe.bottom;
+  const whole: Area = { x: left, y: top, width: right - left, height: bottom - top };
+  if (!card || card.width <= 0 || card.height <= 0) return whole;
+  const above: Area = { ...whole, height: Math.max(1, Math.min(bottom, card.y) - top) };
+  const beside: Area = { ...whole, width: Math.max(1, Math.min(right, card.x) - left) };
+  const side = (a: Area): number => Math.min(a.width, a.height);
+  return side(above) >= side(beside) ? above : beside;
+}
+
+/**
+ * The 2D move that takes the reveal's framing (planned for the whole canvas) into an area:
+ * a scale about the canvas centre, never above 1, by the ratio of the area's shorter side
+ * to the canvas's, and the canvas centre moved onto the area's centre.
+ */
+export function openShift(
+  width: number,
+  height: number,
+  area: Area,
+): { scale: number; x: number; y: number } {
+  return {
+    scale: Math.min(1, Math.min(area.width, area.height) / Math.min(width, height)),
+    x: area.x + area.width / 2,
+    y: area.y + area.height / 2,
+  };
 }
 
 /** Paper units per CSS pixel at a view. */

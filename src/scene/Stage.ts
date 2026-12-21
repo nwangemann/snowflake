@@ -89,7 +89,18 @@ import {
   type RevealPath,
   type RevealStart,
 } from './reveal.ts';
-import { cameraDistance, fitView, type View, type ViewFrame } from './view.ts';
+import {
+  barInsets,
+  cameraDistance,
+  fitView,
+  NO_INSETS,
+  openArea,
+  openShift,
+  type Area,
+  type Insets,
+  type View,
+  type ViewFrame,
+} from './view.ts';
 
 /** Turns a point about the origin by `angle` radians. */
 function turned(x: number, y: number, angle: number): [number, number] {
@@ -171,6 +182,17 @@ export class Stage {
   private pathTimer: ReturnType<typeof setTimeout> | undefined;
   private width = 1;
   private height = 1;
+  /** The device's safe areas (notches, rounded corners, the home indicator), in CSS pixels. */
+  private safe: Insets = NO_INSETS;
+  /** The card's box while the flake is open, in CSS pixels; the open flake is framed clear of it. */
+  private card: Area | null = null;
+  /**
+   * How far the reveal's framing has moved into the open area (`openArea`): 0 is the whole
+   * canvas, as the cutting view; 1 is clear of the card. Follows the reveal's `centred`.
+   */
+  private shift = 0;
+  /** Where `shift` 1 takes the picture: kept, so the render loop allocates nothing. */
+  private open = { scale: 1, x: 0, y: 0 };
   private request = 0;
   /** The Present zoom: the camera sits at the fitted distance divided by this. */
   private zoom = 1;
@@ -259,7 +281,67 @@ export class Stage {
     this.scene.add(this.flakeGroup);
 
     document.addEventListener('visibilitychange', this.onVisibility);
+    // three.js keeps the scene through a lost context; once it is back, draw it again.
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.resize();
+  }
+
+  private readonly onRestored = (): void => this.invalidate();
+
+  /**
+   * The device's safe areas, in CSS pixels: the cutting view fits the wedge inside them, as
+   * the bars do, and the open flake is framed inside them. The view returns home.
+   */
+  setInsets(safe: Insets): void {
+    if (
+      safe.top === this.safe.top &&
+      safe.right === this.safe.right &&
+      safe.bottom === this.safe.bottom &&
+      safe.left === this.safe.left
+    )
+      return;
+    this.safe = { ...safe };
+    this.placeOpen();
+    this.refit();
+    this.invalidate();
+  }
+
+  /**
+   * The card's box (CSS pixels from the canvas's top-left), or null for none: the reveal ends
+   * with the open flake framed in the larger area the card leaves free (see `openArea`).
+   */
+  setCard(card: Area | null): void {
+    const same =
+      card === this.card ||
+      (card !== null &&
+        this.card !== null &&
+        card.x === this.card.x &&
+        card.y === this.card.y &&
+        card.width === this.card.width &&
+        card.height === this.card.height);
+    if (same) return;
+    this.card = card ? { ...card } : null;
+    this.placeOpen();
+    if (this.cameraMode === 'reveal' && !this.animation) {
+      this.placeRevealCamera();
+      this.invalidate();
+    }
+  }
+
+  /** Where the open flake's centre sits on screen when the reveal ends, in CSS pixels. */
+  openCentre(): { x: number; y: number } {
+    return { x: this.open.x, y: this.open.y };
+  }
+
+  /** Recomputes where the open flake is framed, after a resize, new safe areas or a new card. */
+  private placeOpen(): void {
+    const area = openArea(this.width, this.height, this.safe, this.card);
+    this.open = openShift(this.width, this.height, area);
+  }
+
+  /** Fits the wedge to the screen less the bars and the safe areas. */
+  private fit(plan: FoldPlan): ReturnType<typeof fitView> {
+    return fitView(plan, this.width, this.height, barInsets(this.width, this.height, this.safe));
   }
 
   /** The idle turn draws nothing while the page is hidden, and carries on when it is shown. */
@@ -277,6 +359,7 @@ export class Stage {
     this.paperMesh.setScreen(this.width * pixelRatio, this.height * pixelRatio, pixelRatio);
     this.burst.setScreen(this.height * pixelRatio);
     this.camera.aspect = this.width / this.height;
+    this.placeOpen();
     this.refit();
     this.invalidate();
   }
@@ -418,7 +501,7 @@ export class Stage {
     const fromView = this.cameraMode === 'view' && this.view ? { ...this.view } : null;
     const { x, y, z } = this.camera.position;
     const from: RevealCamera = { cx: x, cy: y, distance: z };
-    this.view = fitView(plan, this.width, this.height).view;
+    this.view = this.fit(plan).view;
     if (this.reducedMotion()) {
       const seconds = REVEAL_FADE.reducedSeconds;
       let jumped = false;
@@ -490,7 +573,7 @@ export class Stage {
       blend: this.blend,
       lamp: this.lamp,
     };
-    const { frame, view } = fitView(plan, this.width, this.height);
+    const { frame, view } = this.fit(plan);
     this.frame = frame;
     this.view = view;
     const { x, y, z } = this.camera.position;
@@ -519,6 +602,7 @@ export class Stage {
       this.thetas = unfoldThetas(plan, pose.p);
       this.paperMesh.setFold(plan, this.thetas);
       const camera = foldBackCamera(plan, path, pose, this.thetas, at);
+      this.shift = 1 - pose.home;
       this.aim(camera.cx, camera.cy, camera.distance);
       event.t = at;
       if (t < duration) {
@@ -694,6 +778,7 @@ export class Stage {
   private applyReveal(kind: RevealKind, t: number): RevealFrame {
     if (!this.plan) return this.revealOut;
     const frame = revealFrame(kind, this.plan, t, this.revealOut);
+    this.shift = frame.centred;
     this.flakeGroup.rotation.set(0, frame.yaw, 0);
     this.applyLook(frame);
     this.openTo(frame.p);
@@ -775,6 +860,7 @@ export class Stage {
     this.settle();
     this.endPresent();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     clearTimeout(this.pathTimer);
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
@@ -835,7 +921,7 @@ export class Stage {
   /** Recomputes the frame for the screen and the plan, and sends the view home. */
   private refit(): void {
     if (!this.plan) return;
-    const { frame, view } = fitView(this.plan, this.width, this.height);
+    const { frame, view } = this.fit(this.plan);
     this.frame = frame;
     this.view = view;
     this.path = null;
@@ -877,6 +963,7 @@ export class Stage {
 
   private placeCamera(): void {
     if (!this.frame || !this.view) return;
+    this.shift = 0;
     this.aim(this.view.cx, this.view.cy, cameraDistance(this.frame, this.view));
   }
 
@@ -923,6 +1010,33 @@ export class Stage {
     this.camera.position.set(cx, cy, d);
     this.camera.near = d * CAMERA_CLIP.near;
     this.camera.far = d * CAMERA_CLIP.far;
-    this.camera.updateProjectionMatrix();
+    this.applyShift();
+  }
+
+  /**
+   * Moves the picture into the open area by `shift`: a view offset on the camera that scales
+   * the whole frame about its centre and moves that centre, so nothing is distorted and the
+   * reveal's own framing (planned for the whole canvas) carries over unchanged.
+   */
+  private applyShift(): void {
+    const { width, height, open: to } = this;
+    const scale = lerp(1, to.scale, this.shift);
+    const x = lerp(width / 2, to.x, this.shift);
+    const y = lerp(height / 2, to.y, this.shift);
+    if (scale === 1 && x === width / 2 && y === height / 2) {
+      this.camera.clearViewOffset();
+      return;
+    }
+    // The planned frame is drawn `scale` times its size: the canvas shows more than it.
+    const fullWidth = width * scale;
+    const fullHeight = height * scale;
+    this.camera.setViewOffset(
+      fullWidth,
+      fullHeight,
+      fullWidth / 2 - x,
+      fullHeight / 2 - y,
+      width,
+      height,
+    );
   }
 }

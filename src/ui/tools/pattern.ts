@@ -20,6 +20,7 @@ import {
 import type { Vec2 } from '../../core/symmetry.ts';
 import { paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { ScreenPoint } from '../input/pointerInput.ts';
+import { actionsAt } from './actions.ts';
 import { PATTERNS } from './constants.ts';
 import { patchOutline, type PatternOverlay } from './patternOverlay.ts';
 import type { OverlayPort, Tool } from './tool.ts';
@@ -141,21 +142,22 @@ export function createPattern(deps: PatternDeps): Tool {
       return;
     }
     let bottom = -Infinity;
+    let top = Infinity;
     let left = Infinity;
     let right = -Infinity;
     for (const patch of patches) {
       for (const point of patchOutline(patch)) {
         const [x, y] = paperToScreen(frame, view, point);
         bottom = Math.max(bottom, y);
+        top = Math.min(top, y);
         left = Math.min(left, x);
         right = Math.max(right, x);
       }
     }
-    const { size, gap, between } = PATTERNS.actions;
-    const width = size * 2 + between;
+    const at = actionsAt(frame, { left, top, right, bottom });
     actions.hidden = false;
-    actions.style.left = `${clamp((left + right) / 2 - width / 2, 4, frame.width - width - 4)}px`;
-    actions.style.top = `${clamp(bottom + gap, 4, frame.height - size - 4)}px`;
+    actions.style.left = `${at.left}px`;
+    actions.style.top = `${at.top}px`;
   };
 
   /** The holes for the patches, computed once per frame however many edits came in. */

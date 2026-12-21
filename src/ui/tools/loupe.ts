@@ -31,14 +31,22 @@ function element<K extends keyof SVGElementTagNameMap>(
 
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
 
-/** Where the lens sits for a finger at (x, y) on a `width` px wide overlay. */
-export function lensCentre(x: number, y: number, width: number): { x: number; y: number } {
+/** Where the lens sits for a finger at (x, y) on a `width` × `height` px overlay. */
+export function lensCentre(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): { x: number; y: number } {
   const { diameter, offset, flipWithin, margin } = LOUPE;
   const r = diameter / 2;
   const below = y < flipWithin;
   const lo = r + margin;
-  const hi = Math.max(lo, width - r - margin);
-  return { x: Math.min(hi, Math.max(lo, x)), y: below ? y + offset : y - offset };
+  const keep = (v: number, hi: number): number => Math.min(Math.max(lo, hi), Math.max(lo, v));
+  return {
+    x: keep(x, width - r - margin),
+    y: keep(below ? y + offset : y - offset, height - r - margin),
+  };
 }
 
 export interface LoupeDeps {
@@ -59,6 +67,7 @@ export class Loupe {
   private readonly zoomed: SVGGElement;
   private readonly line: SVGPathElement;
   private readonly ring: SVGCircleElement;
+  private readonly shadow: SVGCircleElement;
   /** Touch pointers down anywhere on the page. */
   private readonly touches = new Set<number>();
   private frameRequest = 0;
@@ -91,6 +100,13 @@ export class Loupe {
     });
     this.zoomed.append(this.line);
     lens.append(this.ground, this.zoomed);
+    this.shadow = element('circle', {
+      r: String(LOUPE.diameter / 2 + LOUPE.shadow.width / 2),
+      fill: 'none',
+      stroke: colors.night,
+      'stroke-opacity': String(LOUPE.shadow.opacity),
+      'stroke-width': String(LOUPE.shadow.width),
+    });
     this.ring = element('circle', {
       r,
       fill: 'none',
@@ -98,7 +114,7 @@ export class Loupe {
       'stroke-opacity': String(LOUPE.ring.opacity),
       'stroke-width': String(LOUPE.ring.width),
     });
-    this.root.append(lens, this.ring);
+    this.root.append(this.shadow, lens, this.ring);
     svg.append(this.defs, this.root);
 
     window.addEventListener('pointerdown', this.onPointer);
@@ -173,13 +189,13 @@ export class Loupe {
     this.line.setAttribute('fill', focus.hole ? colors.night : 'none');
     this.line.setAttribute('fill-opacity', String(LOUPE.holeOpacity));
     const { x, y } = focus.at;
-    const c = lensCentre(x, y, frame.width);
+    const c = lensCentre(x, y, frame.width, frame.height);
     const s = LOUPE.scale;
     this.zoomed.setAttribute(
       'transform',
       `translate(${num(c.x)} ${num(c.y)}) scale(${s}) translate(${num(-x)} ${num(-y)})`,
     );
-    for (const circle of [this.clipCircle, this.ground, this.ring]) {
+    for (const circle of [this.clipCircle, this.ground, this.shadow, this.ring]) {
       circle.setAttribute('cx', num(c.x));
       circle.setAttribute('cy', num(c.y));
     }

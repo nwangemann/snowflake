@@ -47,6 +47,11 @@ export const VOICE = {
   },
   /** The floor an exponential decay runs down to. */
   floor: 0.001,
+  /**
+   * After a voice's length, in seconds: an exponential decay ramps from its floor to silence over
+   * `release`; a noise source stops `release` after, an oscillator `stop` after, so neither clicks.
+   */
+  tail: { release: 0.01, stop: 0.02 },
 } as const;
 
 /** A voice schedules its nodes into `out`, starting at `at` (context time). */
@@ -62,7 +67,7 @@ export function makeNoise(ctx: BaseAudioContext): AudioBuffer {
   let state = VOICE.noiseSeed;
   for (let i = 0; i < length; i++) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    data[i] = (state / 0x80000000 - 1) * 1;
+    data[i] = state / 0x80000000 - 1;
   }
   return buffer;
 }
@@ -82,7 +87,7 @@ function envelope(
   if (curve === 'linear') gain.gain.linearRampToValueAtTime(0, at + seconds);
   else {
     gain.gain.exponentialRampToValueAtTime(level * VOICE.floor, at + seconds);
-    gain.gain.linearRampToValueAtTime(0, at + seconds + 0.01);
+    gain.gain.linearRampToValueAtTime(0, at + seconds + VOICE.tail.release);
   }
   return gain;
 }
@@ -98,7 +103,7 @@ function tone(
   osc.frequency.value = hz;
   osc.connect(into);
   osc.start(at);
-  osc.stop(at + seconds + 0.02);
+  osc.stop(at + seconds + VOICE.tail.stop);
 }
 
 const snip: Voice = (ctx, out, at, noise) => {
@@ -114,7 +119,7 @@ const snip: Voice = (ctx, out, at, noise) => {
     const gain = envelope(ctx, start, burst.level, attack, seconds, 'linear');
     source.connect(band).connect(gain).connect(out);
     source.start(start);
-    source.stop(start + seconds + 0.01);
+    source.stop(start + seconds + VOICE.tail.release);
   }
 };
 
@@ -143,7 +148,7 @@ const swish: Voice = (ctx, out, at, noise) => {
   gain.gain.setValueCurveAtTime(curve, at, seconds);
   source.connect(low).connect(gain).connect(out);
   source.start(at);
-  source.stop(at + seconds + 0.01);
+  source.stop(at + seconds + VOICE.tail.release);
 };
 
 const settle: Voice = (ctx, out, at) => {

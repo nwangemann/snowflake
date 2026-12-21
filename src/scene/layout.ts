@@ -14,6 +14,12 @@ export const BARS = {
   top: 56,
 } as const;
 
+/**
+ * Where the sound switch sits, in CSS pixels: beside the menu on a phone held upright, from the
+ * right edge in the left-rail layouts, and clear of Unfold on a phone on its side.
+ */
+export const MUTE_PLACE = { left: 60, right: 16, rightBesideUnfold: 124 } as const;
+
 /** Smallest supported viewport, in CSS pixels. */
 export const MIN_VIEWPORT = { width: 320, height: 480 } as const;
 
@@ -28,6 +34,9 @@ export const LAMP_RADIUS_SHARE = 0.55;
 
 /** Margin around the wedge when it is fitted to the screen, as a share of the shorter side. */
 export const FIT_MARGIN_SHARE = 0.12;
+
+/** A view this close to home (zoom, and CSS pixels of pan) counts as the home view. */
+export const HOME_TOLERANCE = { zoom: 1e-6, px: 0.5 } as const;
 
 /** Zoom limits of the cutting view, the wheel's exponent per pixel and the zoom keys' step. */
 export const ZOOM = { min: 1, max: 8, wheelExponent: 0.0015, keyStep: 1.25 } as const;

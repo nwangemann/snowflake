@@ -31,6 +31,32 @@ body,
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* The device's safe areas (with viewport-fit=cover): every control keeps inside them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* Read by the app to tell the stage the safe areas; it takes no room. */
+.safe-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Without WebGL: one plain line in the middle. */
+.no-webgl {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--ink);
+  text-align: center;
 }
 
 .layer {
@@ -122,8 +148,8 @@ button:focus-visible {
 
 .menu-button {
   position: absolute;
-  top: calc((var(--row) - 44px) / 2);
-  left: 8px;
+  top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
+  left: calc(var(--safe-left) + 8px);
   background: var(--panel);
   border: 1px solid var(--hairline);
   backdrop-filter: blur(14px);
@@ -131,8 +157,8 @@ button:focus-visible {
 
 .mute-button {
   position: absolute;
-  top: calc((var(--row) - 44px) / 2);
-  left: 60px;
+  top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
+  left: calc(var(--safe-left) + var(--mute-left));
   background: var(--panel);
   border: 1px solid var(--hairline);
   backdrop-filter: blur(14px);
@@ -143,11 +169,11 @@ button:focus-visible {
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--bar-bottom);
+  height: calc(var(--bar-bottom) + var(--safe-bottom));
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px;
+  padding: 0 calc(var(--safe-right) + 8px) var(--safe-bottom) calc(var(--safe-left) + 8px);
   border-top: 1px solid var(--hairline);
   background: var(--panel);
   backdrop-filter: blur(14px);
@@ -173,12 +199,12 @@ button:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: var(--bar-bottom);
+  bottom: calc(var(--bar-bottom) + var(--safe-bottom));
   height: var(--bar-options);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 16px;
+  padding: 0 calc(var(--safe-right) + 16px) 0 calc(var(--safe-left) + 16px);
   border-top: 1px solid var(--hairline);
   background: var(--panel);
   backdrop-filter: blur(14px);
@@ -225,9 +251,9 @@ button:focus-visible {
    which points down the middle of the paper at its home view. */
 .dock {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: calc(var(--bar-bottom) + var(--bar-options) + 8px);
+  left: calc(var(--safe-left) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  bottom: calc(var(--bar-bottom) + var(--bar-options) + var(--safe-bottom) + 8px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -289,7 +315,7 @@ button:focus-visible {
 
 /* The menu: a modal panel at the top left. */
 .menu {
-  inset: 8px auto auto 8px;
+  inset: calc(var(--safe-top) + 8px) auto auto calc(var(--safe-left) + 8px);
   margin: 0;
   width: min(240px, calc(100% - 16px));
   padding: 8px;
@@ -372,8 +398,8 @@ button:focus-visible {
 
 .unfold-button {
   position: absolute;
-  top: calc((var(--row) - 44px) / 2);
-  right: 8px;
+  top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
+  right: calc(var(--safe-right) + 8px);
   min-height: 44px;
   min-width: 44px;
   padding: 0 20px;
@@ -392,9 +418,9 @@ button:focus-visible {
    It is not modal; the flake behind it still turns. Hidden (swiped down), only its handle stays. */
 .card {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
+  left: calc(var(--safe-left) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  bottom: calc(var(--safe-bottom) + 8px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -573,7 +599,7 @@ button:focus-visible {
 .card-reopen {
   position: absolute;
   left: 50%;
-  bottom: 8px;
+  bottom: calc(var(--safe-bottom) + 8px);
   min-width: 88px;
   min-height: 44px;
   translate: -50% 0;
@@ -595,21 +621,21 @@ button:focus-visible {
   transition: opacity 160ms ease-out 240ms;
 }
 
-@media (min-width: 900px), (max-height: 480px) {
+@media (min-width: 900px), (max-height: 479px) {
   .card {
     left: auto;
     top: auto;
     width: 320px;
-    right: 16px;
-    bottom: 16px;
-    max-height: calc(100% - 32px);
-    transform: translateX(calc(100% + 32px));
+    right: calc(var(--safe-right) + 16px);
+    bottom: calc(var(--safe-bottom) + 16px);
+    max-height: calc(100% - 32px - var(--safe-top) - var(--safe-bottom));
+    transform: translateX(calc(100% + 32px + var(--safe-right)));
   }
 
   .card-reopen {
     left: auto;
-    right: calc(16px + 160px);
-    bottom: 16px;
+    right: calc(var(--safe-right) + 16px + 160px);
+    bottom: calc(var(--safe-bottom) + 16px);
     translate: 50% 0;
   }
 }
@@ -633,19 +659,52 @@ button:focus-visible {
 }
 
 /* A phone on its side: a narrower panel, so the flake stays clear of it. */
-@media (max-height: 480px) {
+@media (max-height: 479px) {
   .card {
     width: 216px;
-    right: 8px;
-    bottom: 8px;
-    max-height: calc(100% - 16px);
+    right: calc(var(--safe-right) + 8px);
+    bottom: calc(var(--safe-bottom) + 8px);
+    max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
     padding: 0 12px 12px;
     gap: 8px;
   }
 
   .card-reopen {
-    right: calc(8px + 108px);
-    bottom: 8px;
+    right: calc(var(--safe-right) + 8px + 108px);
+    bottom: calc(var(--safe-bottom) + 8px);
+  }
+}
+
+/* A short phone held upright: a tighter sheet, its four actions in one row, so they all show
+   within its 40% of the height. */
+@media (max-width: 899px) and (min-height: 480px) and (max-height: 640px) {
+  .card {
+    gap: 8px;
+    padding: 0 12px 12px;
+  }
+
+  .card-line {
+    margin-top: 2px;
+  }
+
+  .card-actions {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .card-button {
+    padding: 4px 6px;
+  }
+}
+
+/* A narrow phone: the tool bar's six buttons fit without their side padding. */
+@media (max-width: 359px) and (min-height: 480px) {
+  .bar {
+    gap: 0;
+  }
+
+  .bar .control {
+    padding: 0 2px;
   }
 }
 
@@ -671,13 +730,13 @@ button:focus-visible {
   .tools {
     position: absolute;
     left: 0;
-    top: var(--row);
+    top: calc(var(--safe-top) + var(--row));
     bottom: 0;
-    width: var(--bar-rail);
+    width: calc(var(--safe-left) + var(--bar-rail));
     flex-direction: column;
     justify-content: flex-start;
     gap: 8px;
-    padding: 8px 0;
+    padding: 8px 0 calc(var(--safe-bottom) + 8px) var(--safe-left);
     border-right: 1px solid var(--hairline);
     background: var(--panel);
     backdrop-filter: blur(14px);
@@ -686,8 +745,8 @@ button:focus-visible {
 
   .history {
     position: absolute;
-    top: calc((var(--row) - 44px) / 2);
-    left: 60px;
+    top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
+    left: calc(var(--safe-left) + var(--mute-left));
     pointer-events: auto;
   }
 
@@ -695,16 +754,17 @@ button:focus-visible {
     left: 50%;
     right: auto;
     bottom: auto;
-    top: calc((var(--row) - 44px) / 2);
-    width: min(420px, calc(100% - 520px));
+    top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
+    width: min(420px, calc(100% - 520px - var(--safe-left) - var(--safe-right)));
     transform: translateX(-50%);
+    padding: 0 16px;
     border: 1px solid var(--hairline);
     border-radius: 999px;
   }
 
   .dock {
-    left: calc(var(--bar-rail) + 8px);
-    bottom: 16px;
+    left: calc(var(--safe-left) + var(--bar-rail) + 8px);
+    bottom: calc(var(--safe-bottom) + 16px);
   }
 }
 
@@ -713,13 +773,13 @@ button:focus-visible {
 @media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
   .mute-button {
     left: auto;
-    right: 16px;
+    right: calc(var(--safe-right) + var(--mute-right));
   }
 }
 
 @media (max-height: 479px) {
   .mute-button {
-    right: 124px;
+    right: calc(var(--safe-right) + var(--mute-right-beside-unfold));
   }
 }
 
@@ -748,8 +808,8 @@ button:focus-visible {
 
   .unfold-button {
     top: auto;
-    bottom: 16px;
-    right: 16px;
+    bottom: calc(var(--safe-bottom) + 16px);
+    right: calc(var(--safe-right) + 16px);
   }
 
   .chrome[data-hidden='true'] .unfold-button {
@@ -757,14 +817,19 @@ button:focus-visible {
   }
 }
 
-/* A phone on its side: the top row is the options strip's height. */
+/* A phone on its side: the top row is the options strip's height, and the strip takes the room
+   between Undo and Redo on the left and the sound switch on the right. */
 @media (max-height: 479px) {
   .app {
     --row: var(--bar-options);
   }
 
+  .options {
+    width: min(420px, calc(100% - 380px - var(--safe-left) - var(--safe-right)));
+  }
+
   .dock {
-    bottom: 8px;
+    bottom: calc(var(--safe-bottom) + 8px);
   }
 }
 
@@ -910,6 +975,12 @@ button:focus-visible {
 @media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
   .options:has(> .pattern-options) {
     width: min(720px, calc(100% - 520px));
+  }
+}
+
+@media (max-height: 479px) {
+  .options:has(> .pattern-options) {
+    width: min(720px, calc(100% - 380px - var(--safe-left) - var(--safe-right)));
   }
 }
 

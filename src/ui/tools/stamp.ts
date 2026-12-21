@@ -21,6 +21,7 @@ import { placeStamp, STAMP_LIMITS, type StampId, type StampPlacement } from '../
 import type { Vec2 } from '../../core/symmetry.ts';
 import { freeCentre, paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { FingerPair, ScreenPoint } from '../input/pointerInput.ts';
+import { actionsAt } from './actions.ts';
 import { STAMPS } from './constants.ts';
 import type { Notice } from './scissors.ts';
 import type { OverlayPort, Tool } from './tool.ts';
@@ -153,7 +154,7 @@ export function createStamp(deps: StampDeps): Stamp {
     const h = deps.history();
     const paper = currentPaper(h);
     if (frame && view) {
-      const c = freeCentre(frame.width, frame.height);
+      const c = freeCentre(frame.width, frame.height, frame.insets);
       const at = screenToPaper(frame, view, c.x, c.y);
       if (containsPoint(paper, at)) return at;
     }
@@ -177,7 +178,7 @@ export function createStamp(deps: StampDeps): Stamp {
     }
     if (heldRotation) {
       const { v } = axesOf(p.rotation);
-      const half = p.size * 0.9;
+      const half = p.size * STAMPS.guide.rotateReach;
       guides.push([
         [p.x - v[0] * half, p.y - v[1] * half],
         [p.x + v[0] * half, p.y + v[1] * half],
@@ -224,7 +225,6 @@ export function createStamp(deps: StampDeps): Stamp {
     const outline = placeStamp(pending);
     overlay.set({ outline, hole: holeOf(pending), guides: guidesOf(pending) });
     const screen = outline.map((p) => paperToScreen(frame, view, p));
-    const cx = screen.reduce((s, p) => s + p[0], 0) / screen.length;
     const unit = unitPerPixel(frame, view);
     const handles = HANDLE_IDS.map((id) =>
       paperToScreen(frame, view, handlePoint(pending!, id, STAMPS.handle.stalk * unit)),
@@ -239,16 +239,19 @@ export function createStamp(deps: StampDeps): Stamp {
       el.style.height = `${hit}px`;
       el.style.transform = `translate(${num(x - hit / 2)}px, ${num(y - hit / 2)}px)`;
     });
-    // The buttons sit below the lowest of the outline and the handles' hit areas.
-    const bottom = Math.max(
-      ...screen.map((p) => p[1]),
-      ...handles.map((p, i) => p[1] + hits[i]! / 2),
-    );
-    const { size, gap, between } = STAMPS.actions;
-    const width = size * 2 + between;
+    // The buttons keep clear of the outline and the handles' hit areas.
+    const xs = [...screen.map((p) => p[0]), ...handles.map((p) => p[0])];
+    const ys = [...screen.map((p) => p[1]), ...handles.map((p) => p[1])];
+    const reach = Math.max(...hits) / 2;
+    const at = actionsAt(frame, {
+      left: Math.min(...xs) - reach,
+      top: Math.min(...ys) - reach,
+      right: Math.max(...xs) + reach,
+      bottom: Math.max(...ys) + reach,
+    });
     actions.hidden = false;
-    actions.style.left = `${clamp(cx - width / 2, 4, frame.width - width - 4)}px`;
-    actions.style.top = `${clamp(bottom + gap, 4, frame.height - size - 4)}px`;
+    actions.style.left = `${at.left}px`;
+    actions.style.top = `${at.top}px`;
   };
 
   const clear = (): void => {

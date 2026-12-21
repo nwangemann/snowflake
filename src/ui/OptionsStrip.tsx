@@ -6,11 +6,12 @@ import { PatternOptions } from './PatternOptions.tsx';
 import { STAMPS } from './tools/constants.ts';
 import type { Stamp } from './tools/stamp.ts';
 
-/** One stamp's outline as a path in a 24 px box (the shape's y axis points up, the screen's down). */
+/** One stamp's outline as a path in the icon's box (the shape's y axis points up, the screen's down). */
 function outlinePath(id: (typeof STAMP_IDS)[number]): string {
-  const k = 20;
+  const { view, unit } = STAMPS.icon;
+  const mid = view / 2;
   const pts = stampOutline(id).map(
-    ([x, y]) => `${(12 + x * k).toFixed(2)} ${(12 - y * k).toFixed(2)}`,
+    ([x, y]) => `${(mid + x * unit).toFixed(2)} ${(mid - y * unit).toFixed(2)}`,
   );
   return `M${pts.join('L')}Z`;
 }
@@ -42,7 +43,7 @@ export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
               }}
             >
               <svg
-                viewBox="0 0 24 24"
+                viewBox={`0 0 ${STAMPS.icon.view} ${STAMPS.icon.view}`}
                 width={STAMPS.icon.size}
                 height={STAMPS.icon.size}
                 fill="none"

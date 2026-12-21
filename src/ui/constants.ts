@@ -1,7 +1,7 @@
 // Interface numbers: times in milliseconds.
 
 import type { CSSProperties } from 'react';
-import { BARS } from '../scene/layout.ts';
+import { BARS, MUTE_PLACE } from '../scene/layout.ts';
 import type { ToolId } from '../state/store.ts';
 
 export const TOAST = {
@@ -15,12 +15,18 @@ export const POINTS_FADE_MS = 400;
 /** The order marked "classic" in the Points choices; the first sheet is folded to it. */
 export const CLASSIC_ORDER = 6;
 
-/** The bar sizes as CSS custom properties, so the style sheet and the paper's fit share one source. */
+/**
+ * The bar sizes and the sound switch's place as CSS custom properties, so the style sheet and the
+ * paper's fit share one source.
+ */
 export const BAR_VARS = {
   '--bar-bottom': `${BARS.bottom}px`,
   '--bar-options': `${BARS.options}px`,
   '--bar-rail': `${BARS.leftRail}px`,
   '--bar-top': `${BARS.top}px`,
+  '--mute-left': `${MUTE_PLACE.left}px`,
+  '--mute-right': `${MUTE_PLACE.right}px`,
+  '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
 } as CSSProperties;
 
 /** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */
@@ -86,3 +92,7 @@ export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
 
 /** About, under the name and the arrival line. */
 export const ABOUT_PRIVACY = 'Everything you make stays on this device.';
+
+/** Shown alone when the browser cannot draw the paper (no WebGL). */
+export const NO_WEBGL_LINE =
+  'Snowflake needs WebGL, which this browser has turned off or does not have.';

@@ -6,7 +6,7 @@ import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { createBackdropDriver } from './scene/backdropDriver.ts';
 import { Stage } from './scene/Stage.ts';
-import { freeCentre } from './scene/view.ts';
+import { barInsets, freeCentre, type Insets } from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
 import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
@@ -18,7 +18,7 @@ import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
-import { ARRIVAL_LINE, BAR_VARS } from './ui/constants.ts';
+import { ARRIVAL_LINE, BAR_VARS, NO_WEBGL_LINE } from './ui/constants.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
@@ -49,6 +49,30 @@ const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = (): boolean => motionQuery.matches;
 
 const store = () => useStore.getState();
+
+/** The device's safe areas, read from an element padded by `env(safe-area-inset-*)`. */
+/** True when the browser can make a WebGL context for the stage. */
+function hasWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+function safeInsets(probe: HTMLElement | null): Insets {
+  if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
+  const style = getComputedStyle(probe);
+  return {
+    top: px(style.paddingTop),
+    right: px(style.paddingRight),
+    bottom: px(style.paddingBottom),
+    left: px(style.paddingLeft),
+  };
+}
 const onMiss = (): void => sound.noCut();
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
@@ -57,6 +81,8 @@ export function App() {
   const stage = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
   const chrome = useRef<HTMLDivElement>(null);
+  const safeProbe = useRef<HTMLDivElement>(null);
+  const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const intro = useStore((s) => !s.introSeen && s.history.doc.cuts.length === 0);
@@ -257,7 +283,8 @@ export function App() {
     const ground = backdrop.current;
     const driver = ground
       ? createBackdropDriver(ground, {
-          freeCentre: (w, h) => freeCentre(w, h),
+          freeCentre: (w, h) => freeCentre(w, h, barInsets(w, h, safeInsets(safeProbe.current))),
+          openCentre: () => view.openCentre(),
           reducedMotion,
           pixelRatio: () => Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
         })
@@ -268,13 +295,31 @@ export function App() {
     const stopMuteKey = attachMuteKey();
     exposeDebug('sound', sound);
     exposeDebug('backdrop', driver);
+    // The open flake is framed clear of the card: the stage follows the card's box (as laid
+    // out, whether shown or not). With More open the card grows over the flake's edge for as
+    // long as it is open, rather than move the flake.
+    const card = document.querySelector<HTMLElement>('.card');
+    const measureCard = () => {
+      if (!card || card.querySelector('.card-more[open]')) return;
+      view.setCard({
+        x: card.offsetLeft,
+        y: card.offsetTop,
+        width: card.offsetWidth,
+        height: card.offsetHeight,
+      });
+    };
+    const cardObserver = new ResizeObserver(measureCard);
+    if (card) cardObserver.observe(card);
     const paint = () => {
+      view.setInsets(safeInsets(safeProbe.current));
+      measureCard();
       driver?.resize();
       view.resize();
     };
     paint();
     window.addEventListener('resize', paint);
     return () => {
+      cardObserver.disconnect();
       live = false;
       stopRevealFeed();
       stopPoseFeed();
@@ -290,8 +335,18 @@ export function App() {
     };
   }, []);
 
+  // No WebGL: one plain line instead of a blank page.
+  if (!webGL)
+    return (
+      <main className="app no-webgl">
+        <h1 className="visually-hidden">Snowflake</h1>
+        <p>{NO_WEBGL_LINE}</p>
+      </main>
+    );
+
   return (
     <main className="app" style={BAR_VARS} data-intro={intro}>
+      <div ref={safeProbe} className="safe-probe" aria-hidden="true" />
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />
       <svg ref={overlay} className="layer overlay" aria-hidden="true" />

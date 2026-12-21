@@ -29,16 +29,19 @@ export function Card() {
   const reopen = useRef<HTMLButtonElement>(null);
   const empty = doc.cuts.length === 0;
   const title = useMemo(() => nameOf(doc), [doc]);
-  const date = useMemo(() => (open ? today() : ''), [open]);
 
   // Each opening starts with the card shown (state reset during render, React's pattern for it)
   // and Keep cutting focused.
+  // The date is read afresh at each opening and kept while closed, so the card's size does not
+  // change as it opens (the stage frames the open flake clear of it).
+  const [date, setDate] = useState(today);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setHidden(false);
       setDragY(null);
+      setDate(today());
     }
   }
   useEffect(() => {

@@ -150,7 +150,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
       });
     }
     placeDots();
-    window.setTimeout(clearCue, sweepMs + 100);
+    window.setTimeout(clearCue, sweepMs + IDLE_CUE.clearAfterMs);
   };
   const placeDots = (): void => {
     for (const { at, el } of cueDots) {

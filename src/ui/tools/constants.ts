@@ -24,8 +24,12 @@ export const STAMPS = {
   shake: { distance: 6, times: 2, ms: 240 },
   /** A press this close to the stamp's centre grabs it, however small it is. */
   grabRadius: 22,
-  /** The confirm and discard buttons sit this far below the stamp, and are this big. */
-  actions: { gap: 8, size: 44, between: 8 },
+  /**
+   * The confirm and discard buttons sit `gap` below the stamp (above it when below would reach the
+   * messages at the foot of the free area, which take up to `dock` px), `between` apart, this big,
+   * and at least `edge` px inside the screen.
+   */
+  actions: { gap: 8, size: 44, between: 8, edge: 4, dock: 60 },
   /** Where a stamp may be put, in paper units from the centre: keeps it from being lost. */
   reach: 1.5,
   /** `[` and `]` turn a pending stamp by this many degrees. */
@@ -36,11 +40,14 @@ export const STAMPS = {
    * fold edge or the bisector within `linePx`; a snap lets go once the pointer is `releasePx` further. */
   snap: { rotateStepDeg: 15, rotateWithinDeg: 4, linePx: 8, releasePx: 6 },
   /** The dashed amber guide that shows a snap. */
-  guide: { width: 1, dash: '4 4', opacity: 0.85, length: 1.6 },
+  guide: { width: 1, dash: '4 4', opacity: 0.85, length: 1.6, rotateReach: 0.9 },
   /** Keys: an arrow moves this many pixels (Shift: the larger), `+` `-` and `,` `.` change by 5%. */
   keys: { nudgePx: 2, nudgeShiftPx: 10, scale: 1.05 },
-  /** Tray icons: the drawing box, in CSS pixels, and its stroke. */
-  icon: { size: 28, stroke: 1.75 },
+  /**
+   * Tray icons: the drawing box, in CSS pixels, and its stroke; the outline is drawn in a `view` px
+   * square, a unit of the shape's own coordinates being `unit` px.
+   */
+  icon: { size: 28, stroke: 1.75, view: 24, unit: 20 },
 } as const;
 
 /** The patterns (S6.4): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
@@ -94,13 +101,16 @@ export const IDLE_CUE = {
   /** The sweep takes `sweepMs`; each dot shows for `dotMs` and then fades. */
   sweepMs: 900,
   dotMs: 700,
+  /** The dots are taken away this long after the sweep ends. */
+  clearAfterMs: 100,
   opacity: 0.9,
 } as const;
 
 /**
  * The loupe (S5): while a finger drags a tool, a `diameter` px circle shows the area under the
  * finger at `scale` times the view, centred `offset` px above the finger, or below it when the
- * finger is within `flipWithin` px of the top. It stays `margin` px inside the sides.
+ * finger is within `flipWithin` px of the top. It stays `margin` px inside every edge: just
+ * below `flipWithin` it comes a little nearer the finger rather than leave the top.
  */
 export const LOUPE = {
   diameter: 96,
@@ -109,7 +119,9 @@ export const LOUPE = {
   scale: 2,
   margin: 4,
   /** The ring round the lens: `ink` at this opacity. */
-  ring: { width: 1.5, opacity: 0.55 },
+  ring: { width: 2, opacity: 0.8 },
+  /** A soft dark band just outside the ring, so the lens stands out over plain paper too. */
+  shadow: { width: 6, opacity: 0.35 },
   /** The cut line inside the lens: amber, this wide on screen. */
   line: { width: 2 },
   /** A stamp's hole inside the lens shows the night ground at this opacity, as on the overlay. */

@@ -14,6 +14,8 @@ import type { StagePose } from './Stage.ts';
 export interface BackdropDeps {
   /** Where the fitted wedge sits while cutting: the middle of the area the bars leave free. */
   freeCentre: (w: number, h: number) => { x: number; y: number };
+  /** Where the open flake sits: the middle of the area the card leaves free. */
+  openCentre: (w: number, h: number) => { x: number; y: number };
   reducedMotion: () => boolean;
   /** The device pixel ratio the canvas is drawn at. */
   pixelRatio: () => number;
@@ -41,7 +43,7 @@ export function createBackdropDriver(
   const ctx = canvas.getContext('2d');
   let w = 0;
   let h = 0;
-  /** 0: the wedge sits at the free centre; 1: the open flake at the canvas centre. */
+  /** 0: the wedge sits at the free centre; 1: the open flake at its own centre. */
   let centred = 0;
   let dirty = true;
   /** Only the yaw changed: paint with the next frame the snow's rate allows. */
@@ -56,7 +58,8 @@ export function createBackdropDriver(
   const draw = (time: number): void => {
     if (!ctx || w === 0) return;
     const free = deps.freeCentre(w, h);
-    state.center = { x: lerp(free.x, w / 2, centred), y: lerp(free.y, h / 2, centred) };
+    const open = deps.openCentre(w, h);
+    state.center = { x: lerp(free.x, open.x, centred), y: lerp(free.y, open.y, centred) };
     state.mode = state.blend >= 1 ? 'window' : 'table';
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     paintBackdrop(ctx, w, h, state, deps.reducedMotion() ? 0 : time);
@@ -115,8 +118,8 @@ export function createBackdropDriver(
     },
     onReveal(event) {
       if (event.type !== 'frame') return;
-      // The reveal's camera carries the paper from the cutting view's place to the middle of
-      // the canvas with the first fold; folding back carries it home again.
+      // The reveal's camera carries the paper from the cutting view's place to the open flake's
+      // place with the first fold; folding back carries it home again.
       const frame = event.frame;
       if (event.timeline === 'reveal' && event.fade > 0) fadeFrom(canvas, event.fade);
       const centre = event.timeline === 'reveal' ? event.frame.centred : 1 - event.frame.home;
