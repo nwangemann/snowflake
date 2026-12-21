@@ -177,7 +177,7 @@ button:focus-visible {
   font-size: 0.85rem;
 }
 
-.options:has(> span:empty):not(:has(> .segmented)) {
+.options:has(> span:empty):not(:has(> .segmented, > .stamp-tray)) {
   visibility: hidden;
 }
 
@@ -506,4 +506,55 @@ button:focus-visible {
   .dock {
     bottom: 8px;
   }
+}
+
+/* The stamp tray: a row of outline icons that scrolls sideways. Its buttons take clicks and
+   drags, which the strip's layer would otherwise let through to the paper. */
+.stamp-tray {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  pointer-events: auto;
+}
+
+.stamp-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.stamp-icon[aria-pressed='true'] {
+  background: rgba(242, 165, 65, 0.16);
+  color: var(--amber);
+}
+
+/* The check and cross beside a pending stamp, placed by the stamp tool. */
+.stamp-actions {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.stamp-actions[hidden] {
+  display: none;
+}
+
+.stamp-action {
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(14px);
+  font-size: 1.25rem;
 }

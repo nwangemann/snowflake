@@ -17,6 +17,7 @@ import {
   undo,
   type History,
 } from '../core/history.ts';
+import type { StampId } from '../core/stamps.ts';
 import type { SymmetryOrder } from '../core/symmetry.ts';
 import type { Stage } from '../scene/Stage.ts';
 import type { StrokeMode } from '../core/stroke.ts';
@@ -52,6 +53,10 @@ export interface AppState {
   tool: Tool;
   /** How the scissors read a stroke: Smooth fits a clean line, Exact keeps the path as drawn. */
   scissorsMode: StrokeMode;
+  /** The stamp that is armed: tapping the paper places it. */
+  stampId: StampId;
+  /** Confirms what a tool still holds pending; called before the flake unfolds. */
+  settle: () => void;
   history: History;
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
@@ -77,6 +82,8 @@ export interface AppState {
   dismissNew: () => void;
   setHistory: (history: History) => void;
   setTool: (tool: Tool) => void;
+  setStampId: (id: StampId) => void;
+  setSettle: (settle: () => void) => void;
   /** Sets the scissors mode and keeps it for the next visit. */
   setScissorsMode: (mode: StrokeMode) => void;
   setMode: (mode: Mode) => void;
@@ -86,6 +93,8 @@ export const useStore = create<AppState>()((set, get) => ({
   mode: 'cutting',
   tool: 'scissors',
   scissorsMode: loadScissorsMode(),
+  stampId: 'circle',
+  settle: () => {},
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
   revealedThisSession: false,
@@ -94,6 +103,8 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().mode === 'cutting') set({ history: commit(get().history, source) });
   },
   unfold: () => {
+    if (get().mode !== 'cutting') return;
+    get().settle();
     if (get().mode === 'cutting') set({ mode: 'revealing', revealedThisSession: true });
   },
   keepCutting: () => {
@@ -136,6 +147,8 @@ export const useStore = create<AppState>()((set, get) => ({
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
+  setStampId: (stampId) => set({ stampId }),
+  setSettle: (settle) => set({ settle }),
   setScissorsMode: (scissorsMode) => {
     set({ scissorsMode });
     try {

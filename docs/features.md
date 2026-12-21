@@ -22,7 +22,8 @@
 
 ## Undo, redo and starting again
 
-- The tools, Undo and Redo sit in a bar at the bottom on a phone and in a rail on the left on wide screens or a phone on its side. Every control is at least 44 px. The menu (top left) has New; the other entries are dimmed. `S` picks the scissors, `E` flips Smooth and Exact, and `U` unfolds.
+- Stamps: pick the Stamps tool and a shape from the tray of twelve outline icons. Tapping an icon puts the stamp on the middle of the visible paper; dragging an icon out of the tray drops it where you let go. The pending stamp is drawn as the hole it would make, with an amber outline. Drag its body to move it; `[` and `]` turn it. The check button, `Enter`, a tap outside the stamp, another tool or Unfold cuts it; the cross or `Esc` discards it. A stamp that is off the paper shakes and stays. After a cut the same stamp stays armed, and a tap on the paper places another. A stamp on a fold edge unfolds into a ring of whole shapes.
+- The tools, Undo and Redo sit in a bar at the bottom on a phone and in a rail on the left on wide screens or a phone on its side. Every control is at least 44 px. The menu (top left) has New; the other entries are dimmed. `S` picks the scissors, `T` the stamps, `E` flips Smooth and Exact, and `U` unfolds.
 - Undo and Redo buttons dim when there is nothing to do. `Cmd/Ctrl+Z` undoes, `Shift+Cmd+Z` or `Ctrl+Y` redoes. A quick two-finger tap undoes and a three-finger tap redoes.
 - Undoing a cut fades the removed pieces back onto the paper.
 - New (in the menu) replaces the sheet with a fresh one and offers Undo for eight seconds (the Undo button and `Cmd/Ctrl+Z` bring the old sheet back too).

@@ -18,6 +18,8 @@ import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
 import { Toast } from './ui/Toast.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
+import { createStamp, type Stamp } from './ui/tools/stamp.ts';
+import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, connectStage, useStore } from './state/store.ts';
 
@@ -47,6 +49,8 @@ export function App() {
   const backdrop = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
+  const chrome = useRef<HTMLDivElement>(null);
+  const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
@@ -95,7 +99,8 @@ export function App() {
     // Pointer, wheel and keys move the cutting view; nothing moves while the flake is open.
     let stopInput = () => {};
     let stopScissors = () => {};
-    if (overlay.current) {
+    let stopStamp = () => {};
+    if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
       const scissors = createScissors({
         port,
@@ -106,11 +111,27 @@ export function App() {
         notify: setNotice,
         reducedMotion,
       });
-      const stopView = view.onViewChange(scissors.refresh);
+      const stamp = createStamp({
+        port,
+        overlay: new StampOverlay(overlay.current, port),
+        host: chrome.current,
+        surface: overlay.current,
+        history: () => useStore.getState().history,
+        commit: (source) => useStore.getState().commitCut(source),
+        notify: setNotice,
+        reducedMotion,
+      });
+      store().setSettle(stamp.settle);
+      setStampTool(stamp);
+      const stopView = view.onViewChange(() => {
+        scissors.refresh();
+        stamp.refresh();
+      });
       // The fixture shows a paper the store does not hold, so nothing can be cut there.
       const armed = () => {
         const { tool, mode } = useStore.getState();
-        return fixture === null && tool === 'scissors' && mode === 'cutting' ? scissors : {};
+        if (fixture !== null || mode !== 'cutting') return {};
+        return tool === 'scissors' ? scissors : tool === 'stamp' ? stamp : {};
       };
       const stopPointer = attachInput(
         overlay.current,
@@ -156,6 +177,10 @@ export function App() {
         stopView();
       };
       stopScissors = scissors.dispose;
+      stopStamp = () => {
+        store().setSettle(() => {});
+        stamp.dispose();
+      };
     }
 
     const paint = () => {
@@ -175,6 +200,7 @@ export function App() {
       live = false;
       stopInput();
       stopScissors();
+      stopStamp();
       stopStage();
       stopSave();
       window.removeEventListener('resize', paint);
@@ -191,10 +217,10 @@ export function App() {
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
-        <div className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
+        <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
           <Menu />
           <Bar />
-          <OptionsStrip />
+          <OptionsStrip stamp={stampTool} />
           <UnfoldButton />
           <div className="dock">
             <Notices notice={notice} onDone={clearNotice} />

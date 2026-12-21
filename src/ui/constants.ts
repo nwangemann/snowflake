@@ -32,7 +32,13 @@ export const TOOLS: readonly {
     ready: true,
     hint: 'Drag across the paper to cut.',
   },
-  { id: 'stamp', label: 'Stamps', key: 't', ready: false, hint: '' },
+  {
+    id: 'stamp',
+    label: 'Stamps',
+    key: 't',
+    ready: true,
+    hint: '',
+  },
   { id: 'pattern', label: 'Patterns', key: 'p', ready: false, hint: '' },
 ];
 

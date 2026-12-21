@@ -83,6 +83,11 @@ export function outlineRegion(rings: readonly (readonly Vec2[])[]): Region {
   return union(raw, FillRule.NonZero);
 }
 
+/** The part of `a` that lies inside `b`: where a stamp would open a hole in the paper. */
+export function overlapRegion(a: Region, b: Region): Region {
+  return intersect(a, b, FillRule.NonZero);
+}
+
 function mirrorA(region: Region): Region {
   return region.map((ring) => ring.map((p) => ({ x: p.x, y: -p.y })).toReversed());
 }

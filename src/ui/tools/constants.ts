@@ -19,3 +19,22 @@ export const SCISSORS = {
   /** "Keep the other piece" stays for this long after a cut with a choice. */
   keepChip: { ms: 4000, text: 'Keep the other piece' },
 } as const;
+
+/** The stamps (S6.3): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+export const STAMPS = {
+  /** The pending stamp: the hole it would make shows the night ground; the outline is amber. */
+  hole: { opacity: 0.85 },
+  outline: { width: 1.5 },
+  /** A stamp that is off the paper shakes sideways this far, this many times. */
+  shake: { distance: 6, times: 2, ms: 240 },
+  /** A press this close to the stamp's centre grabs it, however small it is. */
+  grabRadius: 22,
+  /** The confirm and discard buttons sit this far below the stamp, and are this big. */
+  actions: { gap: 8, size: 44, between: 8 },
+  /** Where a stamp may be put, in paper units from the centre: keeps it from being lost. */
+  reach: 1.5,
+  /** `[` and `]` turn a pending stamp by this many degrees. */
+  rotateKeyDeg: 5,
+  /** Tray icons: the drawing box, in CSS pixels, and its stroke. */
+  icon: { size: 28, stroke: 1.75 },
+} as const;
