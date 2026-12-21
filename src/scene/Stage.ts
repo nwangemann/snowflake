@@ -46,6 +46,7 @@ import {
   THICKNESS,
 } from './layout.ts';
 import { PaperMesh } from './paperMesh.ts';
+import { Scraps } from './scraps.ts';
 import {
   easeInOutCubic,
   foldBackCamera,
@@ -98,6 +99,7 @@ export class Stage {
   /** Holds the paper group; rises and turns about the sheet's centre in the reveal. */
   private readonly flakeGroup = new Group();
   private readonly paperMesh = new PaperMesh();
+  private readonly scraps = new Scraps();
   private readonly shadowMap = shadowTexture();
   private readonly shadow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly rim: DirectionalLight;
@@ -162,6 +164,7 @@ export class Stage {
     this.paperGroup.add(this.paperMesh.faces, this.paperMesh.walls);
     this.paperGroup.visible = false;
     this.flakeGroup.add(this.paperGroup);
+    this.flakeGroup.add(this.scraps.group);
     this.scene.add(this.flakeGroup);
 
     this.resize();
@@ -194,7 +197,39 @@ export class Stage {
     }
     this.paperGroup.visible = true;
     this.shadow.visible = true;
+    this.scraps.clearReturning();
     this.invalidate();
+  }
+
+  /**
+   * Lets the pieces a cut removed fall away from the top of the stack (they fade in place
+   * with reduced motion). Call it after `setPaper` shows the paper without them.
+   */
+  dropScraps(pieces: Region[], reduced: boolean): void {
+    if (!this.plan || pieces.length === 0) return;
+    this.scraps.drop(pieces, this.plan, this.paperGroup.rotation.z, this.topHeight(), reduced);
+    this.invalidate();
+  }
+
+  /**
+   * Undo: shows the pieces fading back in on the paper as it was, then resolves. The caller
+   * then calls `setPaper` with the paper that includes them, which takes their place.
+   */
+  returnScraps(pieces: Region[]): Promise<void> {
+    if (!this.plan) return Promise.resolve();
+    const done = this.scraps.fadeIn(
+      pieces,
+      this.plan,
+      this.paperGroup.rotation.z,
+      this.topHeight(),
+    );
+    this.invalidate();
+    return done;
+  }
+
+  /** Height of the top layer of the folded stack. */
+  private topHeight(): number {
+    return this.plan ? Math.max(...this.plan.height) * THICKNESS : 0;
   }
 
   /**
@@ -372,6 +407,7 @@ export class Stage {
     this.settle();
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
+    this.scraps.dispose();
     this.paperMesh.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
@@ -407,6 +443,7 @@ export class Stage {
         playing.resolve();
       } else this.invalidate();
     }
+    if (this.scraps.step(now)) this.invalidate();
     this.renderer.render(this.scene, this.camera);
     this.framesDrawn += 1;
   };

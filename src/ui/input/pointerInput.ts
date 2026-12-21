@@ -34,6 +34,21 @@ export interface ToolInput {
   strokeCancel?: () => void;
 }
 
+/** What a tap of several fingers does: two fingers undo, three redo. */
+export interface MultiTap {
+  undo?: () => void;
+  redo?: () => void;
+}
+
+/** Fingers that went down together and may yet lift together as a tap. */
+interface Candidate {
+  /** When the first finger landed. */
+  t0: number;
+  fingers: number;
+  /** False once a finger has moved too far or the time is up. */
+  live: boolean;
+}
+
 interface Tracked {
   x: number;
   y: number;
@@ -71,11 +86,17 @@ const track = (p: ScreenPoint, event: PointerEvent): Tracked => ({
 });
 
 /** Attaches the handler to the overlay; returns a function that removes it. */
-export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput = () => ({})) {
+export function attachInput(
+  el: Element,
+  port: ViewPort,
+  tool: () => ToolInput = () => ({}),
+  taps: () => MultiTap = () => ({}),
+) {
   const pointers = new Map<number, Tracked>();
   let gesture: Gesture = { kind: 'none' };
   let spaceDown = false;
   let lastTap: { x: number; y: number; t: number } | null = null;
+  let candidate: Candidate | null = null;
 
   const local = (event: { clientX: number; clientY: number; timeStamp: number }): ScreenPoint => {
     const rect = el.getBoundingClientRect();
@@ -98,7 +119,20 @@ export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput =
     if (!port.enabled()) return;
     const p = local(event);
     const touchLike = event.pointerType === 'touch';
-    if (gesture.kind === 'pinch') return; // extra fingers are ignored
+    if (gesture.kind === 'pinch') {
+      // A third finger that lands in time makes a three-finger tap; later ones are ignored.
+      if (
+        touchLike &&
+        candidate?.live &&
+        candidate.fingers === 2 &&
+        p.t - candidate.t0 <= INPUT.multiTapMs
+      ) {
+        candidate.fingers = 3;
+        pointers.set(event.pointerId, track(p, event));
+        el.setPointerCapture(event.pointerId);
+      } else if (candidate) candidate.live = false;
+      return;
+    }
     if (pointers.size >= 1 && touchLike) {
       const first = [...pointers.entries()].find(([, v]) => v.pointerType === 'touch');
       if (first) {
@@ -109,6 +143,7 @@ export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput =
         if (g.kind === 'stroke') tool().strokeCancel?.();
         pointers.set(event.pointerId, track(p, event));
         el.setPointerCapture(event.pointerId);
+        candidate = { t0: t.downT, fingers: 2, live: p.t - t.downT <= INPUT.multiTapMs };
         startPinch(id, event.pointerId);
         return;
       }
@@ -135,7 +170,9 @@ export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput =
       t.x = s.x;
       t.y = s.y;
     }
+    if (candidate && t.travel >= INPUT.multiTapTravel) candidate.live = false;
     if (g.kind === 'pinch') {
+      if (!g.ids.includes(event.pointerId)) return; // the third finger of a tap only
       const other = pointers.get(g.ids[0] === event.pointerId ? g.ids[1] : g.ids[0]);
       if (!other) return;
       const c0 = { x: (prev.x + other.x) / 2, y: (prev.y + other.y) / 2 };
@@ -167,6 +204,7 @@ export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput =
     pointers.delete(event.pointerId);
     if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
     if (g.kind === 'pinch') {
+      if (candidate && p.t - candidate.t0 > INPUT.multiTapMs) candidate.live = false;
       if (g.ids.includes(event.pointerId)) {
         // One finger lifts: the other must lift and land again to do anything.
         gesture = { kind: 'none' };
@@ -180,7 +218,15 @@ export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput =
     } else if (g.kind === 'pan' && g.id === event.pointerId) {
       gesture = { kind: 'none' };
     }
-    if (pointers.size === 0) gesture = { kind: 'none' };
+    if (pointers.size === 0) {
+      gesture = { kind: 'none' };
+      if (candidate?.live && event.type === 'pointerup') {
+        const { undo, redo } = taps();
+        if (candidate.fingers === 2) undo?.();
+        else redo?.();
+      }
+      candidate = null;
+    }
   };
 
   const onCancel = (event: PointerEvent): void => {

@@ -5,7 +5,10 @@ import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
 import { attachInput } from './ui/input/pointerInput.ts';
+import { HistoryButtons } from './ui/HistoryButtons.tsx';
+import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
+import { Toast } from './ui/Toast.tsx';
 import { DEFAULT_SCISSORS_MODE } from './ui/tools/constants.ts';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
@@ -28,6 +31,10 @@ function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; ratio: nu
   return { w, h, ratio };
 }
 
+const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const store = () => useStore.getState();
+
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
   const backdrop = useRef<HTMLCanvasElement>(null);
@@ -47,7 +54,7 @@ export function App() {
     let stopSave = () => {};
     if (fixture === null) {
       // The stage shows the store's paper; the working document is restored and then saved.
-      stopStage = connectStage(view);
+      stopStage = connectStage(view, reducedMotion);
       stopSave = connectAutosave();
       exposeDebug('stage', view);
     } else {
@@ -89,7 +96,7 @@ export function App() {
         commit: (source) => useStore.getState().commitCut(source),
         mode: () => DEFAULT_SCISSORS_MODE,
         notify: setNotice,
-        reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedMotion,
       });
       const stopView = view.onViewChange(scissors.refresh);
       // The fixture shows a paper the store does not hold, so nothing can be cut there.
@@ -106,9 +113,16 @@ export function App() {
           enabled: () => !view.isPlaying() && view.getUnfold() === 0,
         },
         armed,
+        () => (fixture === null ? { undo: store().undo, redo: store().redo } : {}),
       );
+      const stopKeys = attachHistoryKeys({
+        undo: () => store().undo(),
+        redo: () => store().redo(),
+        enabled: () => fixture === null && !view.isPlaying() && view.getUnfold() === 0,
+      });
       stopInput = () => {
         stopPointer();
+        stopKeys();
         stopView();
       };
       stopScissors = scissors.dispose;
@@ -146,7 +160,9 @@ export function App() {
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>
+        <HistoryButtons />
         <Notices notice={notice} onDone={clearNotice} />
+        <Toast />
       </div>
     </main>
   );

@@ -11,6 +11,9 @@ export const INPUT = {
   /** A second finger cancels a stroke only within this time or travel of its start. */
   pinchCancelMs: 150,
   pinchCancelTravel: 10,
+  /** A two- or three-finger tap: every finger down and up within this time, each moving less than this. */
+  multiTapMs: 250,
+  multiTapTravel: 10,
   /** Pixels a wheel "line" is worth. */
   wheelLinePx: 16,
 } as const;

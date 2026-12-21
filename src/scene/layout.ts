@@ -151,3 +151,24 @@ export const FOLD_BACK_FIT_MARGIN = 0.04;
  * widened and averaged over this many samples either side so it moves without corners.
  */
 export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4 } as const;
+
+/**
+ * The pieces a cut drops (S4.6). Each fallen piece starts in place on top of the stack and
+ * moves for `duration` seconds: away from the wedge's centre at a speed in `speed` (paper
+ * units per second), down the screen with `gravity` (units per second squared), spinning up
+ * to `spin` radians per second about a random in-plane axis, opaque until the last
+ * `fadeTail` seconds. At most `max` (the largest) animate; with reduced motion they fade in
+ * place over `reducedFade`. Undo fades the pieces back in over `returnFade`.
+ */
+export const SCRAPS = {
+  max: 24,
+  duration: 0.9,
+  fadeTail: 0.4,
+  speed: [0.25, 0.5],
+  gravity: 0.6,
+  spin: 3,
+  reducedFade: 0.2,
+  returnFade: 0.25,
+  /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbours. */
+  lift: 1.5,
+} as const;

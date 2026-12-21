@@ -78,3 +78,35 @@ export function redo(h: History): History {
   if (!canRedo(h)) return h;
   return push(h, h.redo[h.redo.length - 1]!, h.redo.slice(0, -1));
 }
+
+/** The pieces the last cut let fall, as the full cut finds them (none for an empty history). */
+export function fallenOfLast(h: History): Region[] {
+  const last = h.doc.cuts[h.doc.cuts.length - 1];
+  if (!last) return [];
+  const before = h.papers[h.doc.cuts.length - 1]!;
+  return applyCut(h.plan, before, removalOf(last, before), { keep: last.keep }).fallen;
+}
+
+/** How one history became another when it was by a single cut: pieces to drop or to bring back. */
+export type Change = { kind: 'cut' | 'undo'; pieces: Region[] };
+
+/**
+ * Describes the step from `from` to `to` when it is one cut made (`cut`, including a redo and
+ * a cut that replaces the last one) or one cut taken back (`undo`); null for anything else
+ * (a new sheet, a restored document).
+ */
+export function changeBetween(from: History, to: History): Change | null {
+  // Histories that share no paper are different documents (a new sheet, a restored one).
+  if (from.papers[0] !== to.papers[0]) return null;
+  const a = from.doc.cuts;
+  const b = to.doc.cuts;
+  let shared = 0;
+  while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared++;
+  if (b.length === shared + 1 && a.length <= shared + 1 && a.length >= shared) {
+    return { kind: 'cut', pieces: fallenOfLast(to) };
+  }
+  if (a.length === shared + 1 && b.length === shared) {
+    return { kind: 'undo', pieces: fallenOfLast(from) };
+  }
+  return null;
+}

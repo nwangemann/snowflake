@@ -8,6 +8,7 @@ import type { CutSource } from '../core/document.ts';
 import {
   canRedo,
   canUndo,
+  changeBetween,
   commit,
   currentPaper,
   historyFromDocument,
@@ -27,10 +28,18 @@ export type Tool = 'scissors' | 'stamp' | 'pattern';
 /** The order the first sheet is folded to. */
 export const DEFAULT_ORDER: SymmetryOrder = 6;
 
+/** The sheet "Start a new one" replaced, kept so the toast's Undo can bring it back. */
+export interface Discarded {
+  before: History;
+  /** The fresh history it was replaced with; Undo applies only while this is still current. */
+  after: History;
+}
+
 export interface AppState {
   mode: Mode;
   tool: Tool;
   history: History;
+  discarded: Discarded | null;
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
   commitCut: (source: CutSource) => void;
@@ -38,8 +47,12 @@ export interface AppState {
   redo: () => void;
   /** Replaces the last cut with the same source keeping the other piece (`keep: 1`). */
   keepOther: () => void;
-  /** Replaces the document with an uncut sheet. */
+  /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
   startNew: (n?: SymmetryOrder) => void;
+  /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
+  undoNew: () => void;
+  /** Lets go of the replaced sheet (the toast ran out). */
+  dismissNew: () => void;
   setHistory: (history: History) => void;
   setTool: (tool: Tool) => void;
   setMode: (mode: Mode) => void;
@@ -49,9 +62,15 @@ export const useStore = create<AppState>()((set, get) => ({
   mode: 'cutting',
   tool: 'scissors',
   history: newHistory(DEFAULT_ORDER),
+  discarded: null,
   restored: false,
   commitCut: (source) => set({ history: commit(get().history, source) }),
-  undo: () => set({ history: undo(get().history) }),
+  undo: () => {
+    const { history: h, discarded } = get();
+    // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back.
+    if (discarded && discarded.after === h) get().undoNew();
+    else set({ history: undo(h) });
+  },
   redo: () => set({ history: redo(get().history) }),
   keepOther: () => {
     const h = get().history;
@@ -59,7 +78,18 @@ export const useStore = create<AppState>()((set, get) => ({
     if (!last || last.tool === 'pattern') return;
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
-  startNew: (n) => set({ history: newHistory(n ?? get().history.doc.n) }),
+  startNew: (n) => {
+    const before = get().history;
+    const after = newHistory(n ?? before.doc.n);
+    const work = canUndo(before) || canRedo(before);
+    set({ history: after, discarded: work ? { before, after } : null });
+  },
+  undoNew: () => {
+    const { discarded, history } = get();
+    if (discarded && discarded.after === history)
+      set({ history: discarded.before, discarded: null });
+  },
+  dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
   setMode: (mode) => set({ mode }),
@@ -68,12 +98,35 @@ export const useStore = create<AppState>()((set, get) => ({
 export const selectCanUndo = (s: AppState): boolean => canUndo(s.history);
 export const selectCanRedo = (s: AppState): boolean => canRedo(s.history);
 
-/** Shows the store's current paper on the stage whenever the history changes. */
-export function connectStage(stage: Stage): () => void {
+/**
+ * Shows the store's current paper on the stage whenever the history changes. A single cut
+ * made lets its pieces fall; a single cut taken back fades them in on the paper first, and
+ * the paper takes their place when they are in.
+ */
+export function connectStage(stage: Stage, reducedMotion: () => boolean): () => void {
   const show = (h: History) => stage.setPaper(currentPaper(h), h.plan);
+  let ticket = 0;
+  let fading = false;
   show(useStore.getState().history);
   return useStore.subscribe((state, prev) => {
-    if (state.history !== prev.history) show(state.history);
+    if (state.history === prev.history) return;
+    ticket += 1;
+    const mine = ticket;
+    // A fade still running is cut short: the paper it was heading for is shown first.
+    if (fading) show(prev.history);
+    fading = false;
+    const change = changeBetween(prev.history, state.history);
+    if (change?.kind === 'undo' && change.pieces.length > 0) {
+      fading = true;
+      void stage.returnScraps(change.pieces).then(() => {
+        if (mine !== ticket) return;
+        fading = false;
+        show(useStore.getState().history);
+      });
+      return;
+    }
+    show(state.history);
+    if (change) stage.dropScraps(change.pieces, reducedMotion());
   });
 }
 
@@ -98,14 +151,15 @@ export function connectAutosave(): () => void {
   });
   void loadWork().then((record) => {
     if (!live) return;
+    let history: History | undefined;
     if (record) {
       try {
-        useStore.setState({ history: historyFromDocument(record.doc, record.redo) });
+        history = historyFromDocument(record.doc, record.redo);
       } catch {
         // an unreadable saved document is left behind and overwritten by the next change
       }
     }
-    useStore.setState({ restored: true });
+    useStore.setState(history ? { history, restored: true } : { restored: true });
   });
   // A change made just before the page goes away is saved at once.
   const flush = () => {
