@@ -18,6 +18,7 @@ import {
   DESKTOP_MIN_WIDTH,
   FIT_MARGIN_SHARE,
   LANDSCAPE_PHONE_MAX_HEIGHT,
+  ZOOM,
 } from './layout.ts';
 
 export interface View {
@@ -55,6 +56,13 @@ export interface ViewFrame {
   angle: number;
   /** The wedge's bounds in world coordinates. */
   bounds: Bounds;
+  /** The view that fits the wedge (zoom 1): where "fit" returns to. */
+  home: View;
+  /**
+   * Convex polygon (world coordinates) the focus point may not leave: the hull of
+   * the wedge outline and its bounding box's centre, which the home view looks at.
+   */
+  hull: Vec2[];
 }
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -130,12 +138,16 @@ export function fitView(
   const freeW = Math.max(1, width - insets.left - insets.right - 2 * margin);
   const freeH = Math.max(1, height - insets.top - insets.bottom - 2 * margin);
   const unit = Math.max((bounds.maxX - bounds.minX) / freeW, (bounds.maxY - bounds.minY) / freeH);
+  const angle = wedgeAngle(plan);
+  const centre: Vec2 = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2];
   const frame: ViewFrame = {
     width,
     height,
     baseHeight: unit * height,
-    angle: wedgeAngle(plan),
+    angle,
     bounds,
+    home: { cx: 0, cy: 0, zoom: 1 },
+    hull: convexHull([...plan.wedge.map((p) => turn(p, angle)), centre]),
   };
   // The free area's centre in pixels, and how far it is from the canvas centre.
   const freeCx = insets.left + (width - insets.left - insets.right) / 2;
@@ -145,7 +157,8 @@ export function fitView(
     cy: (bounds.minY + bounds.maxY) / 2 + (freeCy - height / 2) * unit,
     zoom: 1,
   };
-  return { frame, view };
+  frame.home = view;
+  return { frame, view: { ...view } };
 }
 
 /** Paper units per CSS pixel at a view. */
@@ -172,4 +185,101 @@ export function paperToScreen(frame: ViewFrame, view: View, p: Vec2): Vec2 {
   const unit = unitPerPixel(frame, view);
   const [wx, wy] = turn(p, frame.angle);
   return [frame.width / 2 + (wx - view.cx) / unit, frame.height / 2 - (wy - view.cy) / unit];
+}
+
+const cross = (o: Vec2, a: Vec2, b: Vec2): number =>
+  (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+const halfHull = (list: Vec2[]): Vec2[] => {
+  const out: Vec2[] = [];
+  for (const p of list) {
+    while (out.length >= 2 && cross(out[out.length - 2]!, out[out.length - 1]!, p) <= 0) {
+      out.pop();
+    }
+    out.push(p);
+  }
+  out.pop();
+  return out;
+};
+
+/** Convex hull of points, counter-clockwise (monotone chain). */
+export function convexHull(points: readonly Vec2[]): Vec2[] {
+  const pts = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  return [...halfHull(pts), ...halfHull(pts.toReversed())];
+}
+
+/** The point of a convex counter-clockwise polygon nearest to p (p itself when inside). */
+export function nearestInHull(hull: readonly Vec2[], p: Vec2): Vec2 {
+  if (hull.length === 0) return p;
+  if (hull.length === 1) return hull[0]!;
+  let inside = hull.length > 2;
+  let best: Vec2 = hull[0]!;
+  let bestD = Infinity;
+  for (let i = 0; i < hull.length; i += 1) {
+    const a = hull[i]!;
+    const b = hull[(i + 1) % hull.length]!;
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    if (ex * (p[1] - a[1]) - ey * (p[0] - a[0]) < 0) inside = false;
+    const len2 = ex * ex + ey * ey;
+    const t =
+      len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / len2));
+    const q: Vec2 = [a[0] + t * ex, a[1] + t * ey];
+    const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return inside ? p : best;
+}
+
+/**
+ * The world point under the middle of the screen area the bars leave free: the
+ * point the clamp keeps on the paper. At the home view it is the wedge's centre.
+ */
+function focusOf(frame: ViewFrame, view: View): Vec2 {
+  const unitHome = unitPerPixel(frame, frame.home);
+  const unit = unitPerPixel(frame, view);
+  const centre: Vec2 = [
+    (frame.bounds.minX + frame.bounds.maxX) / 2,
+    (frame.bounds.minY + frame.bounds.maxY) / 2,
+  ];
+  // The free area's centre sits at a fixed pixel offset from the canvas centre.
+  const offX = (centre[0] - frame.home.cx) / unitHome;
+  const offY = (centre[1] - frame.home.cy) / unitHome;
+  return [view.cx + offX * unit, view.cy + offY * unit];
+}
+
+/**
+ * Keeps a view usable: zoom within ZOOM.min..max, and the focus point (the middle of
+ * the free screen area) inside the wedge's hull, so the paper cannot be lost off screen.
+ */
+export function clampView(frame: ViewFrame, view: View): View {
+  const zoom = Math.max(ZOOM.min, Math.min(ZOOM.max, view.zoom));
+  const zoomed: View = { cx: view.cx, cy: view.cy, zoom };
+  const focus = focusOf(frame, zoomed);
+  const target = nearestInHull(frame.hull, focus);
+  return { cx: view.cx + target[0] - focus[0], cy: view.cy + target[1] - focus[1], zoom };
+}
+
+/** Scales the zoom by `factor` keeping the paper under screen point (sx, sy) where it is. */
+export function zoomAt(frame: ViewFrame, view: View, factor: number, sx: number, sy: number): View {
+  const zoom = Math.max(ZOOM.min, Math.min(ZOOM.max, view.zoom * factor));
+  const before = unitPerPixel(frame, view);
+  const after = unitPerPixel(frame, { ...view, zoom });
+  const wx = view.cx + (sx - frame.width / 2) * before;
+  const wy = view.cy - (sy - frame.height / 2) * before;
+  return clampView(frame, {
+    cx: wx - (sx - frame.width / 2) * after,
+    cy: wy + (sy - frame.height / 2) * after,
+    zoom,
+  });
+}
+
+/** Moves the paper with the finger: a drag of (dx, dy) CSS pixels. */
+export function panBy(frame: ViewFrame, view: View, dx: number, dy: number): View {
+  const unit = unitPerPixel(frame, view);
+  return clampView(frame, { cx: view.cx - dx * unit, cy: view.cy + dy * unit, zoom: view.zoom });
 }

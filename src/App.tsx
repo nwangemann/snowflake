@@ -4,6 +4,7 @@ import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { paintBackdrop } from './scene/backdrop.ts';
 import { Stage } from './scene/Stage.ts';
+import { attachInput } from './ui/input/pointerInput.ts';
 import { connectAutosave, connectStage, useStore } from './state/store.ts';
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
@@ -27,6 +28,7 @@ function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; ratio: nu
 export function App() {
   const backdrop = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     const canvas = stage.current;
@@ -69,6 +71,16 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
 
+    // Pointer, wheel and keys move the cutting view; nothing moves while the flake is open.
+    const stopInput = overlay.current
+      ? attachInput(overlay.current, {
+          getFrame: () => view.getFrame(),
+          getView: () => view.getView(),
+          setView: (next) => view.setView(next),
+          enabled: () => !view.isPlaying() && view.getUnfold() === 0,
+        })
+      : () => {};
+
     const paint = () => {
       const ground = backdrop.current;
       const ctx = ground?.getContext('2d');
@@ -83,6 +95,7 @@ export function App() {
     window.addEventListener('resize', paint);
     return () => {
       live = false;
+      stopInput();
       stopStage();
       stopSave();
       window.removeEventListener('resize', paint);
@@ -95,7 +108,7 @@ export function App() {
     <main className="app">
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />
-      <svg className="layer overlay" aria-hidden="true" />
+      <svg ref={overlay} className="layer overlay" aria-hidden="true" />
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
         <p className="visually-hidden">Cut the paper. Then unfold it.</p>

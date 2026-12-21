@@ -1,0 +1,16 @@
+// Input numbers: distances in CSS pixels, times in milliseconds.
+
+export const INPUT = {
+  /** Travel before a press becomes a stroke; less is a tap. */
+  strokeSlop: 4,
+  /** A press shorter than this and under the slop is a tap. */
+  tapMaxMs: 350,
+  /** Two taps within this time and distance make a double tap. */
+  doubleTapMs: 300,
+  doubleTapDistance: 24,
+  /** A second finger cancels a stroke only within this time or travel of its start. */
+  pinchCancelMs: 150,
+  pinchCancelTravel: 10,
+  /** Pixels a wheel "line" is worth. */
+  wheelLinePx: 16,
+} as const;

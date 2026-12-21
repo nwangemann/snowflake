@@ -1,0 +1,251 @@
+// One pointer handler for the overlay (S5): the active tool gets one finger, mouse or
+// pen as a tap or a stroke; two fingers pinch and pan the view; the wheel zooms at the
+// cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper.
+// It reads and writes the view through `ViewPort`, so it knows nothing of three.js.
+
+import { panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
+import { ZOOM } from '../../scene/layout.ts';
+import { INPUT } from './constants.ts';
+
+/** What the handler needs from the stage. */
+export interface ViewPort {
+  getFrame: () => ViewFrame | null;
+  getView: () => View | null;
+  setView: (view: View) => void;
+  /** False while the paper is not in the cutting view (a reveal is playing or open). */
+  enabled: () => boolean;
+}
+
+/** A point in CSS pixels from the overlay's top-left corner. */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+  /** Milliseconds, the event's time stamp. */
+  t: number;
+}
+
+/** What the active tool receives. All optional: with none, taps and strokes do nothing. */
+export interface ToolInput {
+  tap?: (point: ScreenPoint) => void;
+  strokeStart?: (point: ScreenPoint) => void;
+  strokeMove?: (points: ScreenPoint[]) => void;
+  strokeEnd?: (point: ScreenPoint) => void;
+  /** A stroke in progress is dropped (a second finger landed, or the pointer was lost). */
+  strokeCancel?: () => void;
+}
+
+interface Tracked {
+  x: number;
+  y: number;
+  downX: number;
+  downY: number;
+  downT: number;
+  /** Path length travelled since the press. */
+  travel: number;
+  button: number;
+  pointerType: string;
+}
+
+type Gesture =
+  | { kind: 'none' }
+  | { kind: 'press'; id: number } // down, not yet a stroke
+  | { kind: 'stroke'; id: number }
+  | { kind: 'pan'; id: number }
+  | { kind: 'pinch'; ids: [number, number] };
+
+const onContext = (event: Event): void => event.preventDefault();
+
+const isTextField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+const track = (p: ScreenPoint, event: PointerEvent): Tracked => ({
+  x: p.x,
+  y: p.y,
+  downX: p.x,
+  downY: p.y,
+  downT: p.t,
+  travel: 0,
+  button: event.button,
+  pointerType: event.pointerType,
+});
+
+/** Attaches the handler to the overlay; returns a function that removes it. */
+export function attachInput(el: Element, port: ViewPort, tool: () => ToolInput = () => ({})) {
+  const pointers = new Map<number, Tracked>();
+  let gesture: Gesture = { kind: 'none' };
+  let spaceDown = false;
+  let lastTap: { x: number; y: number; t: number } | null = null;
+
+  const local = (event: { clientX: number; clientY: number; timeStamp: number }): ScreenPoint => {
+    const rect = el.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, t: event.timeStamp };
+  };
+
+  const apply = (next: (frame: ViewFrame, view: View) => View): void => {
+    const frame = port.getFrame();
+    const view = port.getView();
+    if (frame && view) port.setView(next(frame, view));
+  };
+
+  const fit = (): void => apply((frame) => ({ ...frame.home }));
+
+  const startPinch = (a: number, b: number): void => {
+    gesture = { kind: 'pinch', ids: [a, b] };
+  };
+
+  const onDown = (event: PointerEvent): void => {
+    if (!port.enabled()) return;
+    const p = local(event);
+    const touchLike = event.pointerType === 'touch';
+    if (gesture.kind === 'pinch') return; // extra fingers are ignored
+    if (pointers.size >= 1 && touchLike) {
+      const first = [...pointers.entries()].find(([, v]) => v.pointerType === 'touch');
+      if (first) {
+        const [id, t] = first;
+        const g = gesture;
+        const young = p.t - t.downT < INPUT.pinchCancelMs || t.travel < INPUT.pinchCancelTravel;
+        if (g.kind === 'stroke' && !young) return; // the stroke carries on; this finger is ignored
+        if (g.kind === 'stroke') tool().strokeCancel?.();
+        pointers.set(event.pointerId, track(p, event));
+        el.setPointerCapture(event.pointerId);
+        startPinch(id, event.pointerId);
+        return;
+      }
+    }
+    if (pointers.size >= 1) return; // a mouse or pen press while another pointer is down
+    pointers.set(event.pointerId, track(p, event));
+    el.setPointerCapture(event.pointerId);
+    const panning = event.button === 1 || (spaceDown && event.button === 0);
+    gesture = panning
+      ? { kind: 'pan', id: event.pointerId }
+      : { kind: 'press', id: event.pointerId };
+    if (event.button === 1) event.preventDefault();
+  };
+
+  const onMove = (event: PointerEvent): void => {
+    const t = pointers.get(event.pointerId);
+    if (!t) return;
+    const g = gesture;
+    const events = event.getCoalescedEvents?.() ?? [];
+    const samples = (events.length > 0 ? events : [event]).map(local);
+    const prev = { x: t.x, y: t.y };
+    for (const s of samples) {
+      t.travel += Math.hypot(s.x - t.x, s.y - t.y);
+      t.x = s.x;
+      t.y = s.y;
+    }
+    if (g.kind === 'pinch') {
+      const other = pointers.get(g.ids[0] === event.pointerId ? g.ids[1] : g.ids[0]);
+      if (!other) return;
+      const c0 = { x: (prev.x + other.x) / 2, y: (prev.y + other.y) / 2 };
+      const c1 = { x: (t.x + other.x) / 2, y: (t.y + other.y) / 2 };
+      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y);
+      const d1 = Math.hypot(t.x - other.x, t.y - other.y);
+      apply((frame, view) => {
+        const zoomed = d0 > 0 && d1 > 0 ? zoomAt(frame, view, d1 / d0, c0.x, c0.y) : view;
+        return panBy(frame, zoomed, c1.x - c0.x, c1.y - c0.y);
+      });
+      return;
+    }
+    if (g.kind === 'pan') {
+      apply((frame, view) => panBy(frame, view, t.x - prev.x, t.y - prev.y));
+      return;
+    }
+    if (g.kind === 'press' && Math.hypot(t.x - t.downX, t.y - t.downY) >= INPUT.strokeSlop) {
+      gesture = { kind: 'stroke', id: event.pointerId };
+      tool().strokeStart?.({ x: t.downX, y: t.downY, t: t.downT });
+    }
+    if (gesture.kind === 'stroke') tool().strokeMove?.(samples);
+  };
+
+  const onUp = (event: PointerEvent): void => {
+    const t = pointers.get(event.pointerId);
+    if (!t) return;
+    const g = gesture;
+    const p = local(event);
+    pointers.delete(event.pointerId);
+    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    if (g.kind === 'pinch') {
+      if (g.ids.includes(event.pointerId)) {
+        // One finger lifts: the other must lift and land again to do anything.
+        gesture = { kind: 'none' };
+      }
+    } else if (g.kind === 'stroke' && g.id === event.pointerId) {
+      tool().strokeEnd?.(p);
+      gesture = { kind: 'none' };
+    } else if (g.kind === 'press' && g.id === event.pointerId) {
+      gesture = { kind: 'none' };
+      if (event.type === 'pointerup' && p.t - t.downT <= INPUT.tapMaxMs) onTap(p);
+    } else if (g.kind === 'pan' && g.id === event.pointerId) {
+      gesture = { kind: 'none' };
+    }
+    if (pointers.size === 0) gesture = { kind: 'none' };
+  };
+
+  const onCancel = (event: PointerEvent): void => {
+    if (gesture.kind === 'stroke' && gesture.id === event.pointerId) tool().strokeCancel?.();
+    onUp(event);
+  };
+
+  const onTap = (p: ScreenPoint): void => {
+    const double =
+      lastTap !== null &&
+      p.t - lastTap.t <= INPUT.doubleTapMs &&
+      Math.hypot(p.x - lastTap.x, p.y - lastTap.y) <= INPUT.doubleTapDistance;
+    if (double) {
+      lastTap = null;
+      fit();
+      return;
+    }
+    lastTap = p;
+    tool().tap?.(p);
+  };
+
+  const onWheel = (event: WheelEvent): void => {
+    if (!port.enabled()) return;
+    event.preventDefault();
+    const lines = event.deltaMode === 1 ? INPUT.wheelLinePx : 1;
+    const p = local(event);
+    const factor = Math.exp(-event.deltaY * lines * ZOOM.wheelExponent);
+    apply((frame, view) => zoomAt(frame, view, factor, p.x, p.y));
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (isTextField(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === ' ') {
+      spaceDown = true;
+      return;
+    }
+    if (!port.enabled()) return;
+    const zoomKey = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
+    if (zoomKey !== 0) {
+      const factor = ZOOM.keyStep ** zoomKey;
+      apply((frame, view) => zoomAt(frame, view, factor, frame.width / 2, frame.height / 2));
+    } else if (event.key === '0') {
+      fit();
+    }
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.key === ' ') spaceDown = false;
+  };
+
+  el.addEventListener('pointerdown', onDown as EventListener);
+  el.addEventListener('pointermove', onMove as EventListener);
+  el.addEventListener('pointerup', onUp as EventListener);
+  el.addEventListener('pointercancel', onCancel as EventListener);
+  el.addEventListener('wheel', onWheel as EventListener, { passive: false });
+  el.addEventListener('contextmenu', onContext);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  return () => {
+    el.removeEventListener('pointerdown', onDown as EventListener);
+    el.removeEventListener('pointermove', onMove as EventListener);
+    el.removeEventListener('pointerup', onUp as EventListener);
+    el.removeEventListener('pointercancel', onCancel as EventListener);
+    el.removeEventListener('wheel', onWheel as EventListener);
+    el.removeEventListener('contextmenu', onContext);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  };
+}

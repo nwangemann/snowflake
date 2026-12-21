@@ -29,6 +29,9 @@ export const LAMP_RADIUS_SHARE = 0.55;
 /** Margin around the wedge when it is fitted to the screen, as a share of the shorter side. */
 export const FIT_MARGIN_SHARE = 0.12;
 
+/** Zoom limits of the cutting view, the wheel's exponent per pixel and the zoom keys' step. */
+export const ZOOM = { min: 1, max: 8, wheelExponent: 0.0015, keyStep: 1.25 } as const;
+
 /** Camera vertical field of view, in degrees. */
 export const CAMERA_FOV_DEG = 30;
 

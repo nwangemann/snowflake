@@ -35,9 +35,15 @@ body,
   display: block;
 }
 
-.overlay,
 .controls {
   pointer-events: none;
+}
+
+/* The overlay takes every pointer: the active tool, pinch and pan, the wheel. */
+.overlay {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .visually-hidden {
