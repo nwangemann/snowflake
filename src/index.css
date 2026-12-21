@@ -328,6 +328,10 @@ button:focus-visible {
   pointer-events: auto;
 }
 
+.toast.link-notice {
+  padding: 0 20px;
+}
+
 .toast-action {
   min-height: 44px;
   min-width: 44px;
@@ -544,6 +548,10 @@ button:focus-visible {
 
 .card-actions[data-empty='true'] {
   grid-template-columns: 1fr;
+}
+
+.card-actions[data-shared='true'] {
+  grid-template-columns: 1fr 1fr;
 }
 
 .card-button {

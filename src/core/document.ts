@@ -113,19 +113,48 @@ export function removalOf(source: CutSource, paperBefore: Region): Region {
 }
 
 /**
+ * A replay that runs one cut at a time: `papers` grows by one paper at each `step()`, and
+ * `step()` returns false once every cut has been replayed. A caller that must not block (a page
+ * opening a link, a worker) runs a few steps and yields between them.
+ */
+export interface ReplaySteps {
+  readonly plan: FoldPlan;
+  /** The paper after 0, 1, … of the cuts replayed so far. */
+  readonly papers: Region[];
+  /** Cuts in the document. */
+  readonly total: number;
+  /** Replays the next cut; false when there was none left. */
+  step: () => boolean;
+}
+
+/** Starts a replay of a document from the uncut sheet, cut by cut (see `ReplaySteps`). */
+export function replaySteps(doc: FlakeDocument): ReplaySteps {
+  const plan = foldPlan(doc.n);
+  const papers: Region[] = [sheetRegion(plan)];
+  return {
+    plan,
+    papers,
+    total: doc.cuts.length,
+    step: () => {
+      const source = doc.cuts[papers.length - 1];
+      if (!source) return false;
+      const before = papers[papers.length - 1]!;
+      const outcome = applyCut(plan, before, removalOf(source, before), { keep: source.keep });
+      papers.push(outcome.paper);
+      return true;
+    },
+  };
+}
+
+/**
  * Replay a document from the uncut sheet. `papers[i]` is the paper after i
  * cuts, so `papers[0]` is the sheet. A cut that changes nothing leaves the
  * paper as it was and stays in the list.
  */
 export function replayDocument(doc: FlakeDocument): { plan: FoldPlan; papers: Region[] } {
-  const plan = foldPlan(doc.n);
-  const papers: Region[] = [sheetRegion(plan)];
-  for (const source of doc.cuts) {
-    const before = papers[papers.length - 1]!;
-    const outcome = applyCut(plan, before, removalOf(source, before), { keep: source.keep });
-    papers.push(outcome.paper);
-  }
-  return { plan, papers };
+  const replay = replaySteps(doc);
+  while (replay.step());
+  return { plan: replay.plan, papers: replay.papers };
 }
 
 /** Limits a document is checked against. The saved work has none; a share link has `SHARE_LIMITS`. */

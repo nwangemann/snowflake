@@ -1,15 +1,17 @@
 // The one store. It holds what the interface and the stage both read: the mode,
 // the tool, the cutting history and the view. It holds no three.js object and knows
 // nothing of the stage: the interface's conductor shows the store's paper there and plays
-// each mode. `connectAutosave` saves the working document 300 ms after a change.
+// each mode. `connectAutosave` opens a shared link if the address carries one, restores the
+// saved work and saves the working document 300 ms after a change. A flake opened from a link
+// is shown but never saved: the visitor's own work stays where it was until Make your own.
 
 import { create } from 'zustand';
+import { decode } from '../core/codec.ts';
 import type { CutSource } from '../core/document.ts';
 import {
   canRedo,
   canUndo,
   commit,
-  historyFromDocument,
   newHistory,
   redo,
   undo,
@@ -24,11 +26,39 @@ import {
   AUTOSAVE_MS,
   DEFAULT_SCISSORS_MODE,
   INTRO_SEEN_KEY,
+  LINK_KEY,
+  OPEN_REPLAY,
   SCISSORS_MODE_KEY,
 } from './constants.ts';
 import { loadWork, saveWork } from './db.ts';
+import { historyInSlices } from './replay.ts';
 
-export type Mode = 'cutting' | 'revealing' | 'present' | 'folding';
+/** `opening`: the page is reading a shared link; nothing can be cut until it shows or fails. */
+export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
+/** Where the document on show came from: the visitor's own work, or a shared link. */
+export type Origin = 'work' | 'shared';
+/** Why a shared link opened the app normally instead: malformed, or too heavy to replay in time. */
+export type LinkProblem = 'bad' | 'heavy';
+
+/** The encoded document in the page's address (`#f=…`), or null when there is none. */
+function linkText(): string | null {
+  try {
+    const { hash } = window.location;
+    return hash.startsWith(LINK_KEY) ? hash.slice(LINK_KEY.length) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Takes the shared document out of the address, so a reload opens the visitor's own work. */
+function clearLink(): void {
+  try {
+    const { pathname, search } = window.location;
+    window.history.replaceState(window.history.state, '', pathname + search);
+  } catch {
+    // An address that cannot be changed only means a reload opens the link again.
+  }
+}
 export type ToolId = 'scissors' | 'stamp' | 'pattern';
 
 /** The scissors mode kept from an earlier visit; storage that fails or holds nonsense gives the default. */
@@ -79,6 +109,12 @@ export interface AppState {
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
   surprise: () => void;
   history: History;
+  /** Where `history` came from; autosave keeps only the visitor's own work. */
+  origin: Origin;
+  /** The visitor's own work, held while a shared flake is on show; Make your own brings it back. */
+  own: History | null;
+  /** Set when a shared link could not be opened; the interface says so and clears it. */
+  linkProblem: LinkProblem | null;
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
   revealedThisSession: boolean;
@@ -101,6 +137,12 @@ export interface AppState {
   keepCutting: () => void;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
+  /**
+   * Make your own: from a shared flake, folds it back and brings the visitor's own work (or an
+   * uncut sheet) to be cut. Waits for nothing: does nothing until the saved work is restored.
+   */
+  makeYourOwn: () => void;
+  clearLinkProblem: () => void;
   /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
   startNew: (n?: SymmetryOrder) => void;
   /**
@@ -128,7 +170,7 @@ export interface AppState {
 }
 
 export const useStore = create<AppState>()((set, get) => ({
-  mode: 'cutting',
+  mode: linkText() === null ? 'cutting' : 'opening',
   tool: 'scissors',
   scissorsMode: loadScissorsMode(),
   introSeen: loadIntroSeen(),
@@ -140,6 +182,9 @@ export const useStore = create<AppState>()((set, get) => ({
   settle: () => {},
   surprise: () => {},
   history: newHistory(DEFAULT_ORDER),
+  origin: 'work',
+  own: null,
+  linkProblem: null,
   discarded: null,
   revealedThisSession: false,
   firstReveal: false,
@@ -171,6 +216,12 @@ export const useStore = create<AppState>()((set, get) => ({
     get().startNew();
     set({ mode: 'folding' });
   },
+  makeYourOwn: () => {
+    const { mode, origin, restored } = get();
+    if (mode !== 'present' || origin !== 'shared' || !restored) return;
+    set({ mode: 'folding' });
+  },
+  clearLinkProblem: () => set({ linkProblem: null }),
   undo: () => {
     const { history: h, discarded, mode } = get();
     if (mode !== 'cutting') return;
@@ -225,38 +276,99 @@ export const useStore = create<AppState>()((set, get) => ({
 export const selectCanUndo = (s: AppState): boolean => canUndo(s.history);
 export const selectCanRedo = (s: AppState): boolean => canRedo(s.history);
 
+/** The history the visitor's own work replays to, or undefined when there is none to use. */
+async function ownHistory(live: () => boolean): Promise<History | null | undefined> {
+  const record = await loadWork();
+  if (!record || !live()) return undefined;
+  try {
+    // The visitor's own work is never given up, however long it takes.
+    return await historyInSlices(record.doc, record.redo, {
+      sliceMs: OPEN_REPLAY.sliceMs,
+      abandonMs: Infinity,
+      live,
+    });
+  } catch {
+    // an unreadable saved document is left behind and overwritten by the next change
+    return undefined;
+  }
+}
+
 /**
- * Restores the saved work (once) and then saves every change, 300 ms after it.
- * Returns a function that stops both. A stored document that fails its check (`loadWork`) or
+ * Opens the page: a shared link first, read from the address before the saved work is restored,
+ * then the saved work. A shared flake that decodes and replays in time is shown with the first
+ * reveal and kept out of the saved work; one that does not opens the app normally with
+ * `linkProblem` set. Either way the link leaves the address once it has been read.
+ */
+async function openPage(live: () => boolean): Promise<void> {
+  const text = linkText();
+  if (text === null) {
+    const history = await ownHistory(live);
+    if (!live()) return;
+    useStore.setState(history ? { history, restored: true } : { restored: true });
+    return;
+  }
+  const doc = await decode(text);
+  let shared: History | null = null;
+  let problem: LinkProblem = doc ? 'heavy' : 'bad';
+  if (doc && live()) {
+    try {
+      shared = await historyInSlices(doc, [], { ...OPEN_REPLAY, live });
+    } catch {
+      problem = 'bad';
+    }
+  }
+  if (!live()) return;
+  clearLink();
+  if (shared) {
+    useStore.setState({ history: shared, origin: 'shared' });
+    useStore.setState({ mode: 'revealing', firstReveal: true, revealedThisSession: true });
+    const own = await ownHistory(live);
+    if (live()) useStore.setState({ own: own ?? null, restored: true });
+    return;
+  }
+  const own = await ownHistory(live);
+  if (!live()) return;
+  useStore.setState({
+    ...(own ? { history: own } : {}),
+    mode: 'cutting',
+    restored: true,
+    linkProblem: problem,
+  });
+}
+
+/**
+ * Opens the page (`openPage`) and then saves every change to the visitor's own work, 300 ms after
+ * it. Returns a function that stops both. A stored document that fails its check (`loadWork`) or
  * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
+ * When a shared flake has folded back after Make your own, the visitor's work takes its place.
  */
 export function connectAutosave(): () => void {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
+    if (useStore.getState().origin !== 'work') return;
     const { doc, redo: undone } = useStore.getState().history;
     void saveWork({ doc, redo: undone });
   };
   const unsubscribe = useStore.subscribe((state, prev) => {
-    if (!state.restored || state.history === prev.history) return;
+    if (state.origin === 'shared' && state.mode === 'cutting' && prev.mode === 'folding') {
+      useStore.setState({
+        history: state.own ?? newHistory(DEFAULT_ORDER),
+        own: null,
+        origin: 'work',
+        revealedThisSession: false,
+        firstReveal: false,
+      });
+      return;
+    }
+    if (!state.restored || state.origin !== 'work' || state.history === prev.history) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
       save();
     }, AUTOSAVE_MS);
   });
-  void loadWork().then((record) => {
-    if (!live) return;
-    let history: History | undefined;
-    if (record) {
-      try {
-        history = historyFromDocument(record.doc, record.redo);
-      } catch {
-        // an unreadable saved document is left behind and overwritten by the next change
-      }
-    }
-    useStore.setState(history ? { history, restored: true } : { restored: true });
-  });
+  void openPage(() => live);
   // A change made just before the page goes away is saved at once.
   const flush = () => {
     if (timer === undefined) return;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { nameOf } from '../core/naming.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
-import { CARD_MORE, SHARE } from './constants.ts';
+import { CARD_MORE, SHARE, SHARED_CARD } from './constants.ts';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 
 /** Today's date in the reader's own words, e.g. "21 December 2026". */
@@ -16,8 +16,10 @@ const today = (): string =>
  * the handle) hides it; a small handle brings it back. A sheet with no cuts gets a short line and
  * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
- * clipboard, or that the flake is too detailed for a link. Save picture and the items under More
- * are shown dimmed: they do nothing yet.
+ * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
+ * reads "Someone made this for you." and offers Make your own (which folds it back and brings the
+ * visitor's own work) and Save picture. Save picture and the items under More are shown dimmed:
+ * they do nothing yet.
  */
 export function Card() {
   const open = useStore((s) => s.mode === 'present');
@@ -25,6 +27,8 @@ export function Card() {
   const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
   const newSnowflake = useStore((s) => s.newSnowflake);
+  const makeYourOwn = useStore((s) => s.makeYourOwn);
+  const shared = useStore((s) => s.origin === 'shared');
   const [hidden, setHidden] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
   const grip = useRef<HTMLDivElement>(null);
@@ -53,7 +57,7 @@ export function Card() {
   }
 
   useEffect(() => {
-    if (!open || empty) return;
+    if (!open || empty || shared) return;
     let live = true;
     void linkFor(doc).then((value) => {
       if (live) setLink({ doc, value });
@@ -61,7 +65,7 @@ export function Card() {
     return () => {
       live = false;
     };
-  }, [open, empty, doc]);
+  }, [open, empty, shared, doc]);
 
   useEffect(() => {
     if (message === null) return;
@@ -116,7 +120,7 @@ export function Card() {
           <button type="button" className="card-handle" aria-label="Hide card" onClick={hide}>
             <span className="card-handle-bar" />
           </button>
-          {empty ? (
+          {empty && !shared ? (
             <p className="card-line">A fresh sheet. Fold it back and try a cut.</p>
           ) : (
             <>
@@ -124,37 +128,58 @@ export function Card() {
               <p className="card-meta">
                 {title.label} · {date}
               </p>
-              {firstReveal && <p className="card-line">No two alike. This one is yours.</p>}
+              {shared ? (
+                <p className="card-line">{SHARED_CARD.line}</p>
+              ) : (
+                firstReveal && <p className="card-line">No two alike. This one is yours.</p>
+              )}
             </>
           )}
         </div>
-        <div className="card-actions" data-empty={empty}>
-          {!empty && (
-            <>
-              <button type="button" className="card-button" aria-disabled="true">
-                Save picture
-              </button>
-              <button type="button" className="card-button" onClick={() => void share()}>
-                Share
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            ref={keep}
-            className="card-button"
-            data-primary={empty}
-            onClick={keepCutting}
-          >
-            Keep cutting
-          </button>
-          {!empty && (
-            <button type="button" className="card-button" onClick={newSnowflake}>
-              New snowflake
+        {shared ? (
+          <div className="card-actions" data-shared="true">
+            <button
+              type="button"
+              ref={keep}
+              className="card-button"
+              data-primary="true"
+              onClick={makeYourOwn}
+            >
+              {SHARED_CARD.makeYourOwn}
             </button>
-          )}
-        </div>
-        {!empty && (
+            <button type="button" className="card-button" aria-disabled="true">
+              Save picture
+            </button>
+          </div>
+        ) : (
+          <div className="card-actions" data-empty={empty}>
+            {!empty && (
+              <>
+                <button type="button" className="card-button" aria-disabled="true">
+                  Save picture
+                </button>
+                <button type="button" className="card-button" onClick={() => void share()}>
+                  Share
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              ref={keep}
+              className="card-button"
+              data-primary={empty}
+              onClick={keepCutting}
+            >
+              Keep cutting
+            </button>
+            {!empty && (
+              <button type="button" className="card-button" onClick={newSnowflake}>
+                New snowflake
+              </button>
+            )}
+          </div>
+        )}
+        {!empty && !shared && (
           <details className="card-more">
             <summary>More</summary>
             <ul>

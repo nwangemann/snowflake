@@ -14,3 +14,16 @@ export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
 
 /** The localStorage key holding the sound choice, `on` or `off`. */
 export const SOUND_KEY = 'snowflake.sound';
+
+/** The part of a share link's address that carries the document: `#f=` and the encoded text. */
+export const LINK_KEY = '#f=';
+
+/**
+ * Replaying a document as the page opens (a shared link, the saved work): cuts are replayed in
+ * slices of `sliceMs` of work with a turn for the page between them; a shared flake still
+ * replaying after `abandonMs` is given up and the app opens normally.
+ */
+export const OPEN_REPLAY = {
+  sliceMs: 30,
+  abandonMs: 6000,
+} as const;

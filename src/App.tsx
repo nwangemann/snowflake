@@ -29,6 +29,7 @@ import { GuideOverlay } from './ui/tools/guideOverlay.ts';
 import { Loupe } from './ui/tools/loupe.ts';
 import type { DragFocus } from './ui/tools/tool.ts';
 import { Toast } from './ui/Toast.tsx';
+import { LinkNotice } from './ui/LinkNotice.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
 import { createPattern } from './ui/tools/pattern.ts';
@@ -371,6 +372,7 @@ export function App() {
             <Notices notice={notice} onDone={clearNotice} />
             <PiecesChip />
             <Toast />
+            <LinkNotice />
           </div>
         </div>
         <Card />

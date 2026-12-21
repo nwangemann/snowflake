@@ -113,8 +113,10 @@ export function createConductor(deps: ConductorDeps): Conductor {
   let ticket = 0;
   let fading = false;
   const showChange = (state: AppState, prev: AppState): void => {
-    // A new fold order shows as a cross-fade, not a cut (nothing moves under reduced motion).
-    if (state.history.doc.n !== prev.history.doc.n && state.mode === 'cutting') {
+    // A new fold order, or the visitor's own work taking a shared flake's place, shows as a
+    // cross-fade, not a cut (nothing moves under reduced motion).
+    const replaced = state.history.doc.n !== prev.history.doc.n || state.origin !== prev.origin;
+    if (replaced && state.mode === 'cutting') {
       if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
     }
     ticket += 1;

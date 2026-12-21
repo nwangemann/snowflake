@@ -2,11 +2,26 @@
 
 import type { CSSProperties } from 'react';
 import { BARS, MUTE_PLACE } from '../scene/layout.ts';
-import type { ToolId } from '../state/store.ts';
+import { LINK_KEY } from '../state/constants.ts';
+import type { LinkProblem, ToolId } from '../state/store.ts';
 
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
   undoNewMs: 8000,
+  /** The message for a shared link that did not open shows this long. */
+  linkMs: 5000,
+} as const;
+
+/** What the page says when a shared link opens the app normally instead of its flake. */
+export const LINK_PROBLEM: Readonly<Record<LinkProblem, string>> = {
+  bad: "That link didn't open.",
+  heavy: 'That snowflake was too detailed to open.',
+};
+
+/** The card for a flake opened from a link: its line, and its primary action. */
+export const SHARED_CARD = {
+  line: 'Someone made this for you.',
+  makeYourOwn: 'Make your own',
 } as const;
 
 /**
@@ -14,7 +29,7 @@ export const TOAST = {
  * the short message after a tap, shown for `messageMs`.
  */
 export const SHARE = {
-  hashKey: '#f=',
+  hashKey: LINK_KEY,
   text: 'I made you a snowflake.',
   copied: 'Link copied',
   tooLong: 'Too detailed to fit in a link.',
