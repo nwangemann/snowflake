@@ -1,0 +1,76 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The core loop at phone size, with real touch events: cut across the rim, undo, redo,
+// unfold, and see the card.
+test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+
+const STROKE_STEPS = 30;
+const STROKE_PAUSE_MS = 12;
+const SCRAPS_FALL_MS = 1200;
+const REVEAL_TIMEOUT_MS = 15_000;
+/** A stroke across the rim corner of the wedge, in paper units. */
+const RIM_STROKE: [number, number][] = [
+  [0.75, -0.05],
+  [0.97, 0.22],
+];
+
+const at = (p: [number, number]) => [{ x: p[0], y: p[1], id: 1 }];
+
+const cutCount = (page: Page): Promise<number> =>
+  page.evaluate('window.__snow.store.getState().history.doc.cuts.length');
+
+/** Paper points to screen pixels, from the stage's frame and view (the build has no source modules). */
+const toScreen = (page: Page, pts: [number, number][]): Promise<[number, number][]> =>
+  page.evaluate(`((pts) => {
+    const { stage } = window.__snow;
+    const f = stage.getFrame();
+    const v = stage.getView();
+    const unit = f.baseHeight / v.zoom / f.height;
+    const c = Math.cos(f.angle);
+    const s = Math.sin(f.angle);
+    return pts.map(([x, y]) => {
+      const wx = x * c - y * s;
+      const wy = x * s + y * c;
+      return [f.width / 2 + (wx - v.cx) / unit, f.height / 2 - (wy - v.cy) / unit];
+    });
+  })(${JSON.stringify(pts)})`);
+
+test('cut across the rim, undo, redo, unfold, and the card appears', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction('window.__snow?.stage !== undefined');
+  const cdp = await page.context().newCDPSession(page);
+  await expect(page.getByRole('button', { name: 'Unfold', exact: true })).toBeVisible();
+  expect(await cutCount(page)).toBe(0);
+
+  // Drag one finger along the stroke, in real time.
+  const [a, b] = RIM_STROKE as [[number, number], [number, number]];
+  const path = Array.from({ length: STROKE_STEPS + 1 }, (_, i): [number, number] => [
+    a[0] + ((b[0] - a[0]) * i) / STROKE_STEPS,
+    a[1] + ((b[1] - a[1]) * i) / STROKE_STEPS,
+  ]);
+  const screen = await toScreen(page, path);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(screen[0]!) });
+  for (const p of screen.slice(1)) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(p) });
+    await page.waitForTimeout(STROKE_PAUSE_MS);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  // The paper changed.
+  await expect.poll(() => cutCount(page)).toBe(1);
+  await page.waitForTimeout(SCRAPS_FALL_MS);
+
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  const redo = page.getByRole('button', { name: 'Redo', exact: true });
+  await undo.click();
+  await expect.poll(() => cutCount(page)).toBe(0);
+  await redo.click();
+  await expect.poll(() => cutCount(page)).toBe(1);
+
+  // Unfold: the card opens with the two choices.
+  await page.getByRole('button', { name: 'Unfold', exact: true }).click();
+  const card = page.getByRole('region', { name: 'Your snowflake' });
+  await expect(card).toHaveAttribute('data-open', 'true', { timeout: REVEAL_TIMEOUT_MS });
+  await expect(card.getByRole('button', { name: 'Keep cutting' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'New snowflake' })).toBeVisible();
+});

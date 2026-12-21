@@ -6,7 +6,7 @@ Requires Node 24 or newer and npm.
 - `npm run build`, then `npm run preview`: production build served on port 4199.
 - `npm run check`: type check, lint (oxlint, warnings fail), format check (Prettier), unit tests (Vitest) and the docs check. Required before every commit.
 - `npm test`: unit tests only. `npm run test:watch` runs them on every change.
-- `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests.
+- `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests, including the phone-size core loop (cut, undo, redo, unfold, card), which opens the app with `?debug` to reach the script handle.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
 - `npm run format`: format everything with Prettier.
 
