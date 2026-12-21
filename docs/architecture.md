@@ -23,6 +23,7 @@ Numbers that size, time, colour or threshold anything live in a named table in `
 - `core/paper.ts`: the paper as a polygon on an integer grid, and `applyCut`: subtract a shape, clean up, keep the piece that is largest once unfolded. Also point queries, `joined` (is the unfolded sheet one piece) and `unfold` for export.
 - `core/fit.ts`: Exact and Smooth fitting of a hand-drawn stroke (line, arc, curve, corners, circle, ellipse, polygon, or the hand's own path).
 - `core/stroke.ts`: from a pointer path to a cut, carrying ends that stop just short of the paper's edge over it.
+- `core/document.ts`: the saved form of a flake: a fold order and a list of cut sources (scissors path, stamp placement or pattern spec). Sources are quantised when made (1/16384 for lengths, 1/4096 of a turn for angles, 1/256 for stretch and density), a removal is always computed from the quantised source, and `replayDocument` rebuilds the paper after every cut, so a document, its saved copy and its share link replay to the same paper.
 - `core/stamps.ts`: the stamp outlines and their placement.
 - `core/patterns.ts`: lattices of small holes laid through patches, with the rules that keep the sheet in one piece.
 
