@@ -16,4 +16,9 @@ export const INPUT = {
   multiTapTravel: 10,
   /** Pixels a wheel "line" is worth. */
   wheelLinePx: 16,
+  /**
+   * After a press or a key skips the reveal, the click or key-up that finishes it is swallowed
+   * for this long, so it cannot land on the card that has just appeared.
+   */
+  skipSwallowMs: 1000,
 } as const;

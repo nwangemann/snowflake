@@ -25,6 +25,7 @@
 
 import {
   Color,
+  CustomBlending,
   DataTexture,
   DirectionalLight,
   Group,
@@ -32,10 +33,13 @@ import {
   Mesh,
   MeshBasicMaterial,
   NoToneMapping,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   PerspectiveCamera,
   PlaneGeometry,
   RGBAFormat,
   SRGBColorSpace,
+  SrcAlphaFactor,
   Scene,
   WebGLRenderer,
 } from 'three';
@@ -49,11 +53,13 @@ import {
   LIGHTS,
   MAX_PIXEL_RATIO,
   PRESENT,
+  REVEAL_FADE,
   REVEAL_LOOK,
   SHADOW,
   THICKNESS,
 } from './layout.ts';
 import { Burst } from './burst.ts';
+import { fadeFrom } from './crossfade.ts';
 import { PaperMesh } from './paperMesh.ts';
 import { PresentPose } from './present.ts';
 import { Scraps } from './scraps.ts';
@@ -97,6 +103,7 @@ function turned(x: number, y: number, angle: number): [number, number] {
  * which it is from `duration` on.
  */
 interface Animation {
+  timeline: 'reveal' | 'foldBack';
   start: number;
   duration: number;
   step: (t: number) => boolean;
@@ -173,6 +180,10 @@ export class Stage {
   private stepping = false;
   /** True while `finishReveal` jumps an animation to its end. */
   private finishing = false;
+  /** The reveal last played (or playing): a later one keeps its camera's breath wider. */
+  private revealKind: RevealKind = 'first';
+  /** While a skip jumps the reveal to its end, the cross-fade it is shown with, in ms. */
+  private jumpFade = 0;
   private readonly viewListeners = new Set<() => void>();
   /** The open flake's pose while it is looked at; null unless `beginPresent` is on. */
   private present: PresentPose | null = null;
@@ -216,13 +227,22 @@ export class Stage {
     this.rim.position.set(...rim.position);
     this.scene.add(this.key, this.rim);
 
+    // The shadow lies on the table under everything: drawn first, blended, with no depth test,
+    // so the paper always covers it, even where a turning flake dips below the table's plane.
+    // (A transparent material would be drawn after the paper and darken whatever dips below.)
     this.shadow = new Mesh(
       new PlaneGeometry(1, 1),
       new MeshBasicMaterial({
         color: 0x000000,
         map: this.shadowMap,
-        transparent: true,
+        transparent: false,
+        blending: CustomBlending,
+        blendSrc: SrcAlphaFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        blendSrcAlpha: OneFactor,
+        blendDstAlpha: OneMinusSrcAlphaFactor,
         opacity: SHADOW.alpha,
+        depthTest: false,
         depthWrite: false,
       }),
     );
@@ -238,8 +258,14 @@ export class Stage {
     this.flakeGroup.add(this.burst.points);
     this.scene.add(this.flakeGroup);
 
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.resize();
   }
+
+  /** The idle turn draws nothing while the page is hidden, and carries on when it is shown. */
+  private readonly onVisibility = (): void => {
+    if (!document.hidden && this.present?.moving) this.invalidate();
+  };
 
   /** Follows the canvas's CSS size and the device pixel ratio; the view returns home. */
   resize(): void {
@@ -261,22 +287,9 @@ export class Stage {
    * before `setPaper` for a new order.
    */
   crossfade(ms: number): void {
-    const parent = this.canvas.parentElement;
-    if (!parent) return;
+    if (!this.canvas.parentElement) return;
     this.renderer.render(this.scene, this.camera);
-    const copy = document.createElement('canvas');
-    copy.width = this.canvas.width;
-    copy.height = this.canvas.height;
-    copy.className = this.canvas.className;
-    copy.setAttribute('aria-hidden', 'true');
-    copy.style.pointerEvents = 'none';
-    copy.style.opacity = '1';
-    copy.style.transition = `opacity ${ms}ms ease-in-out`;
-    copy.getContext('2d')?.drawImage(this.canvas, 0, 0);
-    parent.insertBefore(copy, this.canvas.nextSibling);
-    void copy.offsetWidth;
-    copy.style.opacity = '0';
-    setTimeout(() => copy.remove(), ms + 60);
+    fadeFrom(this.canvas, ms);
   }
 
   /** Shows a new paper for a fold plan, folded. A new order fits the view afresh. */
@@ -374,7 +387,9 @@ export class Stage {
    * hush eases it onto the reveal's path, then the stack unfolds, rises and turns. Resolves
    * when the lift ends, face-on (the Present state begins there). The cutting view is
    * sent home, so `foldBack` returns to it. Every frame and each cue is published to the
-   * `onReveal` listeners.
+   * `onReveal` listeners. With reduced motion it is only a cross-fade (REVEAL_FADE) from the
+   * wedge to the flat, face-on flake at the end of the lift: no camera travel, turn or burst;
+   * every cue is published at its first frame, and it resolves when the fade is over.
    */
   playReveal(kind: RevealKind): Promise<void> {
     const plan = this.plan;
@@ -382,6 +397,7 @@ export class Stage {
     this.settle();
     this.endPresent();
     this.burst.stop();
+    this.revealKind = kind;
     const end = revealEnd(kind);
     const cues: RevealCueEvent[] = revealCues(kind, plan).map((cue) => ({
       type: 'cue',
@@ -394,6 +410,7 @@ export class Stage {
       kind,
       t: 0,
       frame: this.revealOut,
+      fade: 0,
     };
     let next = 0;
     // Where the camera starts the hush from: the cutting view as a view, so a resize during
@@ -402,7 +419,24 @@ export class Stage {
     const { x, y, z } = this.camera.position;
     const from: RevealCamera = { cx: x, cy: y, distance: z };
     this.view = fitView(plan, this.width, this.height).view;
-    return this.animate(end, (t) => {
+    if (this.reducedMotion()) {
+      const seconds = REVEAL_FADE.reducedSeconds;
+      let jumped = false;
+      return this.animate('reveal', seconds, (t) => {
+        if (!jumped) {
+          jumped = true;
+          this.crossfade(seconds * 1000);
+          this.applyReveal(kind, end);
+          for (const cue of cues) this.publish(cue);
+          event.t = end;
+          event.fade = seconds * 1000;
+          this.publish(event);
+          event.fade = 0;
+        }
+        return t >= seconds;
+      });
+    }
+    return this.animate('reveal', end, (t) => {
       const at = Math.min(t, end);
       const frame = this.applyReveal(kind, at);
       // During the hush the camera eases from where it was onto the path's start (the cutting
@@ -430,6 +464,7 @@ export class Stage {
         this.publish(passed);
       }
       event.t = at;
+      event.fade = this.jumpFade;
       this.publish(event);
       return t >= end;
     });
@@ -473,7 +508,7 @@ export class Stage {
       t: 0,
       frame: this.foldBackOut,
     };
-    return this.animate(duration, (t) => {
+    return this.animate('foldBack', duration, (t) => {
       const at = Math.min(t, duration);
       const pose = foldBackFrame(plan, start, at, this.foldBackOut);
       this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
@@ -519,6 +554,22 @@ export class Stage {
   }
 
   /**
+   * Skips the reveal that is playing (a tap, click or key during it): it jumps to its end under a
+   * cross-fade of REVEAL_FADE.skipSeconds, every cue not yet passed is published in order, a
+   * burst in flight goes with the fade and none starts, and its promise resolves, so the Present
+   * state begins on the same resting frame as a reveal left to play. Does nothing otherwise.
+   */
+  skipReveal(): void {
+    if (this.animation?.timeline !== 'reveal') return;
+    const ms = REVEAL_FADE.skipSeconds * 1000;
+    this.crossfade(ms);
+    this.burst.stop();
+    this.jumpFade = ms;
+    this.finishReveal();
+    this.jumpFade = 0;
+  }
+
+  /**
    * Calls `listener` with every frame of the reveal and the fold-back while they play, and
    * with each reveal cue as it is passed (see `RevealEvent`). Returns a function that removes it.
    */
@@ -550,14 +601,19 @@ export class Stage {
   }
 
   /**
-   * Starts the Present state: the open flake can be turned, zoomed and left to ease back
-   * (S7.2). Call it when the reveal has ended. Any later reveal, fold-back or `setPaper`
+   * Starts the Present state: the open flake begins its slow idle turn (none under reduced
+   * motion, nor while the page is hidden) and can be turned, zoomed and left to ease back into
+   * it (S7.2). Call it when the reveal has ended. Any later reveal, fold-back or `setPaper`
    * for a new order ends it.
    */
   beginPresent(): void {
     this.endPresent();
-    this.present = new PresentPose(this.flakeGroup.rotation.y, this.flakeGroup.rotation.x);
-    this.restIdle();
+    this.present = new PresentPose(
+      this.flakeGroup.rotation.y,
+      this.flakeGroup.rotation.x,
+      !this.reducedMotion(),
+    );
+    this.invalidate();
   }
 
   /** Ends the Present state; the flake keeps its pose and the camera its distance. */
@@ -594,7 +650,7 @@ export class Stage {
     this.invalidate();
   }
 
-  /** Eases the flake back to face-on at the fitted distance (double tap). */
+  /** Eases the flake back into its idle turn at the fitted distance (double tap). */
   presentReset(): void {
     if (!this.present) return;
     clearTimeout(this.idleTimer);
@@ -607,7 +663,7 @@ export class Stage {
     return this.present !== null;
   }
 
-  /** After `PRESENT.idleMs` untouched, the flake eases back to face-on. */
+  /** After `PRESENT.idleMs` untouched, the flake eases back into its idle turn. */
   private restIdle(): void {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
@@ -620,9 +676,12 @@ export class Stage {
   private applyPose(): void {
     const pose = this.present;
     if (!pose) return;
-    this.zoom = pose.zoom;
     this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
-    this.placeRevealCamera();
+    // The camera moves only with the zoom, not with every frame of a turn.
+    if (pose.zoom !== this.zoom) {
+      this.zoom = pose.zoom;
+      this.placeRevealCamera();
+    }
     this.publishPose(pose.yaw);
   }
 
@@ -715,6 +774,7 @@ export class Stage {
   dispose(): void {
     this.settle();
     this.endPresent();
+    document.removeEventListener('visibilitychange', this.onVisibility);
     clearTimeout(this.pathTimer);
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
@@ -728,9 +788,13 @@ export class Stage {
   }
 
   /** Starts an animation on the render loop; it replaces any that is playing. */
-  private animate(duration: number, step: (t: number) => boolean): Promise<void> {
+  private animate(
+    timeline: Animation['timeline'],
+    duration: number,
+    step: (t: number) => boolean,
+  ): Promise<void> {
     return new Promise((resolve) => {
-      this.animation = { start: -1, duration, step, resolve };
+      this.animation = { timeline, start: -1, duration, step, resolve };
       this.invalidate();
     });
   }
@@ -756,10 +820,11 @@ export class Stage {
       } else this.invalidate();
     }
     if (this.present) {
+      this.present.idleAllowed = !this.reducedMotion();
       const was = this.present.moving;
       const more = this.present.step(now);
       if (was) this.applyPose();
-      if (more) this.invalidate();
+      if (more && !document.hidden) this.invalidate();
     }
     if (this.scraps.step(now)) this.invalidate();
     if (this.burst.step(now)) this.invalidate();
@@ -843,7 +908,13 @@ export class Stage {
     if (!this.plan) return;
     this.path ??= this.planPath();
     if (!this.path) return;
-    const { cx, cy, distance } = revealCamera(this.plan, this.path, this.thetas, this.unfold);
+    const { cx, cy, distance } = revealCamera(
+      this.plan,
+      this.path,
+      this.thetas,
+      this.unfold,
+      this.revealKind,
+    );
     this.aim(cx, cy, distance / this.zoom);
   }
 

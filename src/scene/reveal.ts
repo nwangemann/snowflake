@@ -271,6 +271,8 @@ export interface RevealPath {
   readonly tanY: number;
   /** Camera heights sampled evenly over p, each at least what that moment needs. */
   readonly heights: Float64Array;
+  /** The same for a later reveal: its quicker unfold takes the breath spread wider. */
+  readonly laterHeights: Float64Array;
 }
 
 /** Where the target is at progress p: it moves with each fold, on that fold's own ease. */
@@ -384,7 +386,7 @@ export function revealPath(plan: FoldPlan, aspect: number, start: RevealStart): 
     const c = enclosingCircle(corners(plan, thetas).map(([x, y]) => [x, y] as Vec2));
     targets.push(s === folds - 1 ? [0, 0] : [c.x, c.y]);
   }
-  const { samples, spread } = REVEAL_CAMERA_SMOOTHING;
+  const { samples, spread, laterSpread } = REVEAL_CAMERA_SMOOTHING;
   const partial = { bounds, targets, slope, tanX, tanY };
   const need = new Float64Array(samples + 1);
   const hard = new Float64Array(samples + 1);
@@ -398,21 +400,24 @@ export function revealPath(plan: FoldPlan, aspect: number, start: RevealStart): 
     ease[i] = firstFoldEase(plan, p);
   }
   const settled = oneBreath(need);
-  const comfort = soften(settled, spread);
-  comfort[samples] = settled[samples]!;
-  // From the cutting view's height to the comfortable one over the first fold, then whatever
-  // more the screen needs, as one breath, softened and added back.
-  const glide = comfort.map((c, i) => start.distance + (c - start.distance) * ease[i]!);
-  const breath = oneBreath(glide.map((g, i) => Math.max(g, hard[i]!)));
-  const extra = soften(
-    breath.map((b, i) => b - glide[i]!),
-    spread,
-  );
-  const heights = glide.map((g, i) => g + extra[i]!);
-  // The ends are exact: the cutting view at the start, the whole sheet's fit at the end.
-  heights[0] = Math.max(start.distance, hard[0]!);
-  heights[samples] = glide[samples]!;
-  return { ...partial, heights };
+  const heightsFor = (width: number): Float64Array => {
+    const comfort = soften(settled, width);
+    comfort[samples] = settled[samples]!;
+    // From the cutting view's height to the comfortable one over the first fold, then whatever
+    // more the screen needs, as one breath, softened and added back.
+    const glide = comfort.map((c, i) => start.distance + (c - start.distance) * ease[i]!);
+    const breath = oneBreath(glide.map((g, i) => Math.max(g, hard[i]!)));
+    const extra = soften(
+      breath.map((b, i) => b - glide[i]!),
+      width,
+    );
+    const heights = glide.map((g, i) => g + extra[i]!);
+    // The ends are exact: the cutting view at the start, the whole sheet's fit at the end.
+    heights[0] = Math.max(start.distance, hard[0]!);
+    heights[samples] = glide[samples]!;
+    return heights;
+  };
+  return { ...partial, heights: heightsFor(spread), laterHeights: heightsFor(laterSpread) };
 }
 
 /**
@@ -425,14 +430,16 @@ export function revealCamera(
   path: RevealPath,
   thetas: readonly number[],
   p: number,
+  kind: RevealKind = 'first',
 ): RevealCamera {
   const q = clamp01(p);
   const target = targetAt(path, q);
-  const last = path.heights.length - 1;
+  const heights = kind === 'later' ? path.laterHeights : path.heights;
+  const last = heights.length - 1;
   const at = q * last;
   const i = Math.min(last - 1, Math.floor(at));
   const f = at - i;
-  const planned = path.heights[i]! * (1 - f) + path.heights[i + 1]! * f;
+  const planned = heights[i]! * (1 - f) + heights[i + 1]! * f;
   const spin = revealSpin(plan, q);
   const distance = Math.max(planned, screenHeight(path, corners(plan, thetas), target, spin));
   const [cx, cy] = turn(target, spin);
@@ -750,13 +757,18 @@ export function foldBackCamera(
  */
 export type RevealEvent = RevealFrameEvent | FoldBackFrameEvent | RevealCueEvent;
 
-/** A frame of the reveal, at `t` seconds from the tap. */
+/**
+ * A frame of the reveal, at `t` seconds from the tap. `fade` is 0, or, for a frame that jumps
+ * (a skipped reveal, the reduced-motion reveal), how many milliseconds the jump is cross-faded
+ * over: whatever paints from the frame should cross-fade to it over as long.
+ */
 export interface RevealFrameEvent {
   type: 'frame';
   timeline: 'reveal';
   kind: RevealKind;
   t: number;
   frame: RevealFrame;
+  fade: number;
 }
 
 /** A frame of the fold-back, at `t` seconds from its start. */

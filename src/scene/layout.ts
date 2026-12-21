@@ -187,6 +187,13 @@ export const REVEAL_TIMING = {
 } as const;
 
 /**
+ * A reveal skipped by a tap, click or key jumps to its end under a cross-fade of `skipSeconds`.
+ * With reduced motion the reveal is only a cross-fade of `reducedSeconds` from the wedge to the
+ * flat, face-on flake: no camera travel, no turn, no burst.
+ */
+export const REVEAL_FADE = { skipSeconds: 0.3, reducedSeconds: 0.6 } as const;
+
+/**
  * The snow burst at the reveal's `burst` cue: `count` soft round sprites (one draw call) leave
  * from behind the flake, each from a point `startRadius` of the way out from the sheet's centre
  * to the paper's farthest point, `behind` paper units behind the flake's plane, so the paper hides them until they
@@ -257,9 +264,10 @@ export const FOLD_BACK_FIT_MARGIN = 0.04;
 
 /**
  * How the reveal's camera height is planned: sampled this many times over the unfold, then
- * widened and averaged over this many samples either side so it moves without corners.
+ * widened and averaged over this many samples either side so it moves without corners
+ * (`laterSpread` for a later reveal, whose unfold is quicker, so its breath is spread wider).
  */
-export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4 } as const;
+export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4, laterSpread: 24 } as const;
 
 /**
  * The pieces a cut drops (S4.6). Each fallen piece starts in place on top of the stack and
@@ -286,8 +294,10 @@ export const SCRAPS = {
  * Turning the open flake (Present): a drag turns it by `degPerPx` per pixel (pitch limited to
  * `pitchMaxDeg`); on release it coasts, its speed halving every `halfLife` seconds, until it is
  * slower than `stopSpeed` radians per second. A release counts as a fling only when the last
- * move was less than `flingWindowMs` before it. After `idleMs` untouched it eases back to face-on
- * over `returnSeconds` (so does a double tap). Zoom is a multiple of the fitted distance, between
+ * move was less than `flingWindowMs` before it. Left alone it makes the `idle` turn: yaw swings
+ * ±`yawDeg` over `yawSeconds` and pitch ±`pitchDeg` over `pitchSeconds` about face-on, faded in
+ * from rest over `fadeInSeconds` (none under reduced motion). After `idleMs` untouched it eases
+ * back into the idle turn over `returnSeconds` (so does a double tap, with the zoom). Zoom is a multiple of the fitted distance, between
  * `zoomMin` and `zoomMax`, a wheel notch scaling it by `exp(-deltaY * wheelExponent)`.
  */
 export const PRESENT = {
@@ -298,6 +308,7 @@ export const PRESENT = {
   flingWindowMs: 80,
   idleMs: 4000,
   returnSeconds: 0.9,
+  idle: { yawDeg: 14, yawSeconds: 9, pitchDeg: 5, pitchSeconds: 13, fadeInSeconds: 2 },
   zoomMin: 0.6,
   zoomMax: 3,
   wheelExponent: 0.0015,

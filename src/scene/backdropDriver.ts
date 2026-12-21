@@ -1,9 +1,13 @@
 // The backdrop driver: owns the backdrop canvas, its state and the snow's frame timer. It paints
 // when the state changes, and at WINDOW.fps while the window is on screen (blend above 0) and
 // motion is allowed; with reduced motion the snow is painted once and stays still. It follows the
-// stage: every reveal and fold-back frame (`onReveal`) and the open flake's yaw (`onPose`).
+// stage: every reveal and fold-back frame (`onReveal`) and the open flake's yaw (`onPose`). A
+// change of the yaw alone (the open flake turning) is painted with the snow's next frame, not at
+// once, so a turning flake repaints the backdrop at WINDOW.fps at most. A reveal frame that jumps
+// (`fade` > 0) is cross-faded over as long.
 
 import { DEFAULT_BACKDROP, paintBackdrop, WINDOW, type BackdropState } from './backdrop.ts';
+import { fadeFrom } from './crossfade.ts';
 import type { RevealEvent } from './reveal.ts';
 import type { StagePose } from './Stage.ts';
 
@@ -40,6 +44,8 @@ export function createBackdropDriver(
   /** 0: the wedge sits at the free centre; 1: the open flake at the canvas centre. */
   let centred = 0;
   let dirty = true;
+  /** Only the yaw changed: paint with the next frame the snow's rate allows. */
+  let lazy = false;
   let request = 0;
   let last = -Infinity;
   let origin = -1;
@@ -55,6 +61,7 @@ export function createBackdropDriver(
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     paintBackdrop(ctx, w, h, state, deps.reducedMotion() ? 0 : time);
     dirty = false;
+    lazy = false;
   };
 
   const tick = (now: number): void => {
@@ -62,11 +69,11 @@ export function createBackdropDriver(
     if (disposed) return;
     if (origin < 0) origin = now;
     const due = now - last >= 1000 / WINDOW.fps - 1;
-    if (dirty || (snowing() && due)) {
+    if (dirty || ((snowing() || lazy) && due)) {
       draw((now - origin) / 1000);
       last = now;
     }
-    if (snowing()) schedule();
+    if (snowing() || lazy) schedule();
   };
 
   const schedule = (): void => {
@@ -79,19 +86,21 @@ export function createBackdropDriver(
   };
 
   const set = (blend: number, lamp: number, yaw?: number, centre?: number): void => {
-    if (
-      blend === state.blend &&
-      lamp === state.lampRadius &&
-      (yaw === undefined || yaw === state.yaw) &&
-      (centre === undefined || centre === centred)
-    ) {
-      return;
-    }
+    const others =
+      blend !== state.blend ||
+      lamp !== state.lampRadius ||
+      (centre !== undefined && centre !== centred);
+    const turned = yaw !== undefined && yaw !== state.yaw;
+    if (!others && !turned) return;
     state.blend = blend;
     state.lampRadius = lamp;
     if (yaw !== undefined) state.yaw = yaw;
     if (centre !== undefined) centred = centre;
-    change();
+    if (others) change();
+    else {
+      lazy = true;
+      schedule();
+    }
   };
 
   return {
@@ -109,6 +118,7 @@ export function createBackdropDriver(
       // The reveal's camera carries the paper from the cutting view's place to the middle of
       // the canvas with the first fold; folding back carries it home again.
       const frame = event.frame;
+      if (event.timeline === 'reveal' && event.fade > 0) fadeFrom(canvas, event.fade);
       const centre = event.timeline === 'reveal' ? event.frame.centred : 1 - event.frame.home;
       set(frame.backdropBlend, frame.lampRadius, frame.yaw, centre);
     },

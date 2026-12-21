@@ -9,6 +9,7 @@ import { freeCentre } from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
 import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
+import { attachSkipInput } from './ui/input/skipInput.ts';
 import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
@@ -38,7 +39,9 @@ function fixtureOrder(): SymmetryOrder | null {
   return OFFERED_ORDERS.find((order) => order === n) ?? null;
 }
 
-const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// One query, read live: the stage asks every frame while the open flake turns.
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = (): boolean => motionQuery.matches;
 
 const store = () => useStore.getState();
 
@@ -209,7 +212,13 @@ export function App() {
         zoom: (factor) => view.presentZoom(factor),
         reset: () => view.presentReset(),
       });
+      // Any press or key while the reveal plays skips to the open flake.
+      const stopSkip = attachSkipInput({
+        enabled: () => store().mode === 'revealing' && view.isPlaying(),
+        skip: () => view.skipReveal(),
+      });
       stopInput = () => {
+        stopSkip();
         stopTurn();
         pointer.dispose();
         stopKeys();
