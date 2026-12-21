@@ -17,7 +17,7 @@ import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
-import { BAR_VARS } from './ui/constants.ts';
+import { ARRIVAL_LINE, BAR_VARS } from './ui/constants.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
@@ -285,7 +285,7 @@ export function App() {
       <svg ref={overlay} className="layer overlay" aria-hidden="true" />
       <div className="layer controls">
         <h1 className="visually-hidden">Snowflake</h1>
-        <p className="visually-hidden">Cut the paper. Then unfold it.</p>
+        {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
           <Menu />
           <MuteButton />
@@ -293,6 +293,7 @@ export function App() {
           <OptionsStrip stamp={stampTool} />
           <UnfoldButton />
           <div className="dock">
+            {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
             <Notices notice={notice} onDone={clearNotice} />
             <PiecesChip />
             <Toast />

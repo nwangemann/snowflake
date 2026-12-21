@@ -63,5 +63,26 @@ export const MENU_ITEMS = [
   { id: 'points', label: 'Points', ready: true },
   { id: 'sound', label: 'Sound', ready: true },
   { id: 'shelf', label: 'Shelf', ready: false },
-  { id: 'about', label: 'About', ready: false },
+  { id: 'about', label: 'About', ready: true },
 ] as const;
+
+/** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */
+export const CARD = {
+  /** A drag on the card's top that travels this many pixels down hides it on release. */
+  swipeClosePx: 64,
+  /** A shorter drag still hides it when released moving down at least this fast (px per ms). */
+  swipeFlingPxPerMs: 0.5,
+  /** Travel under this many pixels is a tap on the handle, not a drag. */
+  slopPx: 6,
+  /** The release speed is read over the last this many milliseconds of the drag. */
+  velocityWindowMs: 80,
+} as const;
+
+/** The extra items under the card's More disclosure; they arrive with the variations. */
+export const CARD_MORE = ['Points', 'Twin', 'Print template', 'Save drawing (SVG)'] as const;
+
+/** The arrival words (S8.4), shown under the paper until the first cut and repeated in About. */
+export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
+
+/** About, under the name and the arrival line. */
+export const ABOUT_PRIVACY = 'Everything you make stays on this device.';

@@ -81,6 +81,8 @@ export interface AppState {
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
   revealedThisSession: boolean;
+  /** True when the reveal now showing is this flake's first: the card adds its once-only line. */
+  firstReveal: boolean;
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
   commitCut: (source: CutSource) => void;
@@ -135,6 +137,7 @@ export const useStore = create<AppState>()((set, get) => ({
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
   revealedThisSession: false,
+  firstReveal: false,
   restored: false,
   commitCut: (source) => {
     if (get().mode !== 'cutting') return;
@@ -151,7 +154,8 @@ export const useStore = create<AppState>()((set, get) => ({
   unfold: () => {
     if (get().mode !== 'cutting') return;
     get().settle();
-    if (get().mode === 'cutting') set({ mode: 'revealing', revealedThisSession: true });
+    if (get().mode !== 'cutting') return;
+    set({ mode: 'revealing', firstReveal: !get().revealedThisSession, revealedThisSession: true });
   },
   keepCutting: () => {
     if (get().mode === 'present') set({ mode: 'folding' });

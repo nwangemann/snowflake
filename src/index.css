@@ -388,7 +388,8 @@ button:focus-visible {
   pointer-events: auto;
 }
 
-/* The plain card: rises from the bottom on a phone, a panel at the right on a wide screen. */
+/* The card with the open flake: a bottom sheet on a phone, a panel at the right on a wide screen.
+   It is not modal; the flake behind it still turns. Hidden (swiped down), only its handle stays. */
 .card {
   position: absolute;
   left: 8px;
@@ -396,13 +397,16 @@ button:focus-visible {
   bottom: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   max-height: 40%;
-  padding: 16px;
-  border: 1px solid rgba(255, 244, 230, 0.1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 16px;
+  border: 1px solid var(--hairline);
   border-radius: 14px;
-  background: rgba(32, 25, 30, 0.82);
+  background: var(--panel);
   backdrop-filter: blur(14px);
+  color: var(--ink);
   pointer-events: auto;
   transform: translateY(calc(100% + 16px));
   opacity: 0;
@@ -422,15 +426,173 @@ button:focus-visible {
     opacity 400ms ease-out;
 }
 
+.card[data-dragging='true'] {
+  transition: none;
+}
+
+/* The top of the card: the handle, the name and the words. A drag here moves the card. */
+.card-grip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.card-handle,
+.card-reopen {
+  align-self: center;
+  min-width: 64px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: grab;
+}
+
+.card-handle-bar {
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.card-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.card-meta {
+  margin: 0;
+  font-size: 14px;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+.card-line {
+  margin: 6px 0 0;
+  font-size: 0.95rem;
+}
+
+.card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.card-actions[data-empty='true'] {
+  grid-template-columns: 1fr;
+}
+
 .card-button {
   min-height: 44px;
-  padding: 0 16px;
+  padding: 4px 12px;
   border: 1px solid rgba(255, 244, 230, 0.16);
   border-radius: 999px;
   background: transparent;
-  color: #f3eee8;
+  color: var(--ink);
   font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.15;
   cursor: pointer;
+}
+
+.card-button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.card-button[data-primary='true'] {
+  border-color: transparent;
+  background: var(--amber);
+  color: var(--amber-ink);
+  font-weight: 600;
+}
+
+.card-more summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.card-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.card-more summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+
+.card-more[open] summary::after {
+  rotate: 225deg;
+  translate: 0 2px;
+}
+
+.card-more summary:focus-visible {
+  outline: 2px solid transparent;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--night),
+    0 0 0 4px var(--amber);
+}
+
+.card-more ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-more .card-button {
+  width: 100%;
+}
+
+/* The handle left when the card is swiped down; it brings the card back. */
+.card-reopen {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  min-width: 88px;
+  min-height: 44px;
+  translate: -50% 0;
+  border: 1px solid var(--hairline);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+
+.card-reopen[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 160ms ease-out 240ms;
 }
 
 @media (min-width: 900px), (max-height: 480px) {
@@ -440,9 +602,21 @@ button:focus-visible {
     width: 320px;
     right: 16px;
     bottom: 16px;
-    max-height: none;
+    max-height: calc(100% - 32px);
     transform: translateX(calc(100% + 32px));
   }
+
+  .card-reopen {
+    left: auto;
+    right: calc(16px + 160px);
+    bottom: 16px;
+    translate: 50% 0;
+  }
+}
+
+/* Swiped down, the card leaves downward at every size. */
+.card[data-hidden='true'] {
+  transform: translateY(calc(100% + 32px));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -450,8 +624,11 @@ button:focus-visible {
   .chrome :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock),
   .chrome[data-hidden='true']
     :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock),
-  .card {
+  .card,
+  .card-reopen,
+  .card-reopen[data-open='true'] {
     transition-duration: 0s;
+    transition-delay: 0s;
   }
 }
 
@@ -460,6 +637,14 @@ button:focus-visible {
   .card {
     width: 216px;
     right: 8px;
+    bottom: 8px;
+    max-height: calc(100% - 16px);
+    padding: 0 12px 12px;
+    gap: 8px;
+  }
+
+  .card-reopen {
+    right: calc(8px + 108px);
     bottom: 8px;
   }
 }
@@ -719,6 +904,33 @@ button:focus-visible {
   .options:has(> .pattern-options) {
     width: min(720px, calc(100% - 520px));
   }
+}
+
+/* Menu → About. */
+.menu-about {
+  margin-top: 44px;
+  padding: 0 16px 4px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.menu-about p {
+  margin: 0 0 8px;
+}
+
+.menu-about .menu-about-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.menu-about .menu-about-version {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.menu-about .menu-item {
+  margin: 4px -16px 0;
+  width: calc(100% + 32px);
 }
 
 /* Menu → Points: the five fold orders as flake glyphs. */
