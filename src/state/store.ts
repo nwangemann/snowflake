@@ -19,11 +19,23 @@ import {
 } from '../core/history.ts';
 import type { SymmetryOrder } from '../core/symmetry.ts';
 import type { Stage } from '../scene/Stage.ts';
-import { AUTOSAVE_MS } from './constants.ts';
+import type { StrokeMode } from '../core/stroke.ts';
+import { DEFAULT_SCISSORS_MODE } from '../ui/tools/constants.ts';
+import { AUTOSAVE_MS, SCISSORS_MODE_KEY } from './constants.ts';
 import { loadWork, saveWork } from './db.ts';
 
 export type Mode = 'cutting' | 'revealing' | 'present' | 'folding';
 export type Tool = 'scissors' | 'stamp' | 'pattern';
+
+/** The scissors mode kept from an earlier visit; storage that fails or holds nonsense gives the default. */
+function loadScissorsMode(): StrokeMode {
+  try {
+    const kept = localStorage.getItem(SCISSORS_MODE_KEY);
+    return kept === 'exact' || kept === 'smooth' ? kept : DEFAULT_SCISSORS_MODE;
+  } catch {
+    return DEFAULT_SCISSORS_MODE;
+  }
+}
 
 /** The order the first sheet is folded to. */
 export const DEFAULT_ORDER: SymmetryOrder = 6;
@@ -38,6 +50,8 @@ export interface Discarded {
 export interface AppState {
   mode: Mode;
   tool: Tool;
+  /** How the scissors read a stroke: Smooth fits a clean line, Exact keeps the path as drawn. */
+  scissorsMode: StrokeMode;
   history: History;
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
@@ -63,12 +77,15 @@ export interface AppState {
   dismissNew: () => void;
   setHistory: (history: History) => void;
   setTool: (tool: Tool) => void;
+  /** Sets the scissors mode and keeps it for the next visit. */
+  setScissorsMode: (mode: StrokeMode) => void;
   setMode: (mode: Mode) => void;
 }
 
 export const useStore = create<AppState>()((set, get) => ({
   mode: 'cutting',
   tool: 'scissors',
+  scissorsMode: loadScissorsMode(),
   history: newHistory(DEFAULT_ORDER),
   discarded: null,
   revealedThisSession: false,
@@ -119,6 +136,14 @@ export const useStore = create<AppState>()((set, get) => ({
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
+  setScissorsMode: (scissorsMode) => {
+    set({ scissorsMode });
+    try {
+      localStorage.setItem(SCISSORS_MODE_KEY, scissorsMode);
+    } catch {
+      // Storage that fails only means the choice is not kept.
+    }
+  },
   setMode: (mode) => set({ mode }),
 }));
 

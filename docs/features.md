@@ -9,6 +9,7 @@
 ## Cutting
 
 - Drag across the folded paper with the scissors (the default tool). A thin white line follows your finger or mouse, an amber line shows the cut it will make (a clean line or arc), and the piece that would fall is shaded amber and hatched. Let go and the piece is removed. Draw a closed loop to cut a hole.
+- The options strip has a **Smooth | Exact** switch, and `E` flips it. Smooth tidies the stroke into a clean line or arc; Exact keeps the path as you drew it, wobbles included. The amber preview follows the choice, and it is remembered for your next visit.
 - A stroke that ends in the middle of the paper cuts nothing: the line shakes and fades. The first two times, a hint says "Cut all the way across, or close a loop."
 - When a cut splits the paper in two, "Keep the other piece" appears for a few seconds and swaps which piece stays.
 - The piece a cut removes falls away from the paper: it drifts out, drops down the screen, spins and fades in about a second. With reduced motion it fades in place instead.
@@ -21,7 +22,7 @@
 
 ## Undo, redo and starting again
 
-- The tools, Undo and Redo sit in a bar at the bottom on a phone and in a rail on the left on wide screens or a phone on its side. Every control is at least 44 px. The menu (top left) has New; the other entries are dimmed. `S` picks the scissors and `U` unfolds.
+- The tools, Undo and Redo sit in a bar at the bottom on a phone and in a rail on the left on wide screens or a phone on its side. Every control is at least 44 px. The menu (top left) has New; the other entries are dimmed. `S` picks the scissors, `E` flips Smooth and Exact, and `U` unfolds.
 - Undo and Redo buttons dim when there is nothing to do. `Cmd/Ctrl+Z` undoes, `Shift+Cmd+Z` or `Ctrl+Y` redoes. A quick two-finger tap undoes and a three-finger tap redoes.
 - Undoing a cut fades the removed pieces back onto the paper.
 - New (in the menu) replaces the sheet with a fresh one and offers Undo for eight seconds (the Undo button and `Cmd/Ctrl+Z` bring the old sheet back too).

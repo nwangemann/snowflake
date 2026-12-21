@@ -2,7 +2,7 @@
 
 import type { StrokeMode } from '../../core/stroke.ts';
 
-/** The cutting mode until the Smooth | Exact switch exists. */
+/** The scissors mode on a first visit, before the switch has been used. */
 export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
 
 export const SCISSORS = {

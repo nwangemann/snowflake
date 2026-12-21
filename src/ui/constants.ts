@@ -36,6 +36,12 @@ export const TOOLS: readonly {
   { id: 'pattern', label: 'Patterns', key: 'p', ready: false, hint: '' },
 ];
 
+/** The scissors' two readings of a stroke, in switch order. */
+export const SCISSORS_MODES = [
+  { id: 'smooth', label: 'Smooth' },
+  { id: 'exact', label: 'Exact' },
+] as const;
+
 /** The one-tap random cut; it sits with the tools but is not a tool. */
 export const SURPRISE = { label: 'Surprise', key: 'r', ready: false } as const;
 

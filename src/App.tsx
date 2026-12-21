@@ -17,7 +17,6 @@ import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { Notices } from './ui/Notices.tsx';
 import { Toast } from './ui/Toast.tsx';
-import { DEFAULT_SCISSORS_MODE } from './ui/tools/constants.ts';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, connectStage, useStore } from './state/store.ts';
@@ -103,7 +102,7 @@ export function App() {
         overlay: new ScissorsOverlay(overlay.current, port),
         history: () => useStore.getState().history,
         commit: (source) => useStore.getState().commitCut(source),
-        mode: () => DEFAULT_SCISSORS_MODE,
+        mode: () => useStore.getState().scissorsMode,
         notify: setNotice,
         reducedMotion,
       });
@@ -132,6 +131,10 @@ export function App() {
       const stopToolKeys = attachToolKeys({
         setTool: (tool) => store().setTool(tool),
         unfold: () => store().unfold(),
+        toggleMode: () => {
+          const { tool, scissorsMode, setScissorsMode } = store();
+          if (tool === 'scissors') setScissorsMode(scissorsMode === 'smooth' ? 'exact' : 'smooth');
+        },
         enabled: () =>
           fixture === null &&
           !view.isPlaying() &&
