@@ -42,6 +42,7 @@ export function attachPress(): () => void {
     'pointerdown',
     (event) => {
       if (event.pointerType === 'touch') root.dataset.touch = '';
+      else delete root.dataset.touch;
       if (event.button === 0) press(event.pointerId, pressableAt(event.target));
     },
     options,
@@ -56,16 +57,35 @@ export function attachPress(): () => void {
   window.addEventListener('pointerup', (event) => release(event.pointerId), options);
   // The finger turned out to scroll, or the system took the gesture.
   window.addEventListener('pointercancel', (event) => release(event.pointerId), options);
+  // Ctrl and a click on a Mac opens the context menu, which may keep the `pointerup`. A finger's long
+  // press also asks for the menu, but the finger is still down: its own lift or cancel ends it.
+  window.addEventListener(
+    'contextmenu',
+    () => {
+      if (root.dataset.touch === undefined) releaseAll();
+    },
+    options,
+  );
+  // macOS sends no `keyup` for a key let go while Cmd is down: a press with Cmd is not shown (it
+  // would stay), and Cmd coming up lets go of a key pressed before it.
   window.addEventListener(
     'keydown',
     (event) => {
-      if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+      if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && !event.metaKey) {
         press(event.key, pressableAt(event.target));
       }
     },
     options,
   );
-  window.addEventListener('keyup', (event) => release(event.key), options);
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      if (event.key !== 'Meta') return release(event.key);
+      release(' ');
+      release('Enter');
+    },
+    options,
+  );
   window.addEventListener(
     'blur',
     (event) => {
