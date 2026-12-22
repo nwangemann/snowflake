@@ -266,6 +266,27 @@ describe('chooseSurprise', () => {
     }
   });
 
+  it('cuts the rim of every sheet before it starts to adorn', () => {
+    // A trim or a stamp hung on the rim goes before any other cut while a sheet is being shaped,
+    // so none of these keeps the plain outline it started from (an adorning cut leaves the rim).
+    for (const n of OFFERED_ORDERS) {
+      for (const seed of [11, 23, 37, 41, 59, 73]) {
+        const random = seeded(seed * 1000 + n);
+        let history = newHistory(n);
+        const { plan } = history;
+        const whole = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+        const where = `${n} points, seed ${seed}`;
+        while (surpriseProgress(plan, currentPaper(history), history) < SURPRISE.arc.detail.until) {
+          const found = chooseSurprise(plan, currentPaper(history), random, history);
+          if (typeof found === 'string') throw new Error(`${where}: ${found}`);
+          history = commit(history, found.source);
+        }
+        const kept = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+        expect(kept / whole, where).toBeLessThan(0.99);
+      }
+    }
+  });
+
   it('builds a trim on a pointed sheet without leaving its rim', () => {
     // A trim follows the rim by angle; on a narrow pointed sheet the angle once ran past the fold.
     for (const n of OFFERED_ORDERS) {

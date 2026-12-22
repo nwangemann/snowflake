@@ -29,9 +29,11 @@
 //
 // Candidates that pass are scored (`SURPRISE.score`): how well the cut uses the calmest room, how
 // new its kind and its stamp are to the sheet, and how evenly the cut edges would then lie
-// between the centre and the rim. Two things go before the score once a sheet has a few cuts: a
-// third of the way from centre to rim that has no cut edge yet is cut first, and a third that
-// already holds most of the sheet's cuts is left alone. The rim is cut once at most.
+// between the centre and the rim. Three things go before the score. While a sheet is being shaped
+// and its rim is uncut, a cut in the rim goes before any other, so the silhouette leads. Once a
+// sheet has a few cuts, a third of the way from centre to rim that has no cut edge yet is cut
+// first, and a third that already holds most of the sheet's cuts is left alone, even for the
+// rim's sake. The rim is cut once at most.
 
 import {
   ALL_EDGES,
@@ -920,6 +922,18 @@ function offRim(plan: FoldPlan, shape: StartingShape, at: Vec2): number {
   return Math.abs(Math.hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
 }
 
+/** True when a cut of this kind is in the sheet's rim: a trim, or a stamp hung on the rim. */
+function cutsRim(
+  plan: FoldPlan,
+  shape: StartingShape,
+  source: CutSource,
+  kind: SurpriseKind | null,
+): boolean {
+  if (kind === 'trim') return true;
+  if (kind !== 'edge' || source.tool !== 'stamp') return false;
+  return offRim(plan, shape, [source.placement.x, source.placement.y]) < SURPRISE.palette.onEdge;
+}
+
 /**
  * The kind of cut a stored source is, as Surprise names them; null for a closed outline.
  * `earlier` holds the stamps cut clear of the edges before it.
@@ -998,10 +1012,8 @@ function styleOf(
   for (const cut of cuts) {
     lastKind = kindOf(plan, shape, cut, stamps);
     if (lastKind) counts[lastKind]++;
-    if (lastKind === 'trim') rimCuts++;
+    if (cutsRim(plan, shape, cut, lastKind)) rimCuts++;
     if (cut.tool !== 'stamp') continue;
-    const at: Vec2 = [cut.placement.x, cut.placement.y];
-    if (lastKind === 'edge' && offRim(plan, shape, at) < SURPRISE.palette.onEdge) rimCuts++;
     lastStamp = cut.placement.stamp;
     sizes.set(lastStamp, cut.placement.size);
     if (lastKind !== 'edge') stamps.push(cut.placement);
@@ -1376,6 +1388,8 @@ interface Passed {
   fills: boolean;
   /** True when its middle lies in the sheet's crowded band. */
   crowds: boolean;
+  /** True when it cuts the rim of a sheet that is still being shaped and has no cut there. */
+  shapes: boolean;
   /** The share of the sheet it takes. */
   share: number;
   room: number;
@@ -1434,6 +1448,8 @@ export function chooseSurprise(
   for (const source of cuts) middles[band(...cutCentre(source))]!++;
   const crowded = settled ? middles.findIndex((n) => n >= cuts.length * SURPRISE.crowded) : -1;
   const offCrowd = (x: number, y: number): boolean => band(x, y) !== crowded;
+  // While the sheet is being shaped, its silhouette comes first: the rim is cut before the rest.
+  const rimFirst = stage.p < SURPRISE.arc.shape.until && style.rimCuts === 0;
   const passed: Passed[] = [];
   // Out of time with a cut to offer: build no more. With none yet, the search runs to its end.
   const enough = (): boolean => passed.length > 0 && late();
@@ -1458,6 +1474,7 @@ export function chooseSurprise(
       key,
       fills: lengths.some((length, k) => bare[k] === true && length >= EPS),
       crowds: !offCrowd(...cutCentre(cut.source)),
+      shapes: rimFirst && cutsRim(plan, shape, cut.source, cut.kind),
       share: verdict.share,
       room: Math.min(1, made.use) * (made.calm ?? aim.calm),
       novelty: noveltyOf(style, stage, cut),
@@ -1471,12 +1488,13 @@ export function chooseSurprise(
    */
   const settle = (): Surprise | null => {
     if (passed.length === 0) return null;
-    // A cut away from a crowded band goes before any in it; then one that reaches a bare band
-    // before any that does not; then one of the stage's own size before a smaller one, however
-    // they score.
+    // A cut away from a crowded band goes before any in it; then the first cut in the rim of a
+    // sheet still being shaped before any other; then one that reaches a bare band before any
+    // that does not; then one of the stage's own size before a smaller one, however they score.
     let pool = passed;
     for (const wanted of [
       (p: Passed) => !p.crowds,
+      (p: Passed) => p.shapes,
       (p: Passed) => p.fills,
       (p: Passed) => p.share >= share[0],
     ]) {
