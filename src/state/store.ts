@@ -9,7 +9,7 @@
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
-// is held in `variant`, never in `history`, so nothing dialled is saved or cut. Keep this one
+// is held in `variant`, never in `history`, so nothing dialled is saved or cut. Save this one
 // puts it on the shelf beside the others (`keepBeside`); nothing is replaced, on the shelf or in
 // the work.
 // The twin (`twin`) is a view too: one flag for the open flake, off again whenever a flake opens

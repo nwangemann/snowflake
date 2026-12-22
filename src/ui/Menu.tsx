@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { selectNextShape, useStore } from '../state/store.ts';
-import { ShelfGrid } from './ShelfGrid.tsx';
 import { ShapeThumb } from './ShapeThumb.tsx';
-import { ABOUT_PRIVACY, ARRIVAL_LINE, MENU_ITEMS, NEW_SHEET, SHAPE_CHOICES } from './constants.ts';
+import { ShelfGrid, ShelfRow, ShelfTitle } from './ShelfGrid.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
+import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
 import { playFan } from './fan.ts';
 import { CloseIcon, MenuIcon } from './icons.tsx';
 import { arrowFocus } from './input/arrowFocus.ts';
 import { PointsTile } from './PointsTile.tsx';
 import { Segmented } from './Segmented.tsx';
-import { sound } from './sound.ts';
 import { ESCAPE, tip } from './tips.ts';
-import { useMuted } from './useMuted.ts';
 
 const SHAPES = SHAPE_CHOICES.map(({ id, label }) => ({
   id,
@@ -76,9 +76,9 @@ function NewSheet({ first, done }: { first: Ref<HTMLButtonElement>; done: () => 
  * The menu button and its panel, a modal `<dialog>`: it keeps focus while open, closes on Esc or a
  * tap outside, and hands focus back to the button. It opens on everything a new snowflake needs:
  * the starting shape and a tile for each number of points, drawn as the sheet unfolds, where one
- * tap starts it and closes the panel. Under them, Sound; Shelf, the snowflakes kept on this device
- * (opening one closes the panel); and About, which names the app, says nothing leaves the device
- * and gives the version.
+ * tap starts it and closes the panel. Under them, the newest of the snowflakes saved on this device,
+ * and See all, which shows every one in the same panel (opening one closes it); last, the page's own
+ * sound switch.
  */
 export function Menu() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -86,8 +86,8 @@ export function Menu() {
   /** The first tile has shown, once since the page opened, how its sheet folds. */
   const shown = useRef(false);
   const refreshShelf = useStore((s) => s.refreshShelf);
-  const muted = useMuted();
-  const [view, setView] = useState<'home' | 'shelf' | 'about'>('home');
+  const saved = useStore((s) => (s.shelf?.length ?? 0) > 0);
+  const [view, setView] = useState<'home' | 'shelf'>('home');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.
   useEffect(() => {
@@ -95,16 +95,17 @@ export function Menu() {
   }, [chromeHidden]);
   const close = () => dialog.current?.close();
   const open = () => {
+    void refreshShelf();
     dialog.current?.showModal();
     firstTile.current?.focus();
     if (!shown.current && firstTile.current) playFan(firstTile.current);
     shown.current = true;
   };
-  const back = (
-    <button type="button" className="control menu-item" onClick={() => setView('home')}>
-      Back
-    </button>
-  );
+  /** The button that changed the view goes with it, so the focus moves on: to the first one there. */
+  const show = (next: typeof view, focus: string) => {
+    flushSync(() => setView(next));
+    dialog.current?.querySelector<HTMLElement>(focus)?.focus();
+  };
   return (
     <>
       <button
@@ -136,45 +137,39 @@ export function Menu() {
         >
           <CloseIcon />
         </button>
-        {view === 'about' && (
-          <section aria-label="About" className="menu-about">
-            <p className="menu-about-name">Snowflake</p>
-            <p>{ARRIVAL_LINE}</p>
-            <p>{ABOUT_PRIVACY}</p>
-            <p className="menu-about-version">Version {APP_VERSION}</p>
-            {back}
-          </section>
-        )}
-        {view === 'shelf' && (
-          <section aria-label="Shelf" className="menu-shelf">
-            <p className="menu-heading">Shelf</p>
+        {view === 'shelf' ? (
+          <section aria-labelledby="menu-shelf" className="menu-shelf">
+            <ShelfTitle id="menu-shelf" />
             <ShelfGrid />
-            {back}
+            <button
+              type="button"
+              className="control menu-item"
+              onClick={() => show('home', '.menu-see-all')}
+            >
+              Back
+            </button>
           </section>
-        )}
-        {view === 'home' && (
+        ) : (
           <>
             <NewSheet first={firstTile} done={close} />
-            <ul className="menu-items">
-              {MENU_ITEMS.map(({ id, label }) => (
-                <li key={id}>
+            <section aria-labelledby="menu-saved" className="menu-saved">
+              <div className="menu-saved-head">
+                <ShelfTitle id="menu-saved" />
+                {saved && (
                   <button
                     type="button"
-                    className="control menu-item"
-                    onClick={() => {
-                      if (id === 'sound') {
-                        sound.toggle();
-                        return;
-                      }
-                      if (id === 'shelf') void refreshShelf();
-                      setView(id);
-                    }}
+                    className="control menu-see-all"
+                    onClick={() => show('shelf', '.shelf-flake')}
                   >
-                    {id === 'sound' ? `Sound: ${muted ? 'off' : 'on'}` : label}
+                    {SHELF.seeAll}
                   </button>
-                </li>
-              ))}
-            </ul>
+                )}
+              </div>
+              <ShelfRow />
+            </section>
+            <div className="menu-foot">
+              <SoundToggle />
+            </div>
           </>
         )}
       </dialog>

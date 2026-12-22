@@ -51,16 +51,20 @@ export const SHARE = {
 
 /**
  * The shelf: its pictures are drawn `render` pixels square and kept at `thumb`, which smooths
- * small holes. The words it uses, and the shelf flake's card's.
+ * small holes, and the menu shows the newest `recent` of them. People read "Saved snowflakes", never
+ * "shelf". The words it uses, and the shelf flake's card's.
  */
 export const SHELF = {
   thumb: 256,
   render: 512,
-  empty: 'Every snowflake you unfold is kept here, on this device.',
-  noStorage: 'This browser is not keeping your snowflakes.',
+  recent: 4,
+  title: 'Saved snowflakes',
+  seeAll: 'See all',
+  empty: 'Every snowflake you unfold is saved here, on this device.',
+  noStorage: 'This browser is not saving your snowflakes.',
   remove: 'Delete',
   back: 'Back to your paper',
-  deleted: 'Deleted from the shelf.',
+  deleted: 'Deleted.',
   removeFailed: 'The snowflake could not be deleted.',
   /**
    * A new flake's picture is drawn this long after its reveal ends, once the card has risen,
@@ -226,13 +230,6 @@ export const NEW_SHEET = {
   action: 'start a new snowflake',
 } as const;
 
-/** The menu's items under the tiles; Shelf and About open a view of their own in the panel. */
-export const MENU_ITEMS = [
-  { id: 'sound', label: 'Sound' },
-  { id: 'shelf', label: 'Shelf' },
-  { id: 'about', label: 'About' },
-] as const;
-
 /** The three starting sheets, in the order of their switch, with what each is called. */
 export const SHAPE_CHOICES = [
   { id: 'plain', label: 'Plain' },
@@ -272,14 +269,14 @@ export const TWIN_LABEL = 'Twin';
 
 /**
  * The points dial under More (S10.1): the open flake's cuts shown at each offered order, under a
- * cross-fade of `fadeMs`. Keep this one puts the order on show on the shelf; the paper being
+ * cross-fade of `fadeMs`. Save this one puts the order on show on the shelf; the paper being
  * cut is not replaced.
  */
 export const DIAL = {
   fadeMs: 350,
   label: 'Points',
-  keep: 'Keep this one',
-  kept: 'Kept on your shelf.',
+  keep: 'Save this one',
+  kept: 'Saved.',
   /** Said when an order that cannot be made for this flake is pressed. */
   refused: (n: number): string => `This one falls apart at ${n} points.`,
 } as const;
@@ -337,11 +334,8 @@ export const PICTURE = {
   revokeMs: 60_000,
 } as const;
 
-/** The arrival words (S8.4), shown under the paper until the first cut and repeated in About. */
+/** The arrival words (S8.4), shown under the paper until the first cut. */
 export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
-
-/** About, under the name and the arrival line. */
-export const ABOUT_PRIVACY = 'Everything you make stays on this device.';
 
 /** Shown alone when the browser cannot draw the paper (no WebGL). */
 export const NO_WEBGL_LINE =

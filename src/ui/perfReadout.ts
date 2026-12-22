@@ -1,7 +1,7 @@
 // The `?perf` readout: a few small lines under the top row with how the stage is drawing over
 // the last second (frames a second, the time between frames and each frame's own work, average
 // and worst after ≤), the last frame's draw calls and triangles, and the main thread's long
-// tasks (over 50 ms) where the browser reports them. It reads the stage's frame record a few
+// tasks (over 50 ms) where the browser reports them; and the app's version. It reads the stage's frame record a few
 // times a second and draws nothing per frame itself; it exists only when the URL asks for it.
 
 import type { FrameStats } from '../scene/frameStats.ts';
@@ -76,7 +76,7 @@ export function attachPerfReadout(host: HTMLElement, stats: FrameStats): () => v
   const update = (): void => {
     const now = performance.now();
     while (long.length > 0 && now - long[0]!.end > PERF_READOUT.windowMs) long.shift();
-    let text = readStats(stats, now);
+    let text = `${readStats(stats, now)} · v${APP_VERSION}`;
     if (observer) {
       const worst = long.reduce((m, t) => Math.max(m, t.duration), 0);
       text += `\n${long.length} long tasks${long.length > 0 ? ` (≤${Math.round(worst)} ms)` : ''}`;

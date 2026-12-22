@@ -772,10 +772,53 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   font-size: 1rem;
 }
 
-.menu .menu-items {
+/* The saved snowflakes under the tiles: a heading with their number, See all, and the newest in a
+   row. Then the foot, with the sound switch at its end. */
+.menu-saved,
+.menu-foot {
   margin-top: 8px;
   padding-top: 4px;
   border-top: 1px solid var(--hairline);
+}
+
+.menu-saved-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.menu .menu-saved-head .menu-title {
+  padding: 0 4px;
+}
+
+.menu-count {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-see-all {
+  padding: 0 12px;
+  font-size: 0.85rem;
+}
+
+.shelf-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.shelf-recent {
+  width: 100%;
+  padding: 4px;
+  border-radius: 14px;
+}
+
+.menu-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
 }
 
 /* The controls that belong to cutting fade out for the reveal and back in after.
@@ -1486,44 +1529,9 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 }
 
-/* Menu → About. */
-.menu-about {
-  padding: 44px 16px 4px;
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-
-.menu .menu-about p {
-  margin: 0 0 8px;
-}
-
-.menu-about .menu-about-name {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.menu-about .menu-about-version {
-  color: var(--ink-soft);
-  font-size: 0.8rem;
-}
-
-.menu-about .menu-item {
-  margin: 4px -16px 0;
-  width: calc(100% + 32px);
-}
-
-.menu .menu-heading {
-  margin: 0 0 4px;
-  padding: 14px 48px 14px 4px;
-  color: var(--ink-soft);
-  font-size: 0.8rem;
-  line-height: 1.25;
-}
-
-/* Menu → Shelf: a wider panel; the grid scrolls inside it, between its heading and Back. */
+/* Every saved snowflake: a wider panel; the grid scrolls inside it, between its heading and Back. */
 .menu[data-view='shelf'] {
   width: min(560px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
 }
 
 .menu[data-view='shelf'][open] {
@@ -1535,6 +1543,11 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Its heading stands beside the close button, as high as it. */
+.menu .menu-shelf .menu-title {
+  padding: 8px 48px 12px 4px;
 }
 
 .menu .shelf-grid {
@@ -1568,9 +1581,10 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   aspect-ratio: 1;
 }
 
-.shelf-empty {
-  margin: 0;
-  padding: 8px 16px 16px;
+.menu .shelf-empty {
+  padding: 0 4px 8px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
   line-height: 1.4;
 }
 

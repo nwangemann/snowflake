@@ -38,7 +38,7 @@ const today = (): string => dateText(Date.now());
  * paper being cut), Delete, and Back to your paper. A flake on the shelf shows the date it was first
  * unfolded, any other today's. Points under More shows the same cuts folded to each offered order,
  * the flake staying open: the name, the number, Share, the pictures, the drawing and the template
- * all follow the order on show. Keep this one puts the order on show on the shelf with its picture
+ * all follow the order on show. Save this one puts the order on show on the shelf with its picture
  * and is dimmed once it is there; the paper being cut is never replaced by the dial. An order the
  * cuts cannot make is dimmed. Twin under More shows or hides a second, ice-blue copy of the flake
  * behind it; the pictures include it while it shows, the drawing, the template, the link and the
