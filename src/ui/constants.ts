@@ -18,7 +18,6 @@ export const TOAST = {
 export const REPLACED = {
   new: 'Started a new one.',
   shelf: 'Your other paper was put away.',
-  points: 'Kept. This one is your paper now.',
 } as const;
 
 /** What the page says when a shared link or a shelf flake did not open. */
@@ -157,15 +156,14 @@ export const CARD_MORE = ['Twin'] as const;
 
 /**
  * The points dial under More (S10.1): the open flake's cuts shown at each offered order, under a
- * cross-fade of `fadeMs`. Keep this one makes the order on show the visitor's paper and puts it
- * on the shelf; the same item then takes that back.
+ * cross-fade of `fadeMs`. Keep this one puts the order on show on the shelf; the paper being
+ * cut is not replaced.
  */
 export const DIAL = {
   fadeMs: 350,
   label: 'Points',
   keep: 'Keep this one',
-  undo: 'Undo keep',
-  kept: 'Kept on your shelf. This is your paper now.',
+  kept: 'Kept on your shelf.',
   /** Said when an order that cannot be made for this flake is pressed. */
   refused: (n: number): string => `This one falls apart at ${n} points.`,
 } as const;

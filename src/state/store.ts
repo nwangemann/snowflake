@@ -9,8 +9,8 @@
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
-// is held in `variant`, never in `history`, so nothing dialled is saved or kept. Keep this one
-// makes it the work, and the work it displaces can be brought back, as after a new sheet.
+// is held in `variant`, never in `history`, so nothing dialled is saved or cut. Keep this one
+// puts it on the shelf (`keepOnShelf`); the work is not replaced.
 
 import { create } from 'zustand';
 import { decode } from '../core/codec.ts';
@@ -105,11 +105,11 @@ function loadIntroSeen(): boolean {
 export const DEFAULT_ORDER: SymmetryOrder = 6;
 
 /**
- * The work that "Start a new one", Keep cutting on a shelf flake, or Keep this one on a dialled
- * order replaced; kept so Undo can bring it back.
+ * The work that "Start a new one", or Keep cutting on a shelf flake, replaced; kept so the
+ * toast's Undo can bring it back.
  */
 export interface Discarded {
-  by: 'new' | 'shelf' | 'points';
+  by: 'new' | 'shelf';
   before: History;
   /** The history it was replaced with; Undo applies only while this is still current. */
   after: History;
@@ -186,12 +186,6 @@ export interface AppState {
    * was cut). Changes nothing that is saved. An order that cannot be offered is not shown.
    */
   showOrder: (n: SymmetryOrder) => Promise<void>;
-  /**
-   * Keep this one: the dialled order becomes the visitor's work and stays open. The work it
-   * replaces can be brought back (`undoNew`). Returns the document kept, or null when no other
-   * order is on show.
-   */
-  keepVariant: () => FlakeDocument | null;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
@@ -232,10 +226,7 @@ export interface AppState {
    * starts a new one and offers Undo. The same order does nothing.
    */
   setPoints: (n: SymmetryOrder) => void;
-  /**
-   * Brings back the sheet that was replaced, if what replaced it is still the current one: in the
-   * cutting view, and for Keep this one also while the flake is still open.
-   */
+  /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
   undoNew: () => void;
   /** Lets go of the replaced sheet (the toast ran out). */
   dismissNew: () => void;
@@ -365,17 +356,6 @@ export const useStore = create<AppState>()((set, get) => ({
     if (n === source.doc.n) set({ variant: null });
     else if (made) set({ variant: made });
   },
-  keepVariant: () => {
-    const { variant, history } = get();
-    if (!dialOpen(get()) || !variant) return null;
-    set({
-      ...dialOff(),
-      history: variant,
-      discarded: { by: 'points', before: history, after: variant },
-      firstReveal: false,
-    });
-    return variant.doc;
-  },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
     if (get().mode !== 'present' || get().origin !== 'work') return;
@@ -492,10 +472,8 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   undoNew: () => {
     const { discarded, history } = get();
-    if (!discarded || discarded.after !== history) return;
-    const { mode } = get();
-    if (mode === 'cutting' || (mode === 'present' && discarded.by === 'points'))
-      set({ ...dialOff(), history: discarded.before, discarded: null });
+    if (get().mode === 'cutting' && discarded && discarded.after === history)
+      set({ history: discarded.before, discarded: null });
   },
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),

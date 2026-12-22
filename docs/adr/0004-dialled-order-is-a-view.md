@@ -12,20 +12,20 @@ The card of an open snowflake offers the same cuts folded to 4, 5, 6, 8 or 12 po
 - The order on show is held in its own store field, `variant`, beside `history`. It is a replayed history like any other, but nothing that saves, keeps or cuts reads it. It exists only while the visitor's own flake is open, and every action that leaves or replaces that flake clears it in the same update.
 - The stage and the card show `variant ?? history`. The card's name, number, link, pictures, drawing and print template follow what is shown.
 - Every order is warped from the flake's own document, never from another order.
-- One action, Keep this one, makes the order on show the work: `history` takes the variant and the history it replaces is held for Undo, as a replaced sheet is. The kept flake also goes on the shelf, where the first one already is, having been unfolded.
-- Undo puts the first paper back as the work. It does not take the kept flake off the shelf.
+- Keep this one puts the order on show on the shelf, with its picture, as a flake of its own. It does not replace the work: `history` and the saved copy stay as they were, and the order stays on show.
+- A kept order is cut the way any shelf flake is: opened from the shelf, then Keep cutting, which offers the displaced paper back.
 - An order whose document fails its check or its replay, comes apart more than the flake's own, or leaves next to nothing of the sheet is not offered for that flake.
 - A flake opened from the shelf or from a link has no dial. Its card is a fixed, short list of actions, and the visitor's own paper is held aside while it shows.
 
 ## Why
 
 - Dialling is looking. If the dialled document were the history, the next autosave would write it over the paper the visitor cut, and dialling back could not restore it.
-- With the view outside the history, the rule "what is saved is what was cut" needs no exception: only a press on Keep this one changes the work, and that press can be undone.
-- Keeping makes the flake the work, not only a shelf entry, so that what the card shows after the press is what Keep cutting folds up. The paper it replaces is never lost: it was unfolded, so it is on the shelf, and Undo brings it back for as long as the kept one is untouched.
-- Leaving the kept flake on the shelf after Undo means no path through the dial deletes anything from the shelf.
+- With the view outside the history, the rule "what is saved is what was cut" needs no exception: nothing the dial does changes the work.
+- Keeping adds to the shelf and replaces nothing, so it needs no Undo and cannot lose a paper. The one way a flake becomes the work stays the shelf's Keep cutting, which already offers the displaced paper back.
+- No path through the dial deletes anything from the shelf.
 
 ## Consequences
 
 - Code that acts on the open flake must choose between `history` (the work) and `variant ?? history` (what is seen). The card and the conductor are the only readers of the second.
 - The four other orders are replayed while More is open, which costs a replay each (the same work as opening the flake) in slices that leave the page responsive.
-- Dialling from a kept flake starts from the kept document, so going back to the first order by the dial does not give the first flake; Undo does.
+- After Keep this one the card still shows the kept order, but Keep cutting folds up the paper as it was cut, not the kept order.

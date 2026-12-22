@@ -15,8 +15,7 @@ function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
 
 /**
  * The messages that offer Undo for a few seconds, counted while the cutting view shows them.
- * After the paper was replaced (by a new sheet, a shelf flake kept to cut, or a dialled order
- * that was kept) the message goes
+ * After the paper was replaced (by a new sheet, or a shelf flake kept to cut) the message goes
  * sooner when the new paper is cut or replaced, since the old one can then no longer be put
  * back; looking at a shelf flake meanwhile keeps it. After a flake was deleted from the shelf,
  * Undo puts it back.

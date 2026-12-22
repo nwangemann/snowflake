@@ -38,8 +38,8 @@ const today = (): string => dateText(Date.now());
  * paper being cut), Delete, and Back to your paper. A flake on the shelf shows the date it was first
  * unfolded, any other today's. Points under More shows the same cuts folded to each offered order,
  * the flake staying open: the name, the number, Share, the pictures, the drawing and the template
- * all follow the order on show, and nothing of it is saved until Keep this one, which makes it
- * the visitor's paper and puts it on the shelf (the same item then takes it back). An order the
+ * all follow the order on show. Keep this one puts the order on show on the shelf with its picture
+ * and is dimmed once it is there; the paper being cut is never replaced by the dial. An order the
  * cuts cannot make is dimmed. The dimmed item under More does nothing yet.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
@@ -49,11 +49,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const history = useStore((s) => s.variant ?? s.history);
   const dialled = history !== work;
   const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));
-  const kept = useStore((s) => s.discarded?.by === 'points' && s.discarded.after === s.history);
   const prepareOrders = useStore((s) => s.prepareOrders);
   const showOrder = useStore((s) => s.showOrder);
-  const keepVariant = useStore((s) => s.keepVariant);
-  const undoNew = useStore((s) => s.undoNew);
   const { doc } = history;
   const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
@@ -73,6 +70,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const empty = doc.cuts.length === 0;
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
+  const keeps = useStore((s) => s.shelf !== null);
+  const onShelf = useStore((s) => s.shelf?.some((flake) => flake.id === id) ?? false);
   const madeAt = useStore(
     (s) => s.opened?.createdAt ?? s.shelf?.find((flake) => flake.id === id)?.createdAt,
   );
@@ -154,15 +153,9 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   };
 
   const keepThisOne = () => {
-    if (kept) {
-      undoNew();
-      setMessage(null);
-      return;
-    }
-    const keptDoc = keepVariant();
-    if (!keptDoc) return;
-    setMessage({ text: DIAL.kept });
-    void keepShown(snapshot, keptDoc);
+    if (!dialled || onShelf) return;
+    setMessage({ text: keeps ? DIAL.kept : SHELF.noStorage });
+    if (keeps) void keepShown(snapshot, doc);
   };
 
   const share = async () => {
@@ -312,10 +305,10 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
                   type="button"
                   ref={keepOrder}
                   className="card-button"
-                  aria-disabled={!dialled && !kept}
+                  aria-disabled={!dialled || onShelf}
                   onClick={keepThisOne}
                 >
-                  {kept ? DIAL.undo : DIAL.keep}
+                  {DIAL.keep}
                 </button>
               </li>
               <li>
