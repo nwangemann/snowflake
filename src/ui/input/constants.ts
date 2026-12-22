@@ -22,3 +22,6 @@ export const INPUT = {
    */
   skipSwallowMs: 1000,
 } as const;
+
+/** Undo and Redo held down: the first repeat comes after `afterMs`, then one every `everyMs`. */
+export const HOLD = { afterMs: 400, everyMs: 140 } as const;

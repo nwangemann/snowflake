@@ -617,11 +617,18 @@ export class Stage {
 
   /**
    * Lets the pieces a cut removed fall away from the top of the stack (they fade in place
-   * with reduced motion). Call it after `setPaper` shows the paper without them.
+   * with reduced motion, and are gone sooner when `quick`). Call it after `setPaper` shows the paper without them.
    */
-  dropScraps(pieces: Region[], reduced: boolean): void {
+  dropScraps(pieces: Region[], reduced: boolean, quick = false): void {
     if (!this.plan || pieces.length === 0) return;
-    this.scraps.drop(pieces, this.plan, this.paperGroup.rotation.z, this.topHeight(), reduced);
+    this.scraps.drop(
+      pieces,
+      this.plan,
+      this.paperGroup.rotation.z,
+      this.topHeight(),
+      reduced,
+      quick,
+    );
     this.invalidate();
   }
 
@@ -629,13 +636,14 @@ export class Stage {
    * Undo: shows the pieces fading back in on the paper as it was, then resolves. The caller
    * then calls `setPaper` with the paper that includes them, which takes their place.
    */
-  returnScraps(pieces: Region[]): Promise<void> {
+  returnScraps(pieces: Region[], quick = false): Promise<void> {
     if (!this.plan) return Promise.resolve();
     const done = this.scraps.fadeIn(
       pieces,
       this.plan,
       this.paperGroup.rotation.z,
       this.topHeight(),
+      quick,
     );
     this.invalidate();
     return done;

@@ -60,6 +60,8 @@ export const motion = {
   /** The card rises from the bottom over this long. */
   cardMs: 400,
   controlEase: 'ease-out',
+  /** The arrow of Undo and Redo is drawn along its curve once, over this long, on a press. */
+  arrowSweepMs: 160,
 } as const;
 
 /** Blur behind panels, in pixels. */

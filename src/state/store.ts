@@ -19,8 +19,6 @@ import { create } from 'zustand';
 import { decode } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import {
-  canRedo,
-  canUndo,
   commit,
   hasUserCuts,
   hasWork,
@@ -180,6 +178,8 @@ export interface AppState {
   /** Set when a flake could not be opened; the interface says so and clears it. */
   linkProblem: LinkProblem | null;
   discarded: Discarded | null;
+  /** True while Undo or Redo is held and repeats: each step shows its pieces only briefly. */
+  stepping: boolean;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
   revealedThisSession: boolean;
   /** True when the reveal now showing is this flake's first: the card adds its once-only line. */
@@ -193,6 +193,7 @@ export interface AppState {
   commitCut: (source: CutSource, tried?: TriedCut) => void;
   undo: () => void;
   redo: () => void;
+  setStepping: (on: boolean) => void;
   /** Replaces the last cut with the same source keeping the other piece (`keep: 1`). */
   keepOther: () => void;
   /** The Unfold button: from cutting, starts the reveal. */
@@ -362,6 +363,7 @@ export const useStore = create<AppState>()((set, get) => ({
   deleted: null,
   linkProblem: null,
   discarded: null,
+  stepping: false,
   revealedThisSession: false,
   firstReveal: false,
   restored: false,
@@ -500,16 +502,14 @@ export const useStore = create<AppState>()((set, get) => ({
   dismissDelete: () => set({ deleted: null }),
   clearLinkProblem: () => set({ linkProblem: null }),
   undo: () => {
-    const { history: h, discarded, mode } = get();
-    if (mode !== 'cutting') return;
-    // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back
-    // (before it would take a starting shape off the new one).
-    if (!hasUserCuts(h) && discarded && discarded.after === h) get().undoNew();
-    else set({ history: undo(h) });
+    if (get().mode !== 'cutting') return;
+    if (undoBringsBack(get())) get().undoNew();
+    else set({ history: undo(get().history) });
   },
   redo: () => {
     if (get().mode === 'cutting') set({ history: redo(get().history) });
   },
+  setStepping: (stepping) => set({ stepping }),
   keepOther: () => {
     if (get().mode !== 'cutting') return;
     const h = get().history;
@@ -566,8 +566,20 @@ export const useStore = create<AppState>()((set, get) => ({
   setMode: (mode) => set({ mode }),
 }));
 
-export const selectCanUndo = (s: AppState): boolean => canUndo(s.history);
-export const selectCanRedo = (s: AppState): boolean => canRedo(s.history);
+/**
+ * Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back (before
+ * it would take a starting shape off the new one).
+ */
+const undoBringsBack = (s: AppState): boolean =>
+  s.discarded?.after === s.history && !hasUserCuts(s.history);
+
+/**
+ * How many steps Undo can take on this sheet. A starting shape is a cut, so it is one of them;
+ * bringing the old sheet back is one step, whatever that sheet holds.
+ */
+export const selectUndoSteps = (s: AppState): number =>
+  undoBringsBack(s) ? 1 : s.history.doc.cuts.length;
+export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
 
 /** The history the visitor's own work replays to, or undefined when there is none to use. */
 async function ownHistory(live: () => boolean): Promise<History | null | undefined> {

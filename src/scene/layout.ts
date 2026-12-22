@@ -22,6 +22,19 @@ export const BARS = {
  */
 export const MUTE_PLACE = { left: 60, right: 16, rightBesideUnfold: 124 } as const;
 
+/**
+ * Undo and Redo, in CSS pixels: a joined pair at the top left, each half `width` × `height`, `left`
+ * from the screen's edge on wide screens and `leftOnSide` on a phone on its side (clear of the rail,
+ * which starts higher there); in a phone's bottom bar each is `widthInBar` wide.
+ */
+export const HISTORY_PAIR = {
+  width: 52,
+  height: 48,
+  left: 60,
+  leftOnSide: 80,
+  widthInBar: 56,
+} as const;
+
 /** Smallest supported viewport, in CSS pixels. */
 export const MIN_VIEWPORT = { width: 320, height: 480 } as const;
 
@@ -303,6 +316,8 @@ export const SCRAPS = {
   spin: 3,
   reducedFade: 0.2,
   returnFade: 0.25,
+  /** Either way while Undo or Redo is held and repeats: each step is over before the next. */
+  quick: 0.12,
   /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbours. */
   lift: 1.5,
   /** The hidden piece that keeps the pieces' shader built: a triangle this long a side. */

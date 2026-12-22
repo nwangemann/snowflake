@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** One inline icon: a 24 px box drawn with the app's own 1.75 px round stroke, never filled. */
+/** One inline icon: a 24 px box drawn with the app's own 1.75 px round stroke, and at most one filled accent. */
 function Icon({ children }: { children: ReactNode }) {
   return (
     <svg
@@ -48,15 +48,31 @@ export const SurpriseIcon = () => (
   </Icon>
 );
 
+/**
+ * A scrap of paper flying back along a curved arrow. The curve runs from the scrap to the head and
+ * counts as 1 long, so a press can draw it on (`sweepArrow` in `Bar.tsx`). The scrap is the glyph's
+ * filled accent: it empties when there is nothing to do.
+ */
+const FlyingScrap = () => (
+  <>
+    <path data-arrow="curve" pathLength="1" d="M17.5 11.5C16 5.8 8.6 4.6 4.4 9.8" />
+    <path data-arrow="head" d="M4 4.6v5.6h5.6" />
+    <path d="M12.8 15l7.2-1.6 1.4 6.8-4.9 1.3-2.7-1.9z" fill="currentColor" />
+  </>
+);
+
 export const UndoIcon = () => (
   <Icon>
-    <path d="M8.5 6.5 4 11l4.5 4.5M4 11h9a5 5 0 0 1 0 10H9" />
+    <FlyingScrap />
   </Icon>
 );
 
+/** Undo's mirror: the scrap flies off again. */
 export const RedoIcon = () => (
   <Icon>
-    <path d="M15.5 6.5 20 11l-4.5 4.5M20 11h-9a5 5 0 0 0 0 10h4" />
+    <g transform="matrix(-1 0 0 1 24 0)">
+      <FlyingScrap />
+    </g>
   </Icon>
 );
 

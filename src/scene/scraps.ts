@@ -28,6 +28,8 @@ interface Scrap {
   kind: Kind;
   /** Frame time of the first step, in milliseconds; negative until then. */
   start: number;
+  /** Seconds from the first step to the last. */
+  life: number;
   /** World position at the start. */
   x: number;
   y: number;
@@ -40,6 +42,12 @@ interface Scrap {
   /** The mesh's turn about z that matches the paper group's, before any spin. */
   base: Quaternion;
 }
+
+const LIFE: Readonly<Record<Kind, number>> = {
+  fall: SCRAPS.duration,
+  fade: SCRAPS.reducedFade,
+  return: SCRAPS.returnFade,
+};
 
 const spinTurn = new Quaternion();
 const between = (range: readonly [number, number] | readonly number[]): number =>
@@ -78,26 +86,47 @@ export class Scraps {
 
   /**
    * Starts the pieces (paper coordinates of wedge 0) falling. `angle` is the paper group's
-   * turn about z, `lift` the height of the top layer in the stack.
+   * turn about z, `lift` the height of the top layer in the stack. `quick`: gone in
+   * `SCRAPS.quick` seconds, for a step of a held Redo.
    */
-  drop(pieces: Region[], plan: FoldPlan, angle: number, lift: number, reduced: boolean): void {
-    this.add(pieces, plan, angle, lift, reduced ? 'fade' : 'fall');
+  drop(
+    pieces: Region[],
+    plan: FoldPlan,
+    angle: number,
+    lift: number,
+    reduced: boolean,
+    quick = false,
+  ): void {
+    this.add(pieces, plan, angle, lift, reduced ? 'fade' : 'fall', quick);
   }
 
   /**
-   * Fades the pieces in over `returnFade` seconds, in place, after clearing anything still
+   * Fades the pieces in over `returnFade` seconds (`quick`: `SCRAPS.quick`), in place, after clearing anything still
    * falling. Resolves when they are fully in, or when `clear` ends it early.
    */
-  fadeIn(pieces: Region[], plan: FoldPlan, angle: number, lift: number): Promise<void> {
+  fadeIn(
+    pieces: Region[],
+    plan: FoldPlan,
+    angle: number,
+    lift: number,
+    quick = false,
+  ): Promise<void> {
     this.clear();
-    this.add(pieces, plan, angle, lift, 'return');
+    this.add(pieces, plan, angle, lift, 'return', quick);
     if (this.scraps.length === 0) return Promise.resolve();
     return new Promise((resolve) => {
       this.resolveReturn = resolve;
     });
   }
 
-  private add(pieces: Region[], plan: FoldPlan, angle: number, lift: number, kind: Kind): void {
+  private add(
+    pieces: Region[],
+    plan: FoldPlan,
+    angle: number,
+    lift: number,
+    kind: Kind,
+    quick: boolean,
+  ): void {
     const largest = pieces
       .map((region) => ({ region, area: regionArea(region) }))
       .toSorted((a, b) => b.area - a.area)
@@ -127,6 +156,7 @@ export class Scraps {
         mesh,
         kind,
         start: -1,
+        life: quick ? SCRAPS.quick : LIFE[kind],
         x,
         y,
         vx: Math.cos(away) * speed,
@@ -171,22 +201,22 @@ export class Scraps {
 
   /** Poses a piece at t seconds; true when it has finished. */
   private pose(scrap: Scrap, t: number): boolean {
-    const { mesh, kind } = scrap;
+    const { mesh, kind, life } = scrap;
     if (kind === 'return') {
-      mesh.material.opacity = Math.min(1, t / SCRAPS.returnFade);
-      return t >= SCRAPS.returnFade;
+      mesh.material.opacity = Math.min(1, t / life);
+      return t >= life;
     }
     if (kind === 'fade') {
-      mesh.material.opacity = Math.max(0, 1 - t / SCRAPS.reducedFade);
-      return t >= SCRAPS.reducedFade;
+      mesh.material.opacity = Math.max(0, 1 - t / life);
+      return t >= life;
     }
     mesh.position.x = scrap.x + scrap.vx * t;
     mesh.position.y = scrap.y + scrap.vy * t - 0.5 * SCRAPS.gravity * t * t;
     spinTurn.setFromAxisAngle(scrap.axis, scrap.rate * t);
     mesh.quaternion.multiplyQuaternions(spinTurn, scrap.base);
-    const fadeStart = SCRAPS.duration - SCRAPS.fadeTail;
-    mesh.material.opacity = t <= fadeStart ? 1 : Math.max(0, 1 - (t - fadeStart) / SCRAPS.fadeTail);
-    return t >= SCRAPS.duration;
+    const tail = Math.min(SCRAPS.fadeTail, life);
+    mesh.material.opacity = Math.min(1, Math.max(0, (life - t) / tail));
+    return t >= life;
   }
 
   /** Removes every piece at once, ending a return fade early. */

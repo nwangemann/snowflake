@@ -304,8 +304,33 @@ button[aria-disabled='true'] .icon * {
   justify-content: space-around;
 }
 
+/* Undo and Redo are held as well as tapped: a long press must not select or call up a menu. Their
+   labels always show, since they count the steps. */
 .history {
-  gap: 4px;
+  padding-left: 7px;
+  border-left: 1px solid var(--hairline);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.history .control {
+  width: var(--pair-width-in-bar);
+  height: var(--pair-height);
+  gap: 0;
+  padding: 0;
+  border-radius: 14px;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history .label {
+  display: block;
+}
+
+.step-count::before {
+  content: '\200a\00b7\200a';
 }
 
 .options {
@@ -891,9 +916,33 @@ button[aria-disabled='true'] .icon * {
 
   .history {
     position: absolute;
-    top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
-    left: calc(var(--safe-left) + var(--mute-left));
+    top: calc(var(--safe-top) + max(0px, (var(--row) - var(--pair-height)) / 2));
+    left: calc(var(--safe-left) + var(--pair-left));
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    /* One pill; the lines are drawn, not borders, so each half keeps its full size. */
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    background:
+      linear-gradient(var(--hairline), var(--hairline)) center / 1px 100% no-repeat,
+      var(--panel);
+    backdrop-filter: blur(14px);
     pointer-events: auto;
+  }
+
+  .history .control {
+    width: var(--pair-width);
+  }
+
+  /* The label sits a little toward the middle line, clear of the pill's round ends. */
+  .history .control:first-child {
+    padding-left: 2px;
+    border-radius: 999px 0 0 999px;
+  }
+
+  .history .control:last-child {
+    padding-right: 2px;
+    border-radius: 0 999px 999px 0;
   }
 
   .options {
@@ -948,8 +997,7 @@ button[aria-disabled='true'] .icon * {
     display: block;
   }
 
-  .tools .control,
-  .history .control {
+  .tools .control {
     min-height: 56px;
     min-width: 56px;
     /* Not a pill: its curve would run through the ends of the label. */
@@ -972,6 +1020,10 @@ button[aria-disabled='true'] .icon * {
 @media (max-height: 479px) {
   .app {
     --row: var(--bar-options);
+  }
+
+  .history {
+    left: calc(var(--safe-left) + var(--pair-left-on-side));
   }
 
   .options {

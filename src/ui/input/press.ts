@@ -5,6 +5,12 @@
 //
 // On a device with both, a touch also leaves `:hover` on the control until the mouse next moves, so
 // the root carries `data-touch` from a touch until the mouse is back, and nothing hovers meanwhile.
+//
+// A control hears its own press as `PRESS_START` and `PRESS_END`, for whatever lasts as long as it.
+
+/** Sent to a control as it is pressed, and once nothing holds it any more. They do not bubble. */
+export const PRESS_START = 'pressstart';
+export const PRESS_END = 'pressend';
 
 /** What takes the pressed look; the style sheet's "Control states" section covers the same. */
 const PRESSABLE = 'button, .card-more summary';
@@ -12,27 +18,37 @@ const PRESSABLE = 'button, .card-more summary';
 const pressableAt = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element ? target.closest<HTMLElement>(PRESSABLE) : null;
 
+const letGo = (el: HTMLElement): void => {
+  delete el.dataset.pressed;
+  el.dispatchEvent(new Event(PRESS_END));
+};
+
 /** Listens on the window; returns a function that stops and lets go of anything still held. */
 export function attachPress(): () => void {
   /** What each pointer (by id) or key (by name) holds down. */
   const held = new Map<number | string, HTMLElement>();
   const root = document.documentElement;
 
+  const isHeld = (el: HTMLElement): boolean => [...held.values()].includes(el);
   const press = (by: number | string, el: HTMLElement | null): void => {
     release(by);
     if (!el) return;
+    const already = isHeld(el);
     held.set(by, el);
+    if (already) return;
     el.dataset.pressed = '';
+    el.dispatchEvent(new Event(PRESS_START));
   };
   const release = (by: number | string): void => {
     const el = held.get(by);
     if (!el) return;
     held.delete(by);
-    if (![...held.values()].includes(el)) delete el.dataset.pressed;
+    if (!isHeld(el)) letGo(el);
   };
   const releaseAll = (): void => {
-    for (const el of held.values()) delete el.dataset.pressed;
+    const all = new Set(held.values());
     held.clear();
+    for (const el of all) letGo(el);
   };
 
   const listeners = new AbortController();
@@ -67,25 +83,21 @@ export function attachPress(): () => void {
     options,
   );
   // macOS sends no `keyup` for a key let go while Cmd is down: a press with Cmd is not shown (it
-  // would stay), and Cmd coming up lets go of a key pressed before it.
+  // would stay), and Cmd going down lets go of a key pressed before it.
   window.addEventListener(
     'keydown',
     (event) => {
+      if (event.key === 'Meta') {
+        release(' ');
+        release('Enter');
+      }
       if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && !event.metaKey) {
         press(event.key, pressableAt(event.target));
       }
     },
     options,
   );
-  window.addEventListener(
-    'keyup',
-    (event) => {
-      if (event.key !== 'Meta') return release(event.key);
-      release(' ');
-      release('Enter');
-    },
-    options,
-  );
+  window.addEventListener('keyup', (event) => release(event.key), options);
   window.addEventListener(
     'blur',
     (event) => {

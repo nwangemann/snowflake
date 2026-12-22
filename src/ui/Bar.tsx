@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { selectCanRedo, selectCanUndo, useStore } from '../state/store.ts';
-import { SURPRISE, SURPRISE_MISS, TOOLS } from './constants.ts';
+import { motion } from '../design/tokens.ts';
+import { selectRedoSteps, selectUndoSteps, useStore } from '../state/store.ts';
+import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS } from './constants.ts';
 import {
   PatternIcon,
   RedoIcon,
@@ -9,6 +10,8 @@ import {
   SurpriseIcon,
   UndoIcon,
 } from './icons.tsx';
+import { attachHoldRepeat } from './input/holdRepeat.ts';
+import { PRESS_START } from './input/press.ts';
 
 const act = () => useStore.getState();
 
@@ -30,6 +33,74 @@ function missFrames(reduced: boolean): Keyframe[] {
 
 const TOOL_ICONS = { scissors: ScissorsIcon, stamp: StampIcon, pattern: PatternIcon } as const;
 
+const HISTORY = {
+  undo: { label: 'Undo', Glyph: UndoIcon, steps: selectUndoSteps },
+  redo: { label: 'Redo', Glyph: RedoIcon, steps: selectRedoSteps },
+} as const;
+
+/** The glyph's arrow is drawn once along its curve, the head appearing as the line reaches it. */
+function sweepArrow(button: HTMLElement): void {
+  const timing = { duration: motion.arrowSweepMs, easing: motion.controlEase };
+  button
+    .querySelector('[data-arrow="curve"]')
+    ?.animate({ strokeDasharray: '1', strokeDashoffset: [1, 0] }, timing);
+  button
+    .querySelector('[data-arrow="head"]')
+    ?.animate({ opacity: [0, 0, 1], offset: [0, ARROW_HEAD_FROM, 1] }, timing);
+}
+
+/**
+ * Undo or Redo. A tap takes one step, a hold goes on until it is let go, nothing is left, or Undo
+ * has brought back the sheet that New replaced (that sheet's own cuts take another press). The
+ * label counts the steps there are once there is more than one.
+ */
+function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
+  const { label, Glyph, steps } = HISTORY[action];
+  const count = useStore(steps);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = ref.current;
+    if (!button) return;
+    const enabled = () => act().mode === 'cutting' && steps(act()) > 0;
+    const onPress = () => {
+      if (enabled() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        sweepArrow(button);
+      }
+    };
+    button.addEventListener(PRESS_START, onPress);
+    const stop = attachHoldRepeat(button, {
+      enabled,
+      step: () => {
+        if (!enabled()) return false;
+        const sheet = act().history.papers[0];
+        act()[action]();
+        return act().history.papers[0] === sheet && enabled();
+      },
+      repeating: (on) => act().setStepping(on),
+    });
+    return () => {
+      button.removeEventListener(PRESS_START, onPress);
+      stop();
+    };
+  }, [action, steps]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="control"
+      aria-label={label}
+      aria-description={count > 1 ? `${count} steps` : undefined}
+      aria-disabled={count === 0}
+    >
+      <Glyph />
+      <span className="label" aria-hidden="true">
+        {label}
+        {count > 1 && <span className="step-count">{count}</span>}
+      </span>
+    </button>
+  );
+}
+
 /**
  * The tools and Undo / Redo. A bottom bar on a phone, a left rail on a wide screen or a phone on
  * its side (the style sheet moves it; Undo and Redo then sit at the top left beside the menu).
@@ -37,13 +108,6 @@ const TOOL_ICONS = { scissors: ScissorsIcon, stamp: StampIcon, pattern: PatternI
  */
 export function Bar() {
   const tool = useStore((s) => s.tool);
-  const canUndo = useStore(selectCanUndo);
-  const canRedo = useStore(selectCanRedo);
-  const discarded = useStore((s) => s.discarded);
-  const history = useStore((s) => s.history);
-  // Straight after "New" with work on the old sheet, Undo brings the old sheet back. A starting
-  // shape is a cut, so Undo takes it off too.
-  const undoable = canUndo || discarded?.after === history;
   // A Surprise tap that cut nothing shakes its button; a tap while it shakes starts it again.
   const misses = useStore((s) => s.surpriseMisses);
   const surprise = useRef<HTMLButtonElement>(null);
@@ -93,30 +157,8 @@ export function Bar() {
         </button>
       </div>
       <div className="history">
-        <button
-          type="button"
-          className="control tool"
-          aria-label="Undo"
-          aria-disabled={!undoable}
-          onClick={() => undoable && act().undo()}
-        >
-          <UndoIcon />
-          <span className="label" aria-hidden="true">
-            Undo
-          </span>
-        </button>
-        <button
-          type="button"
-          className="control tool"
-          aria-label="Redo"
-          aria-disabled={!canRedo}
-          onClick={() => canRedo && act().redo()}
-        >
-          <RedoIcon />
-          <span className="label" aria-hidden="true">
-            Redo
-          </span>
-        </button>
+        <HistoryButton action="undo" />
+        <HistoryButton action="redo" />
       </div>
     </nav>
   );

@@ -1,6 +1,7 @@
 // The conductor: the one place the store, the stage and the tools are wired together.
 // - It shows the store's paper on the stage whenever the history changes: a single cut made lets
-//   its pieces fall, a single cut taken back fades them in first, a new fold order cross-fades.
+//   its pieces fall, a single cut taken back fades them in first (both briskly while Undo or Redo
+//   is held), a new fold order cross-fades.
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
 //   ends in the open flake (`present`), the fold-back in `cutting` (the store's `foldedBack`). A
 //   flake opened from the shelf (`opening` to `present`) is shown open at once.
@@ -31,8 +32,9 @@ import type { DragFocus, Tool } from './tools/tool.ts';
 export interface StagePort {
   setPaper: (region: Region, plan: FoldPlan) => void;
   crossfade: (ms: number) => void;
-  dropScraps: (pieces: Region[], reduced: boolean) => void;
-  returnScraps: (pieces: Region[]) => Promise<void>;
+  /** `quick`: over before the next step of a held Undo or Redo. */
+  dropScraps: (pieces: Region[], reduced: boolean, quick: boolean) => void;
+  returnScraps: (pieces: Region[], quick: boolean) => Promise<void>;
   playReveal: (kind: RevealKind) => Promise<void>;
   beginPresent: () => void;
   /** Shows a paper as an open flake at once, with no reveal. */
@@ -141,7 +143,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
     const change = changeBetween(prev.history, state.history);
     if (change?.kind === 'undo' && change.pieces.length > 0) {
       fading = true;
-      void stage.returnScraps(change.pieces).then(() => {
+      void stage.returnScraps(change.pieces, state.stepping).then(() => {
         if (mine !== ticket) return;
         fading = false;
         show(useStore.getState().history);
@@ -149,7 +151,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
       return;
     }
     show(state.history);
-    if (change) stage.dropScraps(change.pieces, deps.reducedMotion());
+    if (change) stage.dropScraps(change.pieces, deps.reducedMotion(), state.stepping);
   };
 
   const play = (mode: Mode, revealedBefore: boolean): void => {

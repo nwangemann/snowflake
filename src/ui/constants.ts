@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
 import { controlStates } from '../design/tokens.ts';
-import { BARS, MUTE_PLACE } from '../scene/layout.ts';
+import { BARS, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
 
@@ -88,7 +88,7 @@ export const PERF_READOUT = {
 } as const;
 
 /**
- * The bar sizes and the sound switch's place as CSS custom properties, so the style sheet and the
+ * The bar sizes and the places of Undo and Redo and the sound switch as CSS custom properties, so the style sheet and the
  * paper's fit share one source.
  */
 export const BAR_VARS = {
@@ -96,6 +96,11 @@ export const BAR_VARS = {
   '--bar-options': `${BARS.options}px`,
   '--bar-rail': `${BARS.leftRail}px`,
   '--bar-top': `${BARS.top}px`,
+  '--pair-width': `${HISTORY_PAIR.width}px`,
+  '--pair-height': `${HISTORY_PAIR.height}px`,
+  '--pair-left': `${HISTORY_PAIR.left}px`,
+  '--pair-left-on-side': `${HISTORY_PAIR.leftOnSide}px`,
+  '--pair-width-in-bar': `${HISTORY_PAIR.widthInBar}px`,
   '--mute-left': `${MUTE_PLACE.left}px`,
   '--mute-right': `${MUTE_PLACE.right}px`,
   '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
@@ -164,6 +169,9 @@ export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
  * `dip` instead, over the same time.
  */
 export const SURPRISE_MISS = { distance: 6, times: 2, ms: 240, dip: 0.4 } as const;
+
+/** As the arrow of Undo or Redo is drawn, its head starts to show this share of the way through. */
+export const ARROW_HEAD_FROM = 0.5;
 
 /** What the dock says, once a sheet, when Surprise finds nothing more to cut, and for how long. */
 export const SURPRISE_READY = { text: 'This one is ready. Unfold it.', ms: 6000 } as const;
