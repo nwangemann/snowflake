@@ -26,6 +26,12 @@ function seeded(seed: number): Random {
   };
 }
 
+/** A clock that is past the budget every time it is read. */
+function alwaysLate(): () => number {
+  let now = 0;
+  return () => (now += SURPRISE.budgetMs * 2);
+}
+
 /** The farthest point of a paper from the centre. */
 function reachOf(paper: Region): number {
   let far = 0;
@@ -373,6 +379,68 @@ describe('chooseSurprise', () => {
     expect(surpriseProgress(history.plan, paper, history)).toBeGreaterThanOrEqual(0.75);
     const next = chooseSurprise(history.plan, paper, random, history);
     expect(typeof next, String(next)).not.toBe('string');
+  });
+
+  it('looks further when a full cut refuses every candidate of a round', () => {
+    // With no allowance for the hair a full cut's clean-up moves the rim by, some candidates on
+    // this sheet pass when they are compared and are refused once cut in full; others stand.
+    const random = seeded(37 * 1000 + 8);
+    let history = newHistory(8);
+    const CUTS = 7;
+    while (history.doc.cuts.length < CUTS) {
+      const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+      if (typeof found === 'string') throw new Error(`no cut: ${found}`);
+      history = commit(history, found.source);
+    }
+    const paper = currentPaper(history);
+    const guards: { drift: number } = SURPRISE.guards;
+    const allowed = guards.drift;
+    guards.drift = 0;
+    try {
+      for (let seed = 1; seed <= 3; seed++) {
+        const found = chooseSurprise(history.plan, paper, seeded(seed), history);
+        if (typeof found === 'string') throw new Error(`seed ${seed}: ${found}`);
+        expect(surpriseRefusal(history.plan, paper, found.source, history)).toBeNull();
+      }
+    } finally {
+      guards.drift = allowed;
+    }
+  });
+
+  it('says a full sheet is ready however late its clock runs', () => {
+    // The sheet is tapped until a search finds nothing. A clock that is past the budget at every
+    // reading must not turn that answer into anything else.
+    const random = seeded(59 * 1000 + 5);
+    let history = newHistory(5);
+    for (let tap = 0; tap < 40; tap++) {
+      const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+      if (typeof found === 'string') break;
+      history = commit(history, found.source);
+    }
+    const paper = currentPaper(history);
+    let full = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const unhurried = chooseSurprise(history.plan, paper, seeded(seed), history);
+      const hurried = chooseSurprise(history.plan, paper, seeded(seed), {
+        doc: history.doc,
+        now: alwaysLate(),
+      });
+      if (unhurried !== 'ready') continue;
+      full++;
+      expect(hurried, `seed ${seed}`).toBe('ready');
+    }
+    expect(full).toBeGreaterThan(0);
+  });
+
+  it('cuts a fresh sheet however late its clock runs', () => {
+    for (const n of OFFERED_ORDERS) {
+      const history = newHistory(n);
+      const found = chooseSurprise(history.plan, currentPaper(history), seeded(n), {
+        doc: history.doc,
+        now: alwaysLate(),
+      });
+      expect(typeof found, `${n} points: ${String(found)}`).toBe('object');
+    }
   });
 
   it('takes less with each cut the further a sheet is on its arc', () => {

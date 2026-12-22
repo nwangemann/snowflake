@@ -6,7 +6,7 @@
 // says the sheet is ready, the screen keeps that answer (`SurpriseDeps.held`): the chooser draws
 // sizes and turns at random, so a second asking might still find a small cut, and a sheet that
 // was called ready would be cut again. Held taps do not ask the chooser at all. The choice is
-// given a clock, so it stops building candidates at its time budget.
+// given a clock, so once it has a cut to offer it stops building candidates at its time budget.
 
 import { currentPaper, hasUserCuts, type History } from '../../core/history.ts';
 import type { CutSource } from '../../core/document.ts';
@@ -96,8 +96,8 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
       doc: history.doc,
       now: clock,
     });
-    if (typeof found === 'string') {
-      deps.miss(found === 'ready');
+    if (found === 'ready') {
+      deps.miss(true);
       return false;
     }
     if (deps.reducedMotion()) {

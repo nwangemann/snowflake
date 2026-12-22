@@ -25,7 +25,7 @@
 // stamps, large stamps; a cut takes a few percent), Detail (smaller stamps, patches, rows) and
 // Adorn (small stamps, small patches and rows, each taking very little). An adorning cut is
 // cosmetic by rule: it leaves the reach and the rim as they are and drops nothing but itself.
-// When nothing more fits, the answer is `'ready'`.
+// When nothing more fits, the answer is `'ready'`: the only answer besides a cut.
 //
 // Candidates that pass are scored (`SURPRISE.score`): how well the cut uses the calmest room, how
 // new its kind and its stamp are to the sheet, and how evenly the cut edges would then lie
@@ -97,7 +97,7 @@ export const SURPRISE = {
   sweep: 12,
   /** The cut is drawn evenly from this many of the best-scored candidates. */
   best: 3,
-  /** Given a clock, a choice builds no more candidates after this many milliseconds. */
+  /** Given a clock, a choice with a candidate builds no more after this many milliseconds. */
   budgetMs: 24,
   /** What a candidate's score is made of (the weights sum to 1). */
   score: { room: 0.4, novelty: 0.3, balance: 0.3 },
@@ -852,9 +852,9 @@ function cornerNear(
 export interface SurpriseContext {
   readonly doc: FlakeDocument;
   /**
-   * A clock in milliseconds (`performance.now` in the app). With one, a choice stops building
-   * candidates at `SURPRISE.budgetMs` and takes the best it has; without one it builds them all,
-   * and the same random source always gives the same cut.
+   * A clock in milliseconds (`performance.now` in the app). With one, a choice that has a
+   * candidate stops building more at `SURPRISE.budgetMs` and takes the best it has; without one
+   * it builds them all, and the same random source always gives the same cut.
    */
   readonly now?: () => number;
 }
@@ -1361,15 +1361,17 @@ export function surpriseRefusal(
 }
 
 /**
- * Why Surprise made no cut: `'ready'` when the sheet has had its cuts (it is at its floor, or
- * nothing that would add to it fits any more), `'none'` when a choice was cut short by its clock
- * before it found a cut.
+ * Why Surprise made no cut: the sheet has had its cuts. It is at its floor, or a search that ran
+ * to its end found nothing that would add to it. A clock never gives this answer: it only ends a
+ * search that already has a cut to offer.
  */
-export type NoSurprise = 'ready' | 'none';
+export type NoSurprise = 'ready';
 
 /** A candidate every guard let through, with what its score is made of. */
 interface Passed {
   cut: Surprise;
+  /** Its source as text: two candidates with the same one are the same cut. */
+  key: string;
   /** True when it puts a cut edge in a band of the sheet that had none. */
   fills: boolean;
   /** True when its middle lies in the sheet's crowded band. */
@@ -1387,10 +1389,13 @@ interface Passed {
  * (`surpriseProgress`, `surpriseStage`) sets the kinds' weights and the share a cut takes. A few
  * targets are drawn from the calm part of the paper (`surpriseMap`); candidates are built at them
  * in turn, each of a kind drawn by its weight on this sheet and sized to the room; those a guard
- * (`GUARD`) refuses are dropped, the rest scored, and one of the best is the answer. A cut
- * smaller than the stage asks for is taken only when none of the stage's size passes. `context`
- * is the document the paper came from (and a clock, if the choice is to keep to its time
- * budget); `range`, when given, replaces the share of the sheet the arc would hold a cut to.
+ * (`GUARD`) refuses are dropped, the rest scored, and one of the best is cut in full and judged
+ * again. A cut smaller than the stage asks for is taken only when none of the stage's size
+ * passes. The search goes on, through fresh targets and then the last sweep, until a cut passes
+ * in full or the sweep is done: only then is the answer `'ready'`. `context` is the document the
+ * paper came from (and a clock, if the choice is to keep to its time budget: once a candidate
+ * has passed, no more are built after `SURPRISE.budgetMs`; a search with none yet runs on);
+ * `range`, when given, replaces the share of the sheet the arc would hold a cut to.
  */
 export function chooseSurprise(
   plan: FoldPlan,
@@ -1430,6 +1435,10 @@ export function chooseSurprise(
   const crowded = settled ? middles.findIndex((n) => n >= cuts.length * SURPRISE.crowded) : -1;
   const offCrowd = (x: number, y: number): boolean => band(x, y) !== crowded;
   const passed: Passed[] = [];
+  // Out of time with a cut to offer: build no more. With none yet, the search runs to its end.
+  const enough = (): boolean => passed.length > 0 && late();
+  // The sources a full cut was refused for: built again, they are not judged again.
+  const spent = new Set<string>();
   /** Builds one candidate of a kind at a target and keeps it if every guard lets it through. */
   const attempt = (aim: Aim, built: SurpriseKind, spot?: RowSpot): void => {
     const made = spot ? rowCandidate({ ...aim, rows: [spot] }, random) : BUILD[built](aim, random);
@@ -1438,12 +1447,15 @@ export function chooseSurprise(
     const { cut } = made;
     cut.kind = kindOf(plan, shape, cut.source, style.stamps) ?? built;
     if (cut.kind === style.lastKind) return;
+    const key = JSON.stringify(cut.source);
+    if (spent.has(key)) return;
     const onPaper = built === 'interior' || built === 'row';
     const verdict = judge(ground, cut.source, onPaper, true);
     if (verdict.refused) return;
     const lengths = spreadOf(verdict.outline);
     passed.push({
       cut,
+      key,
       fills: lengths.some((length, k) => bare[k] === true && length >= EPS),
       crowds: !offCrowd(...cutCentre(cut.source)),
       share: verdict.share,
@@ -1453,72 +1465,81 @@ export function chooseSurprise(
       score: 0,
     });
   };
-  let rounds = 0;
-  for (; rounds < SURPRISE.rounds && passed.length === 0 && !late(); rounds++) {
+  /**
+   * The answer among the candidates that passed, or null when a full cut is refused for each of
+   * them. They are then forgotten, and the search goes on without them.
+   */
+  const settle = (): Surprise | null => {
+    if (passed.length === 0) return null;
+    // A cut away from a crowded band goes before any in it; then one that reaches a bare band
+    // before any that does not; then one of the stage's own size before a smaller one, however
+    // they score.
+    let pool = passed;
+    for (const wanted of [
+      (p: Passed) => !p.crowds,
+      (p: Passed) => p.fills,
+      (p: Passed) => p.share >= share[0],
+    ]) {
+      const kept = pool.filter(wanted);
+      if (kept.length > 0) pool = kept;
+    }
+    // Balance is compared among the candidates: the most even outcome scores 1, the least 0.
+    let least = Infinity;
+    let top = -Infinity;
+    for (const p of pool) {
+      least = Math.min(least, p.even);
+      top = Math.max(top, p.even);
+    }
+    const weights = SURPRISE.score;
+    for (const p of pool) {
+      const balance = top - least > EPS ? (p.even - least) / (top - least) : 1;
+      p.score = weights.room * p.room + weights.novelty * p.novelty + weights.balance * balance;
+    }
+    const ranked = pool.toSorted((p, q) => q.score - p.score);
+    // One of the best, drawn evenly; out of time, the best. It is then cut in full, as the paper
+    // will be: if the clean-up makes a guard refuse it after all, the next best is tried, and
+    // after the stage's own size the smaller cuts. The same source is cut in full once.
+    const first = late() ? 0 : Math.floor(random() * Math.min(SURPRISE.best, ranked.length));
+    const rest = passed.filter((p) => !pool.includes(p));
+    for (const { cut, key } of [...ranked.splice(first, 1), ...ranked, ...rest]) {
+      if (spent.has(key)) continue;
+      const onPaper = cut.kind === 'interior' || cut.kind === 'row';
+      if (!judge(ground, cut.source, onPaper, false).refused) return cut;
+      spent.add(key);
+    }
+    passed.length = 0;
+    return null;
+  };
+  for (let round = 0; round < SURPRISE.rounds; round++) {
     const aims: { aim: Aim; kinds: [SurpriseKind, number][] }[] = [];
     for (let t = 0; t < SURPRISE.targets; t++) {
       // The first round aims at a bare band, if the sheet has one; none at a crowded band.
-      const among = rounds === 0 && bare.includes(true) ? inBare : offCrowd;
+      const among = round === 0 && bare.includes(true) ? inBare : offCrowd;
       const picked = pickTarget(map, random, SURPRISE.calm, among);
       const aim = picked && takeAim(common, paper, most, picked);
       const kinds = aim ? kindsAt(aim) : [];
       if (aim && kinds.length > 0) aims.push({ aim, kinds });
     }
-    for (let i = 0; i < SURPRISE.candidates && aims.length > 0 && !late(); i++) {
+    for (let i = 0; i < SURPRISE.candidates && aims.length > 0 && !enough(); i++) {
       const { aim, kinds } = aims[i % aims.length]!;
       attempt(aim, drawKind(kinds, random));
     }
+    const cut = settle();
+    if (cut) return cut;
   }
   // The last sweep: where the paper has the most room, whatever was cut there last.
-  if (passed.length === 0 && rounds === SURPRISE.rounds && !late()) {
-    let rowsTried = false;
-    for (const picked of mostRoom(map, SURPRISE.sweep)) {
-      if (late()) break;
-      const aim = takeAim(common, paper, most, picked);
-      for (const [kind] of kindsAt(aim)) {
-        if (kind !== 'row') attempt(aim, kind);
-        else if (!rowsTried) for (const spot of rows) attempt(aim, kind, spot);
-        if (kind === 'row') rowsTried = true;
-      }
+  let rowsTried = false;
+  for (const picked of mostRoom(map, SURPRISE.sweep)) {
+    if (enough()) break;
+    const aim = takeAim(common, paper, most, picked);
+    for (const [kind] of kindsAt(aim)) {
+      if (kind !== 'row') attempt(aim, kind);
+      else if (!rowsTried) for (const spot of rows) attempt(aim, kind, spot);
+      if (kind === 'row') rowsTried = true;
     }
   }
-  // A cut away from a crowded band goes before any in it; then one that reaches a bare band
-  // before any that does not; then one of the stage's own size before a smaller one, however
-  // they score.
-  let pool = passed;
-  for (const wanted of [
-    (p: Passed) => !p.crowds,
-    (p: Passed) => p.fills,
-    (p: Passed) => p.share >= share[0],
-  ]) {
-    const kept = pool.filter(wanted);
-    if (kept.length > 0) pool = kept;
-  }
-  // Balance is compared among the candidates: the most even outcome scores 1, the least 0.
-  let least = Infinity;
-  let top = -Infinity;
-  for (const p of pool) {
-    least = Math.min(least, p.even);
-    top = Math.max(top, p.even);
-  }
-  const weights = SURPRISE.score;
-  for (const p of pool) {
-    const balance = top - least > EPS ? (p.even - least) / (top - least) : 1;
-    p.score = weights.room * p.room + weights.novelty * p.novelty + weights.balance * balance;
-  }
-  const ranked = pool.toSorted((p, q) => q.score - p.score);
-  // One of the best, drawn evenly; out of time, the best. It is then cut in full, as the paper
-  // will be: if the clean-up makes a guard refuse it after all, the next best is tried, and
-  // after the stage's own size the smaller cuts.
-  const first = late() ? 0 : Math.floor(random() * Math.min(SURPRISE.best, ranked.length));
-  const order = [...ranked.splice(first, 1), ...ranked, ...passed.filter((p) => !pool.includes(p))];
-  for (const { cut } of order) {
-    const onPaper = cut.kind === 'interior' || cut.kind === 'row';
-    if (!judge(ground, cut.source, onPaper, false).refused) return cut;
-  }
-  // Nothing fits, even where the paper has the most room: the sheet has had its cuts. Only a
-  // choice its clock cut short is worth asking again.
-  return late() ? 'none' : 'ready';
+  // Nothing fits, even where the paper has the most room: the sheet has had its cuts.
+  return settle() ?? 'ready';
 }
 
 /** The dotted arc the arrival cue sweeps: across the corner at the end of the A edge. */
