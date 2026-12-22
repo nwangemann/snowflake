@@ -1,31 +1,44 @@
 // Surprise: one random cut that always changes the paper and never lets go of a fold. A pure
 // chooser: it takes a random source (`Math.random` in the app, a seeded one in tests), builds
-// up to `SURPRISE.tries` candidates and returns the first that passes the checks.
+// up to `SURPRISE.tries` candidates and returns the first that passes the guards, or says why
+// there is none.
 //
 // Every candidate is aimed. The calm map (`calm.ts`) says how much room each part of the paper
 // has; a target is drawn from the calmest part, and one kind of cut is built there, sized so that
 // it reaches over at most `SURPRISE.fill` of the room and so leaves a bridge to the cuts round it:
 // a stamp on the target, a stamp on the nearest fold edge or rim, a notch in the nearest fold
 // edge, a trim across a rim corner near by, or a pattern patch on the target.
+//
+// The guards (`GUARD`) keep a sheet a flake however often Surprise is tapped. They are shares of
+// the starting sheet, not of what is left: what one cut takes, what falls loose with it, the paper
+// left, the sheet's reach and rim, the join, and the bridge beside the cut. A round or pointed
+// sheet is judged against itself. When the paper left is why nothing passes, the answer is
+// `'ready'`: the sheet has had its cuts.
 
 import {
   ALL_EDGES,
   EDGE,
   SHEET_EDGES,
+  bridgeBeside,
   calmMap,
   clearance,
   cutCentre,
   nearestOn,
+  outlineReach,
+  paperOutline,
   pickTarget,
+  rimLength as rimKept,
+  shortestFoldRun,
   type CalmMap,
+  type Outline,
 } from './calm.ts';
 import { EPS } from './constants.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
 import { removalOf } from './document.ts';
-import { applyCut, containsPoint, joined, regionArea } from './paper.ts';
+import { applyCut, containsPoint, joined, regionArea, sheetRegion, toRings } from './paper.ts';
 import type { Region } from './paper.ts';
 import { MOTIFS, type PatternSpec } from './patterns.ts';
-import { sheetMarks, sheetRim, startingShape, type StartingShape } from './shapes.ts';
+import { shapeSource, sheetMarks, sheetRim, startingShape, type StartingShape } from './shapes.ts';
 import {
   placeStamp,
   stampOutline,
@@ -42,9 +55,25 @@ export type SurpriseKind = (typeof SURPRISE_KINDS)[number];
 export const SURPRISE = {
   /** How many candidates are tried before giving up. */
   tries: 12,
-  /** The share of the current paper's area a cut may take away. */
-  minShare: 0.015,
-  maxShare: 0.12,
+  /** The share of the starting sheet's area one cut may take: the least and the most. */
+  share: [0.004, 0.06],
+  /** What a cut must leave true of the paper. Shares are of the starting sheet. */
+  guards: {
+    /** The most that may fall only because it was cut loose, beyond what was drawn. */
+    loose: 0.015,
+    /** The least paper left after a cut. */
+    floor: 0.5,
+    /** A cut that leaves less paper than `from` is a finishing touch: it takes this share. */
+    finishing: { from: 0.6, share: [0.01, 0.025] },
+    /** The farthest paper point from the centre, as a share of the sheet's. */
+    reach: 0.9,
+    /** The share of the sheet's rim length that is still paper. */
+    rim: 0.35,
+    /** The narrowest bridge of paper a cut may leave beside it. */
+    bridge: 0.02,
+    /** A cut this close to an edge runs into it: no bridge lies between them. */
+    touch: 2e-4,
+  },
   /** Candidate kinds and their weights (they sum to 1). */
   weights: { interior: 0.25, edge: 0.2, notch: 0.25, trim: 0.1, pattern: 0.2 },
   /** The calm map the candidates are aimed by (`calm.ts`). */
@@ -268,7 +297,8 @@ function trimCandidate(aim: Aim, random: Random): Surprise | null {
   if (Math.min(alongFold, alongRim) < SURPRISE.trimFloor) return null;
   const p: Vec2 = [at[0] * (1 - alongFold / far), at[1] * (1 - alongFold / far)];
   // The rim is followed by angle, so the end lies on a round sheet's arc as on a straight side.
-  const turn = alongRim / far;
+  // The turn stays inside the wedge: on a narrow sheet the run would pass the other fold.
+  const turn = Math.min(alongRim / far, aim.plan.omega * SURPRISE.trimSide);
   const angle = atA ? turn : aim.plan.omega - turn;
   const q = polar(sheetRim(aim.plan, aim.shape)(angle), angle);
   // Carry both ends a little past the paper's edge so the line cuts clean through.
@@ -454,32 +484,258 @@ function candidate(
 
 const RANK = { whole: 0, pairs: 1, loose: 2 } as const;
 
+/** The least and the most of the starting sheet one cut may take. */
+export type ShareRange = readonly [least: number, most: number];
+
+/** What the guards compare a paper with: the sheet it started as. */
+interface Sheet {
+  area: number;
+  /** The farthest point from the centre. */
+  reach: number;
+  /** The length of its rim. */
+  rim: number;
+}
+
+const sheets = new Map<string, Sheet>();
+
+/** The starting sheet of this plan and shape, measured once and shared. */
+function startingSheet(plan: FoldPlan, shape: StartingShape): Sheet {
+  const key = `${plan.n}:${shape}`;
+  const known = sheets.get(key);
+  if (known) return known;
+  let paper = sheetRegion(plan);
+  const source = shapeSource(plan.n, shape);
+  if (source) paper = applyCut(plan, paper, removalOf(source, paper), { keep: source.keep }).paper;
+  const outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet);
+  const sheet = { area: regionArea(paper), reach: outlineReach(outline), rim: rimKept(outline) };
+  sheets.set(key, sheet);
+  return sheet;
+}
+
+/** A paper as the guards see it, every measure a share of its starting sheet. */
+export interface Standing {
+  /** The paper's area over the sheet's. */
+  left: number;
+  /** Its farthest point over the sheet's. */
+  reach: number;
+  /** The length of the sheet's rim that is still paper, over the whole rim. */
+  rim: number;
+  /** The shortest stretch of paper crossing a fold line (Infinity when none does). */
+  crossing: number;
+}
+
+/** What one cut does to a paper, as the guards see it. */
+export interface CutMeasure {
+  /** The narrowest bridge the cut leaves beside it (Infinity when none is near). */
+  bridge: number;
+  /** False when the cut left the paper as it was. */
+  changed: boolean;
+  /** The share of the sheet it took. */
+  share: number;
+  /** The share that fell only because it was cut loose. */
+  loose: number;
+  /** The paper before and after it. */
+  before: Standing;
+  after: Standing;
+  /** How the paper was joined, and is after it: 0 whole, 1 in pairs, 2 loose. */
+  rankBefore: number;
+  rankAfter: number;
+  /** The share one cut may take at this point of the sheet. */
+  range: ShareRange;
+}
+
+/** The share a cut may take when it leaves less paper than the finishing band's start. */
+function finishingRange(range: ShareRange): ShareRange {
+  const { share } = SURPRISE.guards.finishing;
+  return [Math.min(range[0], share[0]), Math.min(range[1], share[1])];
+}
+
 /**
- * One random cut for this paper, or null if none of the tries qualified. Each try aims at a calm
- * part of the paper (`surpriseMap`) and builds one kind of cut there, sized to the room. A
- * candidate qualifies when it changes the paper, leaves it no looser than it was and takes
- * between `minShare` and `maxShare` of its area. `context` is the document the paper came from.
+ * The guards, one small check each: true when the cut may be made. The reach and the rim are held
+ * to their limit or, on a paper already past it, to where they are: a sheet the person has cut
+ * down is not made worse, and is not refused every cut either.
+ */
+export const GUARD = {
+  /** The bridge of paper beside the cut is not hair-thin. */
+  bridge: (m: Pick<CutMeasure, 'bridge'>) => m.bridge >= SURPRISE.guards.bridge,
+  /** The cut changes the paper. */
+  changed: (m: Pick<CutMeasure, 'changed'>) => m.changed,
+  /** The cut is ambitious enough to see. */
+  least: (m: Pick<CutMeasure, 'share' | 'after' | 'range'>) =>
+    m.share >=
+    (m.after.left < SURPRISE.guards.finishing.from ? finishingRange(m.range) : m.range)[0],
+  /** The cut is never a chunk. */
+  most: (m: Pick<CutMeasure, 'share' | 'range'>) => m.share <= m.range[1],
+  /** Half the sheet stays. */
+  floor: (m: Pick<CutMeasure, 'after'>) => m.after.left >= SURPRISE.guards.floor,
+  /** Below the finishing band's start only finishing touches are made. */
+  finishing: (m: Pick<CutMeasure, 'share' | 'after' | 'range'>) =>
+    m.after.left >= SURPRISE.guards.finishing.from || m.share <= finishingRange(m.range)[1],
+  /** Nothing is lopped off: little falls beyond what was drawn. */
+  loose: (m: Pick<CutMeasure, 'loose'>) => m.loose <= SURPRISE.guards.loose,
+  /** The flake keeps its size. */
+  reach: (m: Pick<CutMeasure, 'before' | 'after'>) =>
+    m.after.reach >= Math.min(SURPRISE.guards.reach, m.before.reach) - EPS,
+  /** The silhouette stays recognisable. */
+  rim: (m: Pick<CutMeasure, 'before' | 'after'>) =>
+    m.after.rim >= Math.min(SURPRISE.guards.rim, m.before.rim) - EPS,
+  /** No hair of paper is left crossing a fold line, where it would join the cut's two halves. */
+  crossing: (m: Pick<CutMeasure, 'before' | 'after'>) =>
+    m.after.crossing >= Math.min(SURPRISE.guards.bridge, m.before.crossing) - EPS,
+  /** One continuous piece: never looser than before. */
+  joined: (m: Pick<CutMeasure, 'rankBefore' | 'rankAfter'>) => m.rankAfter <= m.rankBefore,
+} as const;
+
+export type SurpriseGuard = keyof typeof GUARD;
+
+/** The guards the paper left decides: when one of them refused, the sheet is ready. */
+const PAPER_LEFT: readonly SurpriseGuard[] = ['floor', 'finishing'];
+
+/** How a paper stands against its sheet. `outline` is the paper's, if it is already made. */
+function standingOf(
+  plan: FoldPlan,
+  paper: Region,
+  shape: StartingShape,
+  sheet: Sheet,
+  outline: Outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet),
+): Standing {
+  return {
+    left: regionArea(paper) / sheet.area,
+    reach: outlineReach(outline) / sheet.reach,
+    rim: rimKept(outline) / sheet.rim,
+    crossing: shortestFoldRun(outline, SURPRISE.guards.touch),
+  };
+}
+
+/** The paper a cut is judged on, measured once for every candidate. */
+interface Ground {
+  plan: FoldPlan;
+  paper: Region;
+  shape: StartingShape;
+  sheet: Sheet;
+  outline: Outline;
+  before: Standing;
+  rankBefore: number;
+  range: ShareRange;
+}
+
+/**
+ * The first guard that refuses this cut, or null when it may be made. The cheap guards come
+ * first: the bridge needs no cut at all, and a stamp wholly on the paper takes its own area at
+ * least, so one that is too large is refused before it is tried.
+ */
+function refusal(ground: Ground, source: CutSource, onPaper: boolean): SurpriseGuard | null {
+  const { plan, paper, shape, sheet, before, rankBefore, range } = ground;
+  const removal = removalOf(source, paper);
+  const { bridge: narrow, touch } = SURPRISE.guards;
+  const bridge = bridgeBeside(ground.outline, toRings(removal), touch, narrow);
+  if (!GUARD.bridge({ bridge })) return 'bridge';
+  // In order: a cut too large for any sheet, then one too large for the paper left on this one.
+  const sized = (share: number, left: number): SurpriseGuard | null => {
+    const after = { ...before, left };
+    if (!GUARD.most({ share, range })) return 'most';
+    if (!GUARD.floor({ after })) return 'floor';
+    if (!GUARD.finishing({ share, after, range })) return 'finishing';
+    return null;
+  };
+  if (onPaper) {
+    const drawn = regionArea(removal) / sheet.area;
+    const early = sized(drawn, before.left - drawn);
+    if (early) return early;
+  }
+  const outcome = applyCut(plan, paper, removal, { keep: source.keep });
+  if (!GUARD.changed(outcome)) return 'changed';
+  const left = regionArea(outcome.paper) / sheet.area;
+  const share = before.left - left;
+  const large = sized(share, left);
+  if (large) return large;
+  if (!GUARD.least({ share, after: { ...before, left }, range })) return 'least';
+  // What fell beyond the drawn shape. An open stroke is drawn to free one piece: its largest.
+  let fell = 0;
+  let largest = 0;
+  for (const piece of outcome.fallen) {
+    const area = regionArea(piece);
+    fell += area;
+    largest = Math.max(largest, area);
+  }
+  const open = source.tool === 'scissors' && !source.closed;
+  if (!GUARD.loose({ loose: (fell - (open ? largest : 0)) / sheet.area })) return 'loose';
+  const after = standingOf(plan, outcome.paper, shape, sheet);
+  if (!GUARD.reach({ before, after })) return 'reach';
+  if (!GUARD.rim({ before, after })) return 'rim';
+  if (!GUARD.crossing({ before, after })) return 'crossing';
+  if (!GUARD.joined({ rankBefore, rankAfter: RANK[joined(plan, outcome.paper)] })) return 'joined';
+  return null;
+}
+
+/** The paper every candidate of one choice is judged on. */
+function groundOf(
+  plan: FoldPlan,
+  paper: Region,
+  shape: StartingShape,
+  outline: Outline,
+  range: ShareRange,
+): Ground {
+  const sheet = startingSheet(plan, shape);
+  const before = standingOf(plan, paper, shape, sheet, outline);
+  const rankBefore = RANK[joined(plan, paper)];
+  return { plan, paper, shape, sheet, outline, before, rankBefore, range };
+}
+
+/**
+ * The guard that refuses `source` on this paper, or null when Surprise may make it. `range` is
+ * the share of the sheet one cut may take; by default the table's.
+ */
+export function surpriseRefusal(
+  plan: FoldPlan,
+  paper: Region,
+  source: CutSource,
+  context?: SurpriseContext,
+  range: ShareRange = SURPRISE.share,
+): SurpriseGuard | null {
+  const shape = context ? startingShape(context.doc) : 'plain';
+  const outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet);
+  return refusal(groundOf(plan, paper, shape, outline, range), source, false);
+}
+
+/**
+ * Why Surprise made no cut: `'ready'` when the paper left is the reason (the sheet is at its
+ * floor, no finishing touch fits, or the floor and the finishing band refused most of the tries),
+ * `'none'` when the tries found nothing.
+ */
+export type NoSurprise = 'ready' | 'none';
+
+/**
+ * One random cut for this paper, or why there is none. Each try aims at a calm part of the paper
+ * (`surpriseMap`) and builds one kind of cut there, sized to the room; the first that every guard
+ * (`GUARD`) lets through is the answer. `context` is the document the paper came from, and
+ * `range` the share of the sheet one cut may take.
  */
 export function chooseSurprise(
   plan: FoldPlan,
   paper: Region,
   random: Random,
   context?: SurpriseContext,
-): Surprise | null {
-  const area = regionArea(paper);
-  const before = RANK[joined(plan, paper)];
+  range: ShareRange = SURPRISE.share,
+): Surprise | NoSurprise {
   const { map, shape } = surpriseMap(plan, paper, context);
+  const ground = groundOf(plan, paper, shape, map.outline, range);
+  const { floor, finishing } = SURPRISE.guards;
+  // The smallest cut allowed would already pass the floor: no candidate is worth building.
+  if (ground.before.left - finishingRange(range)[0] < floor) return 'ready';
+  let byPaperLeft = 0;
+  let byOthers = 0;
   for (let i = 0; i < SURPRISE.tries; i++) {
     const found = candidate(plan, paper, map, shape, random);
     if (!found) continue;
-    const outcome = applyCut(plan, paper, removalOf(found.source, paper), {
-      keep: found.source.keep,
-    });
-    if (!outcome.changed || RANK[joined(plan, outcome.paper)] > before) continue;
-    const share = (area - regionArea(outcome.paper)) / area;
-    if (share >= SURPRISE.minShare && share <= SURPRISE.maxShare) return found;
+    const refused = refusal(ground, found.source, found.kind === 'interior');
+    if (!refused) return found;
+    if (PAPER_LEFT.includes(refused)) byPaperLeft++;
+    else byOthers++;
   }
-  return null;
+  // Inside the finishing band a sheet that takes no finishing touch has had its cuts; above it,
+  // the paper left is the reason when it refused more candidates than everything else did.
+  return ground.before.left < finishing.from || byPaperLeft > byOthers ? 'ready' : 'none';
 }
 
 /** The dotted arc the arrival cue sweeps: across the corner at the end of the A edge. */

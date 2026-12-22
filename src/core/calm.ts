@@ -290,3 +290,162 @@ export function cutCentre(source: CutSource): Vec2 {
   const n = Math.max(1, points.length);
   return [x / n, y / n];
 }
+
+// ------------------------------------------------------------ measures of a paper
+
+/** The length of the outline that lies on the sheet's own rim. */
+export function rimLength(outline: Outline): number {
+  const { segments: s, kinds, count } = outline;
+  let total = 0;
+  for (let k = 0; k < count; k++) {
+    if (kinds[k]! & EDGE.rim)
+      total += Math.hypot(s[k * 4 + 2]! - s[k * 4]!, s[k * 4 + 3]! - s[k * 4 + 1]!);
+  }
+  return total;
+}
+
+/** The farthest point of the outline from the centre. */
+export function outlineReach(outline: Outline): number {
+  const { segments: s, count } = outline;
+  let far = 0;
+  for (let k = 0; k < count * 4; k += 2) far = Math.max(far, s[k]! ** 2 + s[k + 1]! ** 2);
+  return Math.sqrt(far);
+}
+
+/**
+ * The shortest stretch of paper that crosses a fold line: the least length of an unbroken run of
+ * the outline along fold edge A or along fold edge B (segments closer than `gap` end to end are
+ * one run). Unfolded, such a stretch is a bridge of that width between the paper and its mirror
+ * image. Infinity when the paper touches no fold edge.
+ */
+export function shortestFoldRun(outline: Outline, gap: number): number {
+  const { segments: s, kinds, count } = outline;
+  let shortest = Infinity;
+  for (const fold of [EDGE.foldA, EDGE.foldB]) {
+    // Each segment as the stretch of radius it covers, nearest the centre first.
+    const runs: [number, number][] = [];
+    for (let k = 0; k < count; k++) {
+      if (!(kinds[k]! & fold)) continue;
+      const a = Math.hypot(s[k * 4]!, s[k * 4 + 1]!);
+      const b = Math.hypot(s[k * 4 + 2]!, s[k * 4 + 3]!);
+      runs.push([Math.min(a, b), Math.max(a, b)]);
+    }
+    runs.sort((p, q) => p[0] - q[0]);
+    for (let i = 0; i < runs.length;) {
+      const from = runs[i]![0];
+      let to = runs[i]![1];
+      for (i++; i < runs.length && runs[i]![0] <= to + gap; i++) to = Math.max(to, runs[i]![1]);
+      shortest = Math.min(shortest, to - from);
+    }
+  }
+  return shortest;
+}
+
+/** The squared distance from the point (px, py) to the segment a-b. */
+function toSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const l2 = vx * vx + vy * vy;
+  const t = l2 < EPS * EPS ? 0 : Math.min(1, Math.max(0, ((px - ax) * vx + (py - ay) * vy) / l2));
+  const dx = px - ax - vx * t;
+  const dy = py - ay - vy * t;
+  return dx * dx + dy * dy;
+}
+
+/** Which side of the line p-q the point r is on: positive to its left. */
+const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
+  (qx - px) * (ry - py) - (qy - py) * (rx - px);
+
+/** The squared distance between the segments a-b and c-d: 0 when they cross. */
+function betweenSegments(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): number {
+  const c = side(ax, ay, bx, by, cx, cy);
+  const d = side(ax, ay, bx, by, dx, dy);
+  const a = side(cx, cy, dx, dy, ax, ay);
+  const b = side(cx, cy, dx, dy, bx, by);
+  if (c > 0 !== d > 0 && a > 0 !== b > 0) return 0;
+  return Math.min(
+    toSegment(ax, ay, cx, cy, dx, dy),
+    toSegment(bx, by, cx, cy, dx, dy),
+    toSegment(cx, cy, ax, ay, bx, by),
+    toSegment(dx, dy, ax, ay, bx, by),
+  );
+}
+
+/**
+ * The narrowest bridge of paper a removal would leave beside it: the least distance from the
+ * removal's rings to an outline segment the removal neither touches (within `touch`: the cut runs
+ * into that edge, so no paper lies between) nor swallows. Paper beside a fold edge is met by its
+ * own mirror image there, so a fold edge counts at twice its distance. Bridges wider than `within`
+ * are not looked for: the answer is then Infinity.
+ */
+export function bridgeBeside(
+  outline: Outline,
+  removal: readonly (readonly Vec2[])[],
+  touch: number,
+  within: number,
+): number {
+  const { segments: s, kinds, count } = outline;
+  // Each ring's box, grown by the widest bridge looked for.
+  const boxes = removal.map((ring) => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const p of ring) {
+      x0 = Math.min(x0, p[0]);
+      y0 = Math.min(y0, p[1]);
+      x1 = Math.max(x1, p[0]);
+      y1 = Math.max(y1, p[1]);
+    }
+    return [x0 - within, y0 - within, x1 + within, y1 + within] as const;
+  });
+  const reach = within * within;
+  const touching = touch * touch;
+  let narrowest = Infinity;
+  for (let k = 0; k < count; k++) {
+    const ax = s[k * 4]!;
+    const ay = s[k * 4 + 1]!;
+    const bx = s[k * 4 + 2]!;
+    const by = s[k * 4 + 3]!;
+    const fold = (kinds[k]! & (EDGE.foldA | EDGE.foldB)) !== 0;
+    // A fold edge counts double, so only half the distance is looked for there.
+    const limit = fold ? reach / 4 : reach;
+    let near = Infinity;
+    for (let r = 0; r < removal.length && near >= touching; r++) {
+      const box = boxes[r]!;
+      if (Math.max(ax, bx) < box[0] || Math.max(ay, by) < box[1]) continue;
+      if (Math.min(ax, bx) > box[2] || Math.min(ay, by) > box[3]) continue;
+      const ring = removal[r]!;
+      for (let i = 0, j = ring.length - 1; i < ring.length && near >= touching; j = i++) {
+        const p = ring[j]!;
+        const q = ring[i]!;
+        near = Math.min(near, betweenSegments(ax, ay, bx, by, p[0], p[1], q[0], q[1]));
+      }
+    }
+    if (near < touching || near > limit) continue;
+    // Clear of every ring: it is beside the removal, or wholly inside it and gone with it.
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    let inside = false;
+    for (const ring of removal) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const p = ring[i]!;
+        const q = ring[j]!;
+        if (p[1] > my !== q[1] > my && mx < ((q[0] - p[0]) * (my - p[1])) / (q[1] - p[1]) + p[0])
+          inside = !inside;
+      }
+    }
+    if (inside) continue;
+    narrowest = Math.min(narrowest, Math.sqrt(near) * (fold ? 2 : 1));
+  }
+  return narrowest;
+}
