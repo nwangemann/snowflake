@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep this one never takes another snowflake off the shelf: keeping the same number of points again after one more cut used to replace the one kept before.
 - Points on a round or pointed sheet: cuts made in the paper's edge now stay in the edge at every number of points; before, some vanished or turned into slits.
 - Twin under More on the open snowflake: a second, ice-blue copy sits just behind it, turned so its arms fill the gaps. Save picture and Save wallpaper include it.
 - Points under More on the open snowflake: see the same cuts at 4, 5, 6, 8 or 12 points without changing your paper, and Keep this one to put the one on show on your shelf.

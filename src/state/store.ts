@@ -10,7 +10,8 @@
 // brings the work back untouched.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
 // is held in `variant`, never in `history`, so nothing dialled is saved or cut. Keep this one
-// puts it on the shelf (`keepOnShelf`); the work is not replaced.
+// puts it on the shelf beside the others (`keepBeside`); nothing is replaced, on the shelf or in
+// the work.
 // The twin (`twin`) is a view too: one flag for the open flake, off again whenever a flake opens
 // or is left, so nothing saved, kept or shared carries it.
 
@@ -218,6 +219,11 @@ export interface AppState {
    * from a flake first unfolded in this session takes its place.
    */
   keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
+  /**
+   * Keeps a flake on the shelf beside the others, once per document: it takes no entry's place,
+   * and no later flake takes its own. For an order kept from the dial.
+   */
+  keepBeside: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
   /** Shows a shelf flake open at once, holding the visitor's own work aside. */
   openFlake: (id: string) => Promise<void>;
   /** Back to your paper: folds the shelf flake back and brings the visitor's own work. */
@@ -270,7 +276,10 @@ export interface Orders {
   made: Partial<Record<SymmetryOrder, History | null>>;
 }
 
-/** The flakes first unfolded since the page opened, by shelf id. */
+/**
+ * The visitor's own flakes first unfolded since the page opened, by shelf id. An order kept from
+ * the dial is never entered: the same order of the flake with one more cut would carry on from it.
+ */
 const session = new Map<string, FlakeDocument>();
 
 /** Orders being worked out for the flake `of`; and the count of dial requests, the last one wins. */
@@ -411,6 +420,11 @@ export const useStore = create<AppState>()((set, get) => ({
       if (replaces !== null) session.delete(replaces);
       session.set(id, doc);
     }
+    await get().refreshShelf();
+  },
+  keepBeside: async (doc, thumb) => {
+    const { name, number } = nameOf(doc);
+    await keepFlake({ id: documentId(doc), doc, name, number, createdAt: Date.now(), thumb }, null);
     await get().refreshShelf();
   },
   openFlake: async (id) => {

@@ -59,10 +59,13 @@ export function connectShelf(snapshot: Snapshot): () => void {
   };
 }
 
-/** Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its picture. */
+/**
+ * Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its
+ * picture, beside what is there: it takes no other flake's place.
+ */
 export async function keepShown(snapshot: Snapshot, doc: FlakeDocument): Promise<void> {
   const thumb = await thumbnail(snapshot).catch(() => null);
-  await useStore.getState().keepOnShelf(doc, thumb);
+  await useStore.getState().keepBeside(doc, thumb);
 }
 
 /** A date in the reader's own words, e.g. "21 December 2026", or "21 Dec 2026" for `short`. */

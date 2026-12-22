@@ -13,6 +13,7 @@ The card of an open snowflake offers the same cuts folded to 4, 5, 6, 8 or 12 po
 - The stage and the card show `variant ?? history`. The card's name, number, link, pictures, drawing and print template follow what is shown.
 - Every order is warped from the flake's own document, never from another order.
 - Keep this one puts the order on show on the shelf, with its picture, as a flake of its own. It does not replace the work: `history` and the saved copy stay as they were, and the order stays on show.
+- A kept order is added to the shelf and takes no entry's place (`keepBeside`). The shelf's carry-on rule, by which a flake unfolded again with more cuts takes the place of its own earlier entry, applies only to the paper being cut: a kept order is not entered in the session's list of flakes, so the same order kept again after another cut is a second flake beside the first.
 - A kept order is cut the way any shelf flake is: opened from the shelf, then Keep cutting, which offers the displaced paper back.
 - An order whose document fails its check or its replay, comes apart more than the flake's own, or leaves next to nothing of the sheet is not offered for that flake.
 - A flake opened from the shelf or from a link has no dial. Its card is a fixed, short list of actions, and the visitor's own paper is held aside while it shows.
