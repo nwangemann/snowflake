@@ -12,6 +12,8 @@ export const BARS = {
   options: 44,
   leftRail: 72,
   top: 56,
+  /** The strip along the bottom that Unfold stands in on wide screens. */
+  unfoldBelow: 60,
 } as const;
 
 /**

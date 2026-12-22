@@ -104,6 +104,16 @@ export function barInsets(width: number, height: number, safe: Insets = NO_INSET
   };
 }
 
+/**
+ * What the drifting thumbnails keep clear of while cutting: the bars and, where Unfold sits in the
+ * lower right corner instead of the top row, the strip it stands in.
+ */
+export function snowfallInsets(width: number, height: number, safe: Insets = NO_INSETS): Insets {
+  const bars = barInsets(width, height, safe);
+  const unfoldBelow = width >= DESKTOP_MIN_WIDTH && height >= LANDSCAPE_PHONE_MAX_HEIGHT;
+  return unfoldBelow ? { ...bars, bottom: bars.bottom + BARS.unfoldBelow } : bars;
+}
+
 /** Where the fitted wedge is centred on screen: the middle of the area the bars leave free. */
 export function freeCentre(
   width: number,

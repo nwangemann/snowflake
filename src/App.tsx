@@ -6,7 +6,14 @@ import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { createBackdropDriver } from './scene/backdropDriver.ts';
 import { Stage } from './scene/Stage.ts';
-import { barInsets, freeCentre, type Insets } from './scene/view.ts';
+import {
+  barInsets,
+  convexHull,
+  freeCentre,
+  paperToScreen,
+  snowfallInsets,
+  type Insets,
+} from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
 import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
@@ -29,6 +36,7 @@ import { GuideOverlay } from './ui/tools/guideOverlay.ts';
 import { Loupe } from './ui/tools/loupe.ts';
 import type { DragFocus } from './ui/tools/tool.ts';
 import { connectShelf } from './ui/shelf.ts';
+import { connectSnowfall } from './ui/snowfall.ts';
 import { Toast } from './ui/Toast.tsx';
 import { LinkNotice } from './ui/LinkNotice.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
@@ -298,12 +306,20 @@ export function App() {
       ? createBackdropDriver(ground, {
           freeCentre: (w, h) => freeCentre(w, h, barInsets(w, h, safeInsets(safeProbe.current))),
           openCentre: () => view.openCentre(),
+          controls: (w, h) => snowfallInsets(w, h, safeInsets(safeProbe.current)),
+          paper: () => {
+            const frame = view.getFrame();
+            const at = view.getView();
+            if (!frame || !at) return null;
+            return convexHull(store().history.plan.wedge.map((p) => paperToScreen(frame, at, p)));
+          },
           reducedMotion,
           pixelRatio: () => Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
         })
       : null;
     const stopRevealFeed = driver ? view.onReveal(driver.onReveal) : () => {};
     const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
+    const stopSnowfall = driver && fixture === null ? connectSnowfall(driver) : () => {};
     const stopSoundFeed = view.onReveal(sound.cue);
     const stopMuteKey = attachMuteKey();
     const stopSoundPrepare = attachSoundPrepare();
@@ -341,6 +357,7 @@ export function App() {
       live = false;
       stopRevealFeed();
       stopPoseFeed();
+      stopSnowfall();
       stopSoundFeed();
       stopMuteKey();
       stopSoundPrepare();
