@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Surprise composes: each tap cuts in the calmest part of the paper, a sheet keeps to two stamp shapes and one pattern at different sizes, the same kind of cut never comes twice running, and no tap takes a large part of the sheet or leaves less than half of it.
 - Keep this one never takes another snowflake off the shelf: keeping the same number of points again after one more cut used to replace the one kept before.
 - Points on a round or pointed sheet: cuts made in the paper's edge now stay in the edge at every number of points; before, some vanished or turned into slits.
 - Twin under More on the open snowflake: a second, ice-blue copy sits just behind it, turned so its arms fill the gaps. Save picture and Save wallpaper include it.

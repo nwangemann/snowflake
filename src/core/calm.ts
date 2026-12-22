@@ -312,6 +312,27 @@ export function outlineReach(outline: Outline): number {
   return Math.sqrt(far);
 }
 
+/** The stretches of one fold line the outline lies along, as ranges of radius, nearest first. */
+function foldRuns(outline: Outline, fold: number, gap: number): [number, number][] {
+  const { segments: s, kinds, count } = outline;
+  const parts: [number, number][] = [];
+  for (let k = 0; k < count; k++) {
+    if (!(kinds[k]! & fold)) continue;
+    const a = Math.hypot(s[k * 4]!, s[k * 4 + 1]!);
+    const b = Math.hypot(s[k * 4 + 2]!, s[k * 4 + 3]!);
+    parts.push([Math.min(a, b), Math.max(a, b)]);
+  }
+  parts.sort((p, q) => p[0] - q[0]);
+  // Segments closer than `gap` end to end are one run.
+  const runs: [number, number][] = [];
+  for (const part of parts) {
+    const last = runs[runs.length - 1];
+    if (last && part[0] <= last[1] + gap) last[1] = Math.max(last[1], part[1]);
+    else runs.push([part[0], part[1]]);
+  }
+  return runs;
+}
+
 /**
  * The shortest stretch of paper that crosses a fold line: the least length of an unbroken run of
  * the outline along fold edge A or along fold edge B (segments closer than `gap` end to end are
@@ -319,26 +340,95 @@ export function outlineReach(outline: Outline): number {
  * image. Infinity when the paper touches no fold edge.
  */
 export function shortestFoldRun(outline: Outline, gap: number): number {
-  const { segments: s, kinds, count } = outline;
   let shortest = Infinity;
   for (const fold of [EDGE.foldA, EDGE.foldB]) {
-    // Each segment as the stretch of radius it covers, nearest the centre first.
-    const runs: [number, number][] = [];
-    for (let k = 0; k < count; k++) {
-      if (!(kinds[k]! & fold)) continue;
-      const a = Math.hypot(s[k * 4]!, s[k * 4 + 1]!);
-      const b = Math.hypot(s[k * 4 + 2]!, s[k * 4 + 3]!);
-      runs.push([Math.min(a, b), Math.max(a, b)]);
-    }
-    runs.sort((p, q) => p[0] - q[0]);
-    for (let i = 0; i < runs.length;) {
-      const from = runs[i]![0];
-      let to = runs[i]![1];
-      for (i++; i < runs.length && runs[i]![0] <= to + gap; i++) to = Math.max(to, runs[i]![1]);
-      shortest = Math.min(shortest, to - from);
-    }
+    for (const [from, to] of foldRuns(outline, fold, gap)) shortest = Math.min(shortest, to - from);
   }
   return shortest;
+}
+
+/**
+ * The narrowest neck of paper between the paper's outline and a fold line it lies along. Paper
+ * beside a fold edge is met by its own mirror image there, so where the outline comes to within
+ * `d` of the fold and the paper widens again on both sides (to `rise` times `d` at least, before
+ * the outline meets the fold), the unfolded flake has a neck 2`d` wide: the tongue of paper in a
+ * crescent's hollow, held between one horn and that horn's reflection. A cut that simply runs
+ * into the fold has no neck: it ends there. Necks of `within` or wider are not looked for (the
+ * answer is then Infinity), and an outline point within `touch` of the fold is on it.
+ */
+export function narrowestFoldNeck(
+  plan: FoldPlan,
+  paper: Region,
+  outline: Outline,
+  touch: number,
+  within: number,
+  rise: number,
+): number {
+  let narrowest = Infinity;
+  const folds = [
+    { kind: EDGE.foldA, ux: 1, uy: 0 },
+    { kind: EDGE.foldB, ux: Math.cos(plan.omega), uy: Math.sin(plan.omega) },
+  ];
+  for (const { kind, ux, uy } of folds) {
+    const runs = foldRuns(outline, kind, touch);
+    if (runs.length === 0) continue;
+    for (const ring of paper) {
+      const n = ring.length;
+      const off = new Float64Array(n);
+      for (let i = 0; i < n; i++) off[i] = Math.abs(ring[i]!.y * ux - ring[i]!.x * uy) / GRID;
+      // True when, walking the ring from `i`, the paper widens before the outline meets the fold.
+      const widens = (i: number, step: number): boolean => {
+        for (let k = 1; k < n; k++) {
+          const d = off[(i + step * k + n * k) % n]!;
+          if (d <= touch) return false;
+          if (d >= off[i]! * rise) return true;
+        }
+        return false;
+      };
+      for (let i = 0; i < n; i++) {
+        const d = off[i]!;
+        if (d <= touch || d * 2 >= Math.min(within, narrowest)) continue;
+        const along = (ring[i]!.x * ux + ring[i]!.y * uy) / GRID;
+        if (!runs.some(([from, to]) => along >= from && along <= to)) continue;
+        if (widens(i, 1) && widens(i, -1)) narrowest = d * 2;
+      }
+    }
+  }
+  return narrowest;
+}
+
+/**
+ * How the cut edges are spread over the wedge by distance from the centre: their length in each
+ * of `bands` equal bands of the way from the centre to the sheet's rim (`rim` gives the rim's
+ * distance along a ray), each segment walked in pieces no longer than `step`.
+ */
+export function cutSpread(
+  outline: Outline,
+  rim: (angle: number) => number,
+  omega: number,
+  bands: number,
+  step: number,
+): number[] {
+  const { segments: s, kinds, count } = outline;
+  const lengths = Array.from({ length: bands }, () => 0);
+  for (let k = 0; k < count; k++) {
+    if (!(kinds[k]! & EDGE.cut)) continue;
+    const ax = s[k * 4]!;
+    const ay = s[k * 4 + 1]!;
+    const vx = s[k * 4 + 2]! - ax;
+    const vy = s[k * 4 + 3]! - ay;
+    const length = Math.hypot(vx, vy);
+    const pieces = Math.max(1, Math.ceil(length / step));
+    for (let i = 0; i < pieces; i++) {
+      const t = (i + 0.5) / pieces;
+      const x = ax + vx * t;
+      const y = ay + vy * t;
+      const angle = Math.min(omega, Math.max(0, Math.atan2(y, x)));
+      const share = Math.hypot(x, y) / rim(angle);
+      lengths[Math.min(bands - 1, Math.max(0, Math.floor(share * bands)))]! += length / pieces;
+    }
+  }
+  return lengths;
 }
 
 /** The squared distance from the point (px, py) to the segment a-b. */
@@ -383,9 +473,10 @@ function betweenSegments(
 /**
  * The narrowest bridge of paper a removal would leave beside it: the least distance from the
  * removal's rings to an outline segment the removal neither touches (within `touch`: the cut runs
- * into that edge, so no paper lies between) nor swallows. Paper beside a fold edge is met by its
- * own mirror image there, so a fold edge counts at twice its distance. Bridges wider than `within`
- * are not looked for: the answer is then Infinity.
+ * into that edge, so no paper lies between) nor swallows. A stretch of the sheet's own edge that
+ * carries on from one the removal runs into is no bridge either. Paper beside a fold edge is met
+ * by its own mirror image there, so a fold edge counts at twice its distance. Bridges wider than
+ * `within` are not looked for: the answer is then Infinity.
  */
 export function bridgeBeside(
   outline: Outline,
@@ -410,15 +501,13 @@ export function bridgeBeside(
   });
   const reach = within * within;
   const touching = touch * touch;
-  let narrowest = Infinity;
+  // How near the removal comes to each segment (squared), looked for only within the box.
+  const nearest = new Float64Array(count).fill(Infinity);
   for (let k = 0; k < count; k++) {
     const ax = s[k * 4]!;
     const ay = s[k * 4 + 1]!;
     const bx = s[k * 4 + 2]!;
     const by = s[k * 4 + 3]!;
-    const fold = (kinds[k]! & (EDGE.foldA | EDGE.foldB)) !== 0;
-    // A fold edge counts double, so only half the distance is looked for there.
-    const limit = fold ? reach / 4 : reach;
     let near = Infinity;
     for (let r = 0; r < removal.length && near >= touching; r++) {
       const box = boxes[r]!;
@@ -431,7 +520,36 @@ export function bridgeBeside(
         near = Math.min(near, betweenSegments(ax, ay, bx, by, p[0], p[1], q[0], q[1]));
       }
     }
+    nearest[k] = near;
+  }
+  // The ends of the sheet's own edges the removal runs into. A stretch of the same edge that
+  // starts at one of them carries that edge on (a round rim is a run of short chords): the cut
+  // comes out through the edge there, and what lies between is a corner, not a bridge.
+  const ends: number[] = [];
+  for (let k = 0; k < count; k++) {
+    if (nearest[k]! < touching && kinds[k]! & SHEET_EDGES)
+      ends.push(kinds[k]!, s[k * 4]!, s[k * 4 + 1]!, kinds[k]!, s[k * 4 + 2]!, s[k * 4 + 3]!);
+  }
+  const carriesOn = (kind: number, x: number, y: number): boolean => {
+    for (let e = 0; e < ends.length; e += 3) {
+      if (ends[e] === kind && (ends[e + 1]! - x) ** 2 + (ends[e + 2]! - y) ** 2 < touching)
+        return true;
+    }
+    return false;
+  };
+  let narrowest = Infinity;
+  for (let k = 0; k < count; k++) {
+    const ax = s[k * 4]!;
+    const ay = s[k * 4 + 1]!;
+    const bx = s[k * 4 + 2]!;
+    const by = s[k * 4 + 3]!;
+    const kind = kinds[k]!;
+    const fold = (kind & (EDGE.foldA | EDGE.foldB)) !== 0;
+    // A fold edge counts double, so only half the distance is looked for there.
+    const limit = fold ? reach / 4 : reach;
+    const near = nearest[k]!;
     if (near < touching || near > limit) continue;
+    if (kind & SHEET_EDGES && (carriesOn(kind, ax, ay) || carriesOn(kind, bx, by))) continue;
     // Clear of every ring: it is beside the removal, or wholly inside it and gone with it.
     const mx = (ax + bx) / 2;
     const my = (ay + by) / 2;
