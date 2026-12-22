@@ -276,6 +276,19 @@ export function pickTarget(
   return { index, at: [map.points[index * 2]!, map.points[index * 2 + 1]!] };
 }
 
+/**
+ * The `count` on-paper points with the most room round them, most first: their distance to the
+ * outline as it is, whatever was cut near by last.
+ */
+export function mostRoom(map: CalmMap, count: number): { index: number; at: Vec2 }[] {
+  const live: number[] = [];
+  for (let k = 0; k < map.on.length; k++) if (map.on[k] && map.edge[k]! > EPS) live.push(k);
+  return live
+    .toSorted((a, b) => map.edge[b]! - map.edge[a]!)
+    .slice(0, count)
+    .map((index) => ({ index, at: [map.points[index * 2]!, map.points[index * 2 + 1]!] }));
+}
+
 /** The middle of a cut as it was made: where its recency is centred. */
 export function cutCentre(source: CutSource): Vec2 {
   if (source.tool === 'stamp') return [source.placement.x, source.placement.y];
@@ -566,4 +579,62 @@ export function bridgeBeside(
     narrowest = Math.min(narrowest, Math.sqrt(near) * (fold ? 2 : 1));
   }
   return narrowest;
+}
+
+/**
+ * The narrowest bridge of paper a removal leaves inside itself: the least distance between two of
+ * its own rings (the holes of one pattern patch). Bridges of `within` or wider are not looked
+ * for: the answer is then Infinity, as it is for a removal of one ring.
+ */
+export function bridgeWithin(removal: readonly (readonly Vec2[])[], within: number): number {
+  if (removal.length < 2) return Infinity;
+  const boxes = new Float64Array(removal.length * 4);
+  for (let r = 0; r < removal.length; r++) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const p of removal[r]!) {
+      x0 = Math.min(x0, p[0]);
+      y0 = Math.min(y0, p[1]);
+      x1 = Math.max(x1, p[0]);
+      y1 = Math.max(y1, p[1]);
+    }
+    boxes.set([x0, y0, x1, y1], r * 4);
+  }
+  let least = within * within;
+  let found = false;
+  for (let a = 0; a < removal.length; a++) {
+    for (let b = a + 1; b < removal.length; b++) {
+      const reach = Math.sqrt(least);
+      if (boxes[a * 4]! > boxes[b * 4 + 2]! + reach || boxes[b * 4]! > boxes[a * 4 + 2]! + reach)
+        continue;
+      if (
+        boxes[a * 4 + 1]! > boxes[b * 4 + 3]! + reach ||
+        boxes[b * 4 + 1]! > boxes[a * 4 + 3]! + reach
+      )
+        continue;
+      const ra = removal[a]!;
+      const rb = removal[b]!;
+      for (let i = 0, j = ra.length - 1; i < ra.length; j = i++) {
+        for (let k = 0, l = rb.length - 1; k < rb.length; l = k++) {
+          const d = betweenSegments(
+            ra[j]![0],
+            ra[j]![1],
+            ra[i]![0],
+            ra[i]![1],
+            rb[l]![0],
+            rb[l]![1],
+            rb[k]![0],
+            rb[k]![1],
+          );
+          if (d < least) {
+            least = d;
+            found = true;
+          }
+        }
+      }
+    }
+  }
+  return found ? Math.sqrt(least) : Infinity;
 }

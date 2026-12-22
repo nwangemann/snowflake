@@ -7,7 +7,8 @@
 // has; a few targets are drawn from the calmest part, and at each a kind of cut is built, sized so
 // that it reaches over at most `SURPRISE.fill` of the room and so leaves a bridge to the cuts
 // round it: a stamp on the target, a stamp on the nearest fold edge or rim, a notch in the nearest
-// fold edge, a trim across a rim corner near by, or a pattern patch on the target.
+// fold edge, a trim across a rim corner near by, a pattern patch on the target, or one of the sheet's
+// stamps cut again one step beside itself (a row).
 //
 // A sheet keeps to a palette: two stamps and one pattern motif, read from the document (the first
 // ones cut on the sheet, whoever cut them; the rest drawn from a seed taken from its first cut), so
@@ -17,8 +18,14 @@
 // The guards (`GUARD`) keep a sheet a flake however often Surprise is tapped. They are shares of
 // the starting sheet, not of what is left: what one cut takes, what falls loose with it, the paper
 // left, the sheet's reach and rim, the join, and the bridge beside the cut. A round or pointed
-// sheet is judged against itself. When the paper left is why nothing passes, the answer is
-// `'ready'`: the sheet has had its cuts.
+// sheet is judged against itself.
+//
+// A sheet has an arc (`SURPRISE.arc`). Its progress runs from 0 to 1 with the cuts on it and the
+// paper taken, through three stages that blend into each other: Shape (notches, trims, edge
+// stamps, large stamps; a cut takes a few percent), Detail (smaller stamps, patches, rows) and
+// Adorn (small stamps, small patches and rows, each taking very little). An adorning cut is
+// cosmetic by rule: it leaves the reach and the rim as they are and drops nothing but itself.
+// When nothing more fits, the answer is `'ready'`.
 //
 // Candidates that pass are scored (`SURPRISE.score`): how well the cut uses the calmest room, how
 // new its kind and its stamp are to the sheet, and how evenly the cut edges would then lie
@@ -29,6 +36,7 @@ import {
   EDGE,
   SHEET_EDGES,
   bridgeBeside,
+  bridgeWithin,
   calmMap,
   clearance,
   cutCentre,
@@ -37,6 +45,7 @@ import {
   nearestOn,
   outlineReach,
   paperOutline,
+  mostRoom,
   pickTarget,
   rimLength as rimKept,
   shortestFoldRun,
@@ -47,9 +56,17 @@ import { EPS } from './constants.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
 import { QUANT, removalOf } from './document.ts';
 import { fnv1a } from './naming.ts';
-import { applyCut, containsPoint, joined, regionArea, sheetRegion, toRings } from './paper.ts';
+import {
+  applyCut,
+  containsPoint,
+  joined,
+  outlineRegion,
+  regionArea,
+  sheetRegion,
+  toRings,
+} from './paper.ts';
 import type { Region } from './paper.ts';
-import { MOTIFS, type Motif, type PatternSpec } from './patterns.ts';
+import { MOTIFS, patternMetrics, patternRegion, type Motif, type PatternSpec } from './patterns.ts';
 import { shapeSource, sheetMarks, sheetRim, startingShape, type StartingShape } from './shapes.ts';
 import {
   placeStamp,
@@ -61,13 +78,20 @@ import {
 import type { FoldPlan, Vec2 } from './symmetry.ts';
 
 /** The kinds of cut Surprise makes. */
-export const SURPRISE_KINDS = ['interior', 'edge', 'notch', 'trim', 'pattern'] as const;
+export const SURPRISE_KINDS = ['interior', 'edge', 'notch', 'trim', 'pattern', 'row'] as const;
 export type SurpriseKind = (typeof SURPRISE_KINDS)[number];
 
 export const SURPRISE = {
   /** One choice builds up to this many candidates, at up to this many targets. */
   candidates: 10,
   targets: 3,
+  /** When no candidate passes, fresh targets are drawn and tried, up to this many times in all. */
+  rounds: 3,
+  /**
+   * When none passes then either, a last sweep: every kind that fits is tried once at each of
+   * this many of the points with the most room, and a row at every place one could go on.
+   */
+  sweep: 12,
   /** The cut is drawn evenly from this many of the best-scored candidates. */
   best: 3,
   /** Given a clock, a choice builds no more candidates after this many milliseconds. */
@@ -90,8 +114,47 @@ export const SURPRISE = {
     /** The seed the palette's hash of the sheet's first cut starts from. */
     seed: 0x811c9dc5,
   },
-  /** The share of the starting sheet's area one cut may take: the least and the most. */
+  /** The share of the starting sheet's area one cut may take at any stage: least and most. */
   share: [0.004, 0.06],
+  /**
+   * The arc: a sheet's progress is the larger of its cuts over `cuts` and the paper taken over
+   * `taken`, held to 1. A stage ends at `until`; the `blend` of progress before that, its
+   * weights, share range and patch sizes run smoothly into the next stage's. The weights are
+   * those of the kinds of cut (each column sums to 1); `share` is what one cut takes of the sheet;
+   * `patch` is a pattern patch's radius.
+   */
+  arc: {
+    cuts: 9,
+    taken: 0.32,
+    blend: 0.15,
+    shape: {
+      until: 0.4,
+      share: [0.02, 0.06],
+      patch: [0.1, 0.2],
+      weights: { interior: 0.25, edge: 0.2, notch: 0.25, trim: 0.1, pattern: 0.2, row: 0 },
+    },
+    detail: {
+      until: 0.75,
+      share: [0.01, 0.03],
+      patch: [0.07, 0.14],
+      weights: { interior: 0.35, edge: 0.1, notch: 0.1, trim: 0, pattern: 0.25, row: 0.2 },
+    },
+    adorn: {
+      until: 1,
+      share: [0.004, 0.02],
+      patch: [0.05, 0.1],
+      weights: { interior: 0.3, edge: 0.1, notch: 0.05, trim: 0, pattern: 0.25, row: 0.3 },
+    },
+  },
+  /** A row: the stamp cut again beside one of the sheet's latest stamps, at the same size. */
+  row: {
+    /** How many of the sheet's latest stamps a row may carry on from. */
+    back: 3,
+    /** The paper left between two stamps of a row, as a multiple of the narrowest bridge. */
+    gap: 1.5,
+    /** Two sizes, or a distance and the row's step, this close are the same. */
+    same: 1e-3,
+  },
   /** What a cut must leave true of the paper. Shares are of the starting sheet. */
   guards: {
     /** The most that may fall only because it was cut loose, beyond what was drawn. */
@@ -110,9 +173,9 @@ export const SURPRISE = {
     touch: 2e-4,
     /** A neck beside a fold is one where the paper widens to this many times it on both sides. */
     neckRise: 1.5,
+    /** A fallen piece under this share of the sheet is dust: an adorning cut may shed it. */
+    speck: 1e-5,
   },
-  /** Candidate kinds and their weights (they sum to 1). */
-  weights: { interior: 0.25, edge: 0.2, notch: 0.25, trim: 0.1, pattern: 0.2 },
   /** The calm map the candidates are aimed by (`calm.ts`). */
   calm: {
     /** About how many sample points an order's wedge gets. */
@@ -131,8 +194,8 @@ export const SURPRISE = {
   fill: 0.7,
   /** A target this close to the bisector is moved onto it, so the cut mirrors onto itself. */
   bisectorSnap: 0.03,
-  /** A stamp's size is drawn from this range, then held to the room. */
-  stampSize: [0.08, 0.2],
+  /** A stamp is sized to take its stage's share of the sheet, held to the room and to this. */
+  stampMost: 0.2,
   /** A stamp the room holds below this size is not made: it would not read as a cut. */
   stampFloor: 0.04,
   /** Stamps are turned in steps of this many degrees. */
@@ -154,11 +217,11 @@ export const SURPRISE = {
   trimFloor: 0.06,
   trimArcShare: 0.4,
   trimBulge: 0.18,
-  /** Pattern density, and the corners of the patch's guide circle. */
+  /** Pattern density (held to what leaves the bridge between holes), and the guide's corners. */
   density: [0.4, 0.9],
   patchCorners: 40,
-  /** The patch's radius, held to the room; a place with less room than the least gets none. */
-  patchSize: [0.1, 0.2],
+  /** A motif's densest lattice is measured on a patch this many hole spacings in radius. */
+  probe: 3,
 } as const;
 
 /** One chosen cut: what to commit, and the line the interface draws on before it happens. */
@@ -211,6 +274,40 @@ interface Style {
   /** The stamp cut last, and the size each stamp was last cut at. */
   lastStamp: StampId | null;
   sizes: ReadonlyMap<StampId, number>;
+  /** The stamps cut clear of the sheet's edges, oldest first: what a row may carry on from. */
+  stamps: readonly StampPlacement[];
+}
+
+/** Where a sheet is on its arc: what the next cut is drawn from and held to. */
+export interface Stage {
+  /** Progress, 0 to 1. */
+  readonly p: number;
+  /** The kinds' weights, blended between the stages. */
+  readonly weights: Readonly<Record<SurpriseKind, number>>;
+  /** The share of the sheet one cut takes at this point of the arc. */
+  readonly share: ShareRange;
+  /** A pattern patch's radius. */
+  readonly patch: readonly [number, number];
+  /** True in the last stage: a cut is then cosmetic by rule. */
+  readonly adorning: boolean;
+}
+
+/** The stage at progress `p`: each number runs from one stage's into the next over the blend. */
+export function surpriseStage(p: number): Stage {
+  const { shape, detail, adorn, blend } = SURPRISE.arc;
+  const toward = (until: number): number => Math.min(1, Math.max(0, (p - (until - blend)) / blend));
+  const toDetail = toward(shape.until);
+  const toAdorn = toward(detail.until);
+  const mix = (a: number, b: number, c: number): number =>
+    (a * (1 - toDetail) + b * toDetail) * (1 - toAdorn) + c * toAdorn;
+  const pair = (key: 'share' | 'patch'): [number, number] => [
+    mix(shape[key][0], detail[key][0], adorn[key][0]),
+    mix(shape[key][1], detail[key][1], adorn[key][1]),
+  ];
+  const weights = {} as Record<SurpriseKind, number>;
+  for (const kind of SURPRISE_KINDS)
+    weights[kind] = mix(shape.weights[kind], detail.weights[kind], adorn.weights[kind]);
+  return { p, weights, share: pair('share'), patch: pair('patch'), adorning: toAdorn >= 1 };
 }
 
 /** What every candidate is built from: the paper, its calm map and the target on it. */
@@ -219,6 +316,12 @@ interface Aim {
   map: CalmMap;
   shape: StartingShape;
   style: Style;
+  stage: Stage;
+  /** The share of the sheet a cut is sized to take, and the sheet's area. */
+  share: ShareRange;
+  sheetArea: number;
+  /** The places a row could carry on, the same for every target of one choice. */
+  rows: readonly RowSpot[];
   /** The target's room as a share of the most room on the map: 1 at the calmest point. */
   calm: number;
   /** Where the cut is aimed, after the bisector snap. */
@@ -232,6 +335,12 @@ interface Aim {
   fold: Anchor | null;
   /** The rim corner within a trim's reach of the target, if it is still paper. */
   corner: (Anchor & { atA: boolean }) | null;
+}
+
+/** A stamp that would carry a row on, and how calm its place is (as `Aim.calm`). */
+interface RowSpot {
+  placement: StampPlacement;
+  calm: number;
 }
 
 /** A place on the paper's edge a cut is hung from. */
@@ -250,17 +359,38 @@ interface Anchor {
 const reachIn = (room: number): number =>
   Math.min(SURPRISE.fill * room, room - SURPRISE.guards.bridge);
 
+const reaches = new Map<StampId, number>();
+const areas = new Map<StampId, number>();
+
 /** The farthest point of a stamp's unit outline from its centre. */
 function unitReach(id: StampId): number {
-  let far = 0;
+  let far = reaches.get(id);
+  if (far !== undefined) return far;
+  far = 0;
   for (const p of stampOutline(id)) far = Math.max(far, Math.hypot(p[0], p[1]));
+  reaches.set(id, far);
   return far;
+}
+
+/** The area of a stamp's unit outline. */
+function unitArea(id: StampId): number {
+  let area = areas.get(id);
+  if (area !== undefined) return area;
+  const ring = stampOutline(id);
+  area = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+    area += (ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1]) / 2;
+  area = Math.abs(area);
+  areas.set(id, area);
+  return area;
 }
 
 /** A candidate, and the share of the room allowed it that it uses (0 to 1). */
 interface Candidate {
   cut: Surprise;
   use: number;
+  /** How calm its place is, when it was not built at the target. */
+  calm?: number;
 }
 
 /** True when a stamp of `size` is neither clearly larger nor clearly smaller than its last use. */
@@ -271,36 +401,45 @@ function likeLast(style: Style, stamp: StampId, size: number): boolean {
 }
 
 /**
- * A stamp from the sheet's palette, no larger than fills `room` to the allowed share; null if
- * none fits. The stamp not used last goes first, at a size clearly different from its last use:
- * larger when the room holds that, else smaller. `use` is the share of the allowed size taken.
+ * A stamp from the sheet's palette, sized to take the stage's share of the sheet (`onPaper` is
+ * the part of it that lies on the paper: half for one hung on an edge) and no larger than fills
+ * `room` to the allowed share; null if none fits. The stamp not used last goes first, at a size
+ * clearly different from its last use: larger when the room and the stage hold that, else
+ * smaller. `use` is the share of the allowed size taken.
  */
 function sizedStamp(
-  style: Style,
+  aim: Aim,
   room: number,
+  onPaper: number,
   random: Random,
 ): { stamp: StampId; size: number; use: number } | null {
+  const { style } = aim;
   const reach = reachIn(room);
   const { resize } = SURPRISE.palette;
+  const floor = SURPRISE.stampFloor;
   const order = style.palette.stamps.toSorted(
     (p, q) => Number(p === style.lastStamp) - Number(q === style.lastStamp),
   );
   let spare: { stamp: StampId; size: number; use: number } | null = null;
   for (const stamp of order) {
-    const most = Math.min(reach / unitReach(stamp), SURPRISE.stampSize[1]);
-    if (most < SURPRISE.stampFloor) continue;
-    let size = Math.min(between(random, SURPRISE.stampSize), most);
+    const most = Math.min(reach / unitReach(stamp), SURPRISE.stampMost);
+    if (most < floor) continue;
+    // The sizes at which the stamp takes the least and the most of the stage's share.
+    const sizeFor = (share: number): number =>
+      Math.sqrt((share * aim.sheetArea) / (unitArea(stamp) * onPaper));
+    const top = Math.min(most, Math.max(floor, sizeFor(aim.share[1])));
+    const low = Math.min(top, Math.max(floor, sizeFor(aim.share[0])));
+    let size = between(random, [low, top]);
     if (likeLast(style, stamp, size)) {
       const last = style.sizes.get(stamp)!;
-      if (last * resize <= most) size = between(random, [last * resize, most]);
-      else if (last / resize >= SURPRISE.stampFloor)
-        size = between(random, [SURPRISE.stampFloor, last / resize]);
+      if (last * resize <= top) size = between(random, [last * resize, top]);
+      else if (last / resize >= floor) size = between(random, [floor, last / resize]);
       else {
-        spare ??= { stamp, size, use: size / most };
+        spare ??= { stamp, size, use: size / top };
         continue;
       }
     }
-    return { stamp, size, use: size / most };
+    return { stamp, size, use: size / top };
   }
   return spare;
 }
@@ -328,7 +467,7 @@ function stampSurprise(
 
 /** A stamp centred on the target, pointing along the ray from the centre to it. */
 function interiorCandidate(aim: Aim, random: Random): Candidate | null {
-  const sized = sizedStamp(aim.style, aim.room, random);
+  const sized = sizedStamp(aim, aim.room, 1, random);
   if (!sized) return null;
   const { stamp, size, use } = sized;
   // The unit shapes point up, so a quarter turn back lays that along the ray. On the bisector
@@ -343,11 +482,17 @@ function interiorCandidate(aim: Aim, random: Random): Candidate | null {
   );
 }
 
+/** The part of an edge stamp that lies on the paper: the rest hangs off the edge. */
+const HUNG = 0.5;
+
+/** The edge an edge stamp hangs on: a fold edge or the rim; a fold edge only when adorning. */
+const hangOn = (aim: Aim): Anchor | null => (aim.stage.adorning ? aim.fold : aim.edge);
+
 /** A stamp centred on the point of the sheet's own edge (a fold edge or the rim) nearest the target. */
 function edgeCandidate(aim: Aim, random: Random): Candidate | null {
   // Half of it hangs off the paper, so its room is what lies beyond the edge it sits on.
-  const anchor = aim.edge;
-  const sized = anchor && sizedStamp(aim.style, anchor.room, random);
+  const anchor = hangOn(aim);
+  const sized = anchor && sizedStamp(aim, anchor.room, HUNG, random);
   if (!sized) return null;
   const { stamp, size, use } = sized;
   const rotation = Math.floor(random() * stampSteps) * stampStep;
@@ -456,14 +601,66 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
   };
 }
 
+const densest = new Map<Motif, number | null>();
+
+/**
+ * The densest setting at which a motif's holes still leave the narrowest bridge between them, or
+ * null when even its sparsest lattice does not. Measured once a motif: the gap between the holes
+ * of a sparse probe patch, which grows in step with the spacing.
+ */
+function densestWith(motif: Motif): number | null {
+  const known = densest.get(motif);
+  if (known !== undefined) return known;
+  const { bridge } = SURPRISE.guards;
+  const sparse = patternMetrics(motif, 0).spacing;
+  const dense = patternMetrics(motif, 1).spacing;
+  const size = sparse * SURPRISE.probe;
+  const far = size * 2;
+  const ground = outlineRegion([
+    [
+      [-far, -far],
+      [far, -far],
+      [far, far],
+      [-far, far],
+    ],
+  ]);
+  const holes = patternRegion(ground, {
+    motif,
+    density: 0,
+    angle: 0,
+    patches: [{ shape: 'circle', x: 0, y: 0, size }],
+  });
+  const gap = bridgeWithin(toRings(holes), sparse);
+  let most: number | null = null;
+  if (gap >= bridge && Number.isFinite(gap)) {
+    // The spacing at which the gap is the bridge, as a density, rounded down to a stored step.
+    const needed = (sparse * bridge) / gap;
+    const density = Math.min(1, (sparse - needed) / (sparse - dense));
+    most = Math.floor(density * QUANT.ratio) / QUANT.ratio;
+  }
+  densest.set(motif, most);
+  return most;
+}
+
+/** The motifs Surprise can cut: those whose holes can leave the bridge between them. */
+const usableMotifs = (): Motif[] => MOTIFS.filter((motif) => densestWith(motif) !== null);
+
+/** The largest patch the room at the target holds with a bridge to spare round its holes. */
+const patchRoom = (aim: Aim): number => aim.room - SURPRISE.guards.bridge;
+
+/** True when the sheet's motif can be cut and the target has room for the stage's least patch. */
+const patchFits = (aim: Aim): boolean =>
+  densestWith(aim.style.palette.motif) !== null && patchRoom(aim) >= aim.stage.patch[0];
+
 /** A round patch of the sheet's motif centred on the target, its radius within the room there. */
 function patternCandidate(aim: Aim, random: Random): Candidate | null {
-  if (aim.room < SURPRISE.patchSize[0]) return null;
+  const most = densestWith(aim.style.palette.motif);
+  if (most === null || !patchFits(aim)) return null;
   const at = aim.target;
-  const size = Math.min(between(random, SURPRISE.patchSize), aim.room);
+  const size = Math.min(between(random, aim.stage.patch), patchRoom(aim));
   const spec: PatternSpec = {
     motif: aim.style.palette.motif,
-    density: between(random, SURPRISE.density),
+    density: Math.min(between(random, SURPRISE.density), most),
     angle: 0,
     patches: [{ shape: 'circle', x: at[0], y: at[1], size }],
   };
@@ -479,8 +676,64 @@ function patternCandidate(aim: Aim, random: Random): Candidate | null {
       kind: 'pattern',
       target: at,
     },
-    use: size / aim.room,
+    use: size / patchRoom(aim),
   };
+}
+
+/** From one stamp of a row to the next: their reach twice over, and the paper left between. */
+const rowStep = (stamp: StampId, size: number): number =>
+  size * unitReach(stamp) * 2 + SURPRISE.guards.bridge * SURPRISE.row.gap;
+
+/**
+ * The places where one of the sheet's latest stamps could be cut again beside itself: a step on
+ * round the centre either way (unfolded, a ring of them) and a step in or out along its ray.
+ * A place counts when it is on the paper with a bridge to spare all round, and the stamp takes
+ * a share of the sheet inside `range`.
+ */
+function rowSpots(
+  paper: Region,
+  map: CalmMap,
+  style: Style,
+  range: ShareRange,
+  sheetArea: number,
+  most: number,
+): RowSpot[] {
+  const spots: RowSpot[] = [];
+  for (const from of style.stamps.slice(-SURPRISE.row.back)) {
+    const share = (unitArea(from.stamp) * from.size * from.size * from.stretch) / sheetArea;
+    if (share < range[0] || share > range[1]) continue;
+    const reach = from.size * unitReach(from.stamp) * Math.max(1, from.stretch);
+    const step = rowStep(from.stamp, from.size);
+    const radius = Math.hypot(from.x, from.y);
+    const angle = Math.atan2(from.y, from.x);
+    // A chord of `step` at this radius; too near the centre there is no such turn.
+    const turn = step < radius * 2 ? 2 * Math.asin(step / (radius * 2)) : null;
+    const places: [number, number, number][] = [
+      [radius + step, angle, 0],
+      [radius - step, angle, 0],
+    ];
+    if (turn !== null) places.push([radius, angle + turn, turn], [radius, angle - turn, -turn]);
+    for (const [r, a, turned] of places) {
+      if (r <= 0) continue;
+      const at = polar(r, a);
+      if (!containsPoint(paper, at)) continue;
+      const room = clearance(map.outline, at, ALL_EDGES);
+      if (room < reach + SURPRISE.guards.bridge) continue;
+      spots.push({
+        placement: { ...from, x: at[0], y: at[1], rotation: from.rotation + turned },
+        calm: most > EPS ? Math.min(1, room / most) : 0,
+      });
+    }
+  }
+  return spots;
+}
+
+/** One of the sheet's stamps cut again beside itself, at the same size. */
+function rowCandidate(aim: Aim, random: Random): Candidate | null {
+  const spot = aim.rows[Math.floor(random() * aim.rows.length)];
+  if (!spot) return null;
+  const { placement, calm } = spot;
+  return { ...stampSurprise('row', placement, [placement.x, placement.y], 1), calm };
 }
 
 const BUILD: Record<SurpriseKind, (aim: Aim, random: Random) => Candidate | null> = {
@@ -489,32 +742,34 @@ const BUILD: Record<SurpriseKind, (aim: Aim, random: Random) => Candidate | null
   notch: notchCandidate,
   trim: trimCandidate,
   pattern: patternCandidate,
+  row: rowCandidate,
 };
 
 /** True when the room holds one of the sheet's stamps at the floor size or larger. */
 const stampFits = (style: Style, room: number): boolean =>
   style.palette.stamps.some((id) => reachIn(room) / unitReach(id) >= SURPRISE.stampFloor);
 
-/** A kind's weight on this sheet: its base weight, less the more of it the sheet has. */
-const weightOf = (style: Style, kind: SurpriseKind): number =>
-  SURPRISE.weights[kind] / (1 + style.counts[kind]);
+/** A kind's weight on this sheet: its weight at this stage, less the more of it the sheet has. */
+const weightOf = (style: Style, stage: Stage, kind: SurpriseKind): number =>
+  stage.weights[kind] / (1 + style.counts[kind]);
 
 /**
  * The kinds that can be built at this target at all, each with its weight. The kind of the
- * sheet's last cut is not among them.
+ * sheet's last cut is not among them, nor is a kind the stage gives no weight.
  */
 function kindsAt(aim: Aim): [SurpriseKind, number][] {
+  const hung = hangOn(aim);
   const fits: Record<SurpriseKind, boolean> = {
     interior: stampFits(aim.style, aim.room),
-    edge: aim.edge !== null && stampFits(aim.style, aim.edge.room),
+    edge: hung !== null && stampFits(aim.style, hung.room),
     notch: aim.fold !== null && reachIn(aim.fold.room) >= SURPRISE.notchFloor,
     trim: aim.corner !== null && reachIn(aim.corner.room) >= SURPRISE.trimFloor,
-    pattern: aim.room >= SURPRISE.patchSize[0],
+    pattern: patchFits(aim),
+    row: aim.rows.length > 0,
   };
-  return SURPRISE_KINDS.filter((kind) => fits[kind] && kind !== aim.style.lastKind).map((kind) => [
-    kind,
-    weightOf(aim.style, kind),
-  ]);
+  return SURPRISE_KINDS.filter(
+    (kind) => fits[kind] && kind !== aim.style.lastKind && aim.stage.weights[kind] > 0,
+  ).map((kind) => [kind, weightOf(aim.style, aim.stage, kind)]);
 }
 
 /** The point of the edges in `mask` nearest the target, with the room beyond its own edge. */
@@ -595,8 +850,28 @@ function seedOf(source: CutSource): number {
 /** How far a point lies outside fold edge A. */
 const pastA = (p: Vec2): number => -p[1];
 
-/** The kind of cut a stored source is, as Surprise names them; null for a closed outline. */
-function kindOf(plan: FoldPlan, shape: StartingShape, source: CutSource): SurpriseKind | null {
+/** True when a stamp is one step of a row on from one of `earlier`, the same stamp at its size. */
+function carriesOn(placement: StampPlacement, earlier: readonly StampPlacement[]): boolean {
+  const { same } = SURPRISE.row;
+  const step = rowStep(placement.stamp, placement.size);
+  return earlier.some(
+    (from) =>
+      from.stamp === placement.stamp &&
+      Math.abs(from.size - placement.size) < same &&
+      Math.abs(Math.hypot(from.x - placement.x, from.y - placement.y) - step) < same,
+  );
+}
+
+/**
+ * The kind of cut a stored source is, as Surprise names them; null for a closed outline.
+ * `earlier` holds the stamps cut clear of the edges before it.
+ */
+function kindOf(
+  plan: FoldPlan,
+  shape: StartingShape,
+  source: CutSource,
+  earlier: readonly StampPlacement[],
+): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
   if (source.tool === 'pattern') return 'pattern';
   if (source.tool === 'stamp') {
@@ -604,7 +879,8 @@ function kindOf(plan: FoldPlan, shape: StartingShape, source: CutSource): Surpri
     const angle = Math.min(plan.omega, Math.max(0, Math.atan2(at[1], at[0])));
     const offRim = Math.abs(Math.hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
     const off = Math.min(Math.abs(pastA(at)), Math.abs(pastB(at)), offRim);
-    return off < SURPRISE.palette.onEdge ? 'edge' : 'interior';
+    if (off < SURPRISE.palette.onEdge) return 'edge';
+    return carriesOn(source.placement, earlier) ? 'row' : 'interior';
   }
   if (source.closed || source.points.length === 0) return null;
   // A notch starts and ends outside the same fold edge; any other open stroke counts as a trim.
@@ -632,7 +908,9 @@ export function surprisePalette(cuts: readonly CutSource[], random: Random): Pal
   const rest = STAMP_IDS.filter((id) => !stamps.includes(id));
   while (stamps.length < SURPRISE.palette.stamps && rest.length > 0)
     stamps.push(...rest.splice(Math.floor(draw() * rest.length), 1));
-  motif ??= MOTIFS[Math.floor(draw() * MOTIFS.length)]!;
+  // Drawn from the motifs Surprise can cut; one the person chose is kept whichever it is.
+  const motifs = usableMotifs();
+  motif ??= motifs[Math.floor(draw() * motifs.length)] ?? MOTIFS[0];
   return { stamps: stamps.slice(0, SURPRISE.palette.stamps), motif };
 }
 
@@ -654,32 +932,31 @@ function styleOf(
     notch: 0,
     trim: 0,
     pattern: 0,
+    row: 0,
   };
   const sizes = new Map<StampId, number>();
+  const stamps: StampPlacement[] = [];
   let lastKind: SurpriseKind | null = null;
   let lastStamp: StampId | null = null;
   for (const cut of cuts) {
-    lastKind = kindOf(plan, shape, cut);
+    lastKind = kindOf(plan, shape, cut, stamps);
     if (lastKind) counts[lastKind]++;
     if (cut.tool !== 'stamp') continue;
     lastStamp = cut.placement.stamp;
     sizes.set(lastStamp, cut.placement.size);
+    if (lastKind !== 'edge') stamps.push(cut.placement);
   }
-  return { palette: surprisePalette(cuts, random), lastKind, counts, lastStamp, sizes };
+  return { palette: surprisePalette(cuts, random), lastKind, counts, lastStamp, sizes, stamps };
 }
 
 /** A target drawn from the map, snapped onto the bisector when it lies close beside it. */
 function takeAim(
-  plan: FoldPlan,
+  common: Pick<Aim, 'plan' | 'map' | 'shape' | 'style' | 'stage' | 'share' | 'sheetArea' | 'rows'>,
   paper: Region,
-  map: CalmMap,
-  shape: StartingShape,
-  style: Style,
   most: number,
-  random: Random,
-): Aim | null {
-  const picked = pickTarget(map, random, SURPRISE.calm);
-  if (!picked) return null;
+  picked: { index: number; at: Vec2 },
+): Aim {
+  const { plan, map, shape } = common;
   let target = picked.at;
   let snapped = false;
   const nx = -Math.sin(plan.omega / 2);
@@ -693,10 +970,7 @@ function takeAim(
     }
   }
   return {
-    plan,
-    map,
-    shape,
-    style,
+    ...common,
     calm: most > EPS ? map.room[picked.index]! / most : 0,
     target,
     snapped,
@@ -721,12 +995,13 @@ function drawKind(kinds: readonly [SurpriseKind, number][], random: Random): Sur
  * How new a candidate is to the sheet, 0 to 1: its kind's weight against the heaviest kind's,
  * scaled down for the stamp used last and for a stamp near the size it was last cut at.
  */
-function noveltyOf(style: Style, cut: Surprise): number {
+function noveltyOf(style: Style, stage: Stage, cut: Surprise): number {
   let heaviest = 0;
   for (const kind of SURPRISE_KINDS)
-    if (kind !== style.lastKind) heaviest = Math.max(heaviest, weightOf(style, kind));
-  let novelty = weightOf(style, cut.kind) / heaviest;
-  if (cut.source.tool === 'stamp') {
+    if (kind !== style.lastKind) heaviest = Math.max(heaviest, weightOf(style, stage, kind));
+  let novelty = heaviest > EPS ? weightOf(style, stage, cut.kind) / heaviest : 0;
+  // A row repeats its stamp and size on purpose.
+  if (cut.source.tool === 'stamp' && cut.kind !== 'row') {
     const { stamp, size } = cut.source.placement;
     if (stamp === style.lastStamp) novelty *= SURPRISE.palette.repeat;
     if (likeLast(style, stamp, size)) novelty *= SURPRISE.palette.repeat;
@@ -797,6 +1072,10 @@ export interface Standing {
 export interface CutMeasure {
   /** The narrowest bridge the cut leaves beside it (Infinity when none is near). */
   bridge: number;
+  /** The narrowest bridge between the cut's own holes (Infinity for a cut of one outline). */
+  apart: number;
+  /** True when the sheet is in the last stage of its arc, where a cut only adorns. */
+  adorning: boolean;
   /** False when the cut left the paper as it was. */
   changed: boolean;
   /** The share of the sheet it took. */
@@ -835,8 +1114,11 @@ export const GUARD = {
     (m.after.left < SURPRISE.guards.finishing.from ? finishingRange(m.range) : m.range)[0],
   /** The cut is never a chunk. */
   most: (m: Pick<CutMeasure, 'share' | 'range'>) => m.share <= m.range[1],
-  /** Half the sheet stays. */
-  floor: (m: Pick<CutMeasure, 'after'>) => m.after.left >= SURPRISE.guards.floor,
+  /** The holes of one cut leave a bridge between them too. */
+  apart: (m: Pick<CutMeasure, 'apart'>) => m.apart >= SURPRISE.guards.bridge,
+  /** Half the sheet stays; only adorning cuts go on below the finishing band's start. */
+  floor: (m: Pick<CutMeasure, 'after' | 'adorning'>) =>
+    m.after.left >= (m.adorning ? SURPRISE.guards.floor : SURPRISE.guards.finishing.from),
   /** Below the finishing band's start only finishing touches are made. */
   finishing: (m: Pick<CutMeasure, 'share' | 'after' | 'range'>) =>
     m.after.left >= SURPRISE.guards.finishing.from || m.share <= finishingRange(m.range)[1],
@@ -854,14 +1136,20 @@ export const GUARD = {
   /** No tongue of paper is left along a fold, held by a neck between a cut and its mirror image. */
   neck: (m: Pick<CutMeasure, 'before' | 'after'>) =>
     m.after.neck >= Math.min(SURPRISE.guards.bridge, m.before.neck) - EPS,
+  /**
+   * An adorning cut is cosmetic: the reach and the rim stay as they are (to within the paper's
+   * own rounding) and no piece falls.
+   */
+  cosmetic: (m: Pick<CutMeasure, 'adorning' | 'loose' | 'before' | 'after'>) =>
+    !m.adorning ||
+    (m.loose <= SURPRISE.guards.speck &&
+      m.after.reach >= m.before.reach - SURPRISE.guards.touch &&
+      m.after.rim >= m.before.rim - SURPRISE.guards.touch),
   /** One continuous piece: never looser than before. */
   joined: (m: Pick<CutMeasure, 'rankBefore' | 'rankAfter'>) => m.rankAfter <= m.rankBefore,
 } as const;
 
 export type SurpriseGuard = keyof typeof GUARD;
-
-/** The guards the paper left decides: when one of them refused, the sheet is ready. */
-const PAPER_LEFT: readonly SurpriseGuard[] = ['floor', 'finishing'];
 
 /** How a paper stands against its sheet. `outline` is the paper's, if it is already made. */
 function standingOf(
@@ -891,10 +1179,11 @@ interface Ground {
   before: Standing;
   rankBefore: number;
   range: ShareRange;
+  adorning: boolean;
 }
 
-/** A cut as judged: the guard that refuses it, or the outline of the paper it would leave. */
-type Verdict = { refused: SurpriseGuard } | { refused: null; outline: Outline };
+/** A cut as judged: the guard that refuses it, or its share and the outline it would leave. */
+type Verdict = { refused: SurpriseGuard } | { refused: null; outline: Outline; share: number };
 
 const refuse = (refused: SurpriseGuard): Verdict => ({ refused });
 
@@ -905,16 +1194,18 @@ const refuse = (refused: SurpriseGuard): Verdict => ({ refused });
  * cuts without the neck and slit clean-up: enough to compare candidates, not to commit one.
  */
 function judge(ground: Ground, source: CutSource, onPaper: boolean, quick: boolean): Verdict {
-  const { plan, paper, shape, sheet, before, rankBefore, range } = ground;
+  const { plan, paper, shape, sheet, before, rankBefore, range, adorning } = ground;
   const removal = removalOf(source, paper);
   const { bridge: narrow, touch } = SURPRISE.guards;
-  const bridge = bridgeBeside(ground.outline, toRings(removal), touch, narrow);
+  const rings = toRings(removal);
+  const bridge = bridgeBeside(ground.outline, rings, touch, narrow);
   if (!GUARD.bridge({ bridge })) return refuse('bridge');
+  if (!GUARD.apart({ apart: bridgeWithin(rings, narrow) })) return refuse('apart');
   // In order: a cut too large for any sheet, then one too large for the paper left on this one.
   const sized = (share: number, left: number): SurpriseGuard | null => {
     const after = { ...before, left };
     if (!GUARD.most({ share, range })) return 'most';
-    if (!GUARD.floor({ after })) return 'floor';
+    if (!GUARD.floor({ after, adorning })) return 'floor';
     if (!GUARD.finishing({ share, after, range })) return 'finishing';
     return null;
   };
@@ -939,16 +1230,18 @@ function judge(ground: Ground, source: CutSource, onPaper: boolean, quick: boole
     largest = Math.max(largest, area);
   }
   const open = source.tool === 'scissors' && !source.closed;
-  if (!GUARD.loose({ loose: (fell - (open ? largest : 0)) / sheet.area })) return refuse('loose');
+  const loose = (fell - (open ? largest : 0)) / sheet.area;
+  if (!GUARD.loose({ loose })) return refuse('loose');
   const outline = paperOutline(plan, outcome.paper, shape, SURPRISE.calm.onSheet);
   const after = standingOf(plan, outcome.paper, shape, sheet, outline);
+  if (!GUARD.cosmetic({ adorning, loose, before, after })) return refuse('cosmetic');
   if (!GUARD.reach({ before, after })) return refuse('reach');
   if (!GUARD.rim({ before, after })) return refuse('rim');
   if (!GUARD.crossing({ before, after })) return refuse('crossing');
   if (!GUARD.neck({ before, after })) return refuse('neck');
   if (!GUARD.joined({ rankBefore, rankAfter: RANK[joined(plan, outcome.paper)] }))
     return refuse('joined');
-  return { refused: null, outline };
+  return { refused: null, outline, share };
 }
 
 /** The paper every candidate of one choice is judged on. */
@@ -958,39 +1251,59 @@ function groundOf(
   shape: StartingShape,
   outline: Outline,
   range: ShareRange,
+  adorning: boolean,
 ): Ground {
   const sheet = startingSheet(plan, shape);
   const before = standingOf(plan, paper, shape, sheet, outline);
   const rankBefore = RANK[joined(plan, paper)];
-  return { plan, paper, shape, sheet, outline, before, rankBefore, range };
+  return { plan, paper, shape, sheet, outline, before, rankBefore, range, adorning };
 }
 
 /**
+ * How far a sheet is on its arc, 0 to 1: the larger of its cuts over `SURPRISE.arc.cuts` (every
+ * cut made on it after its starting shape, whoever made it) and the paper taken over
+ * `SURPRISE.arc.taken` of the sheet.
+ */
+export function surpriseProgress(plan: FoldPlan, paper: Region, context?: SurpriseContext): number {
+  const shape = context ? startingShape(context.doc) : 'plain';
+  const cuts = context ? madeOn(context.doc, shape).length : 0;
+  const taken = 1 - regionArea(paper) / startingSheet(plan, shape).area;
+  return Math.min(1, Math.max(cuts / SURPRISE.arc.cuts, taken / SURPRISE.arc.taken, 0));
+}
+
+/** The share one cut is held to at a stage: no less than any stage's least, at most its own. */
+const heldTo = (stage: Stage): ShareRange => [SURPRISE.share[0], stage.share[1]];
+
+/**
  * The guard that refuses `source` on this paper, or null when Surprise may make it. `range` is
- * the share of the sheet one cut may take; by default the table's.
+ * the share of the sheet one cut may take; by default what the sheet's stage holds a cut to.
  */
 export function surpriseRefusal(
   plan: FoldPlan,
   paper: Region,
   source: CutSource,
   context?: SurpriseContext,
-  range: ShareRange = SURPRISE.share,
+  range?: ShareRange,
 ): SurpriseGuard | null {
   const shape = context ? startingShape(context.doc) : 'plain';
   const outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet);
-  return judge(groundOf(plan, paper, shape, outline, range), source, false, false).refused;
+  const stage = surpriseStage(surpriseProgress(plan, paper, context));
+  const ground = groundOf(plan, paper, shape, outline, range ?? heldTo(stage), stage.adorning);
+  return judge(ground, source, false, false).refused;
 }
 
 /**
- * Why Surprise made no cut: `'ready'` when the paper left is the reason (the sheet is at its
- * floor, no finishing touch fits, or the floor and the finishing band refused most of the tries),
- * `'none'` when the tries found nothing.
+ * Why Surprise made no cut: `'ready'` when the sheet has had its cuts (it is at its floor, or
+ * nothing that would add to it fits any more), `'none'` when a choice was cut short by its clock
+ * before it found a cut.
  */
 export type NoSurprise = 'ready' | 'none';
 
 /** A candidate every guard let through, with what its score is made of. */
 interface Passed {
   cut: Surprise;
+  /** The share of the sheet it takes. */
+  share: number;
   room: number;
   novelty: number;
   even: number;
@@ -998,88 +1311,115 @@ interface Passed {
 }
 
 /**
- * One random cut for this paper, or why there is none. A few targets are drawn from the calm part
- * of the paper (`surpriseMap`); candidates are built at them in turn, each of a kind drawn by its
- * weight on this sheet and sized to the room; those a guard (`GUARD`) refuses are dropped, the
- * rest scored, and one of the best is the answer. `context` is the document the paper came from
- * (and a clock, if the choice is to keep to its time budget); `range` is the share of the sheet
- * one cut may take.
+ * One random cut for this paper, or why there is none. The sheet's place on its arc
+ * (`surpriseProgress`, `surpriseStage`) sets the kinds' weights and the share a cut takes. A few
+ * targets are drawn from the calm part of the paper (`surpriseMap`); candidates are built at them
+ * in turn, each of a kind drawn by its weight on this sheet and sized to the room; those a guard
+ * (`GUARD`) refuses are dropped, the rest scored, and one of the best is the answer. A cut
+ * smaller than the stage asks for is taken only when none of the stage's size passes. `context`
+ * is the document the paper came from (and a clock, if the choice is to keep to its time
+ * budget); `range`, when given, replaces the share of the sheet the arc would hold a cut to.
  */
 export function chooseSurprise(
   plan: FoldPlan,
   paper: Region,
   random: Random,
   context?: SurpriseContext,
-  range: ShareRange = SURPRISE.share,
+  range?: ShareRange,
 ): Surprise | NoSurprise {
   const started = context?.now?.();
   const late = (): boolean =>
     started !== undefined && context!.now!() - started > SURPRISE.budgetMs;
   const { map, shape } = surpriseMap(plan, paper, context);
-  const ground = groundOf(plan, paper, shape, map.outline, range);
-  const { floor, finishing } = SURPRISE.guards;
+  const stage = surpriseStage(surpriseProgress(plan, paper, context));
+  const held = range ?? heldTo(stage);
+  const share = range ?? stage.share;
+  const ground = groundOf(plan, paper, shape, map.outline, held, stage.adorning);
   // The smallest cut allowed would already pass the floor: no candidate is worth building.
-  if (ground.before.left - finishingRange(range)[0] < floor) return 'ready';
+  if (ground.before.left - finishingRange(held)[0] < SURPRISE.guards.floor) return 'ready';
   const style = styleOf(plan, shape, context, random);
   let most = 0;
   for (let k = 0; k < map.room.length; k++) if (map.on[k]) most = Math.max(most, map.room[k]!);
-  const aims: { aim: Aim; kinds: [SurpriseKind, number][] }[] = [];
-  for (let t = 0; t < SURPRISE.targets; t++) {
-    const aim = takeAim(plan, paper, map, shape, style, most, random);
-    const kinds = aim ? kindsAt(aim) : [];
-    if (aim && kinds.length > 0) aims.push({ aim, kinds });
-  }
+  const sheetArea = ground.sheet.area;
+  const rows = rowSpots(paper, map, style, held, sheetArea, most);
+  const common = { plan, map, shape, style, stage, share, sheetArea, rows };
   const rim = sheetRim(plan, shape);
   const passed: Passed[] = [];
-  let byPaperLeft = 0;
-  let byOthers = 0;
-  const tally = (refused: SurpriseGuard): void => {
-    if (PAPER_LEFT.includes(refused)) byPaperLeft++;
-    else byOthers++;
-  };
-  for (let i = 0; i < SURPRISE.candidates && aims.length > 0 && !late(); i++) {
-    const { aim, kinds } = aims[i % aims.length]!;
-    const kind = drawKind(kinds, random);
-    const made = BUILD[kind](aim, random);
-    if (!made) continue;
-    const verdict = judge(ground, made.cut.source, kind === 'interior', true);
-    if (verdict.refused) {
-      tally(verdict.refused);
-      continue;
-    }
+  /** Builds one candidate of a kind at a target and keeps it if every guard lets it through. */
+  const attempt = (aim: Aim, built: SurpriseKind, spot?: RowSpot): void => {
+    const made = spot ? rowCandidate({ ...aim, rows: [spot] }, random) : BUILD[built](aim, random);
+    if (!made) return;
+    // The cut is named as the sheet will remember it, so the next tap knows what it follows.
+    const { cut } = made;
+    cut.kind = kindOf(plan, shape, cut.source, style.stamps) ?? built;
+    if (cut.kind === style.lastKind) return;
+    const onPaper = built === 'interior' || built === 'row';
+    const verdict = judge(ground, cut.source, onPaper, true);
+    if (verdict.refused) return;
     passed.push({
-      cut: made.cut,
-      room: Math.min(1, made.use) * aim.calm,
-      novelty: noveltyOf(style, made.cut),
+      cut,
+      share: verdict.share,
+      room: Math.min(1, made.use) * (made.calm ?? aim.calm),
+      novelty: noveltyOf(style, stage, cut),
       even: evenness(verdict.outline, rim, plan.omega),
       score: 0,
     });
+  };
+  let rounds = 0;
+  for (; rounds < SURPRISE.rounds && passed.length === 0 && !late(); rounds++) {
+    const aims: { aim: Aim; kinds: [SurpriseKind, number][] }[] = [];
+    for (let t = 0; t < SURPRISE.targets; t++) {
+      const picked = pickTarget(map, random, SURPRISE.calm);
+      const aim = picked && takeAim(common, paper, most, picked);
+      const kinds = aim ? kindsAt(aim) : [];
+      if (aim && kinds.length > 0) aims.push({ aim, kinds });
+    }
+    for (let i = 0; i < SURPRISE.candidates && aims.length > 0 && !late(); i++) {
+      const { aim, kinds } = aims[i % aims.length]!;
+      attempt(aim, drawKind(kinds, random));
+    }
   }
+  // The last sweep: where the paper has the most room, whatever was cut there last.
+  if (passed.length === 0 && rounds === SURPRISE.rounds && !late()) {
+    let rowsTried = false;
+    for (const picked of mostRoom(map, SURPRISE.sweep)) {
+      if (late()) break;
+      const aim = takeAim(common, paper, most, picked);
+      for (const [kind] of kindsAt(aim)) {
+        if (kind !== 'row') attempt(aim, kind);
+        else if (!rowsTried) for (const spot of rows) attempt(aim, kind, spot);
+        if (kind === 'row') rowsTried = true;
+      }
+    }
+  }
+  // A cut of the stage's own size goes before a smaller one, however that scores.
+  const sized = passed.filter((p) => p.share >= share[0]);
+  const pool = sized.length > 0 ? sized : passed;
   // Balance is compared among the candidates: the most even outcome scores 1, the least 0.
   let least = Infinity;
   let top = -Infinity;
-  for (const p of passed) {
+  for (const p of pool) {
     least = Math.min(least, p.even);
     top = Math.max(top, p.even);
   }
   const weights = SURPRISE.score;
-  for (const p of passed) {
+  for (const p of pool) {
     const balance = top - least > EPS ? (p.even - least) / (top - least) : 1;
     p.score = weights.room * p.room + weights.novelty * p.novelty + weights.balance * balance;
   }
-  const ranked = passed.toSorted((p, q) => q.score - p.score);
+  const ranked = pool.toSorted((p, q) => q.score - p.score);
   // One of the best, drawn evenly; out of time, the best. It is then cut in full, as the paper
-  // will be: if the clean-up makes a guard refuse it after all, the next best is tried.
+  // will be: if the clean-up makes a guard refuse it after all, the next best is tried, and
+  // after the stage's own size the smaller cuts.
   const first = late() ? 0 : Math.floor(random() * Math.min(SURPRISE.best, ranked.length));
-  const order = [...ranked.splice(first, 1), ...ranked];
+  const order = [...ranked.splice(first, 1), ...ranked, ...passed.filter((p) => !pool.includes(p))];
   for (const { cut } of order) {
-    const refused = judge(ground, cut.source, cut.kind === 'interior', false).refused;
-    if (!refused) return cut;
-    tally(refused);
+    const onPaper = cut.kind === 'interior' || cut.kind === 'row';
+    if (!judge(ground, cut.source, onPaper, false).refused) return cut;
   }
-  // Inside the finishing band a sheet that takes no finishing touch has had its cuts; above it,
-  // the paper left is the reason when it refused more candidates than everything else did.
-  return ground.before.left < finishing.from || byPaperLeft > byOthers ? 'ready' : 'none';
+  // Nothing fits, even where the paper has the most room: the sheet has had its cuts. Only a
+  // choice its clock cut short is worth asking again.
+  return late() ? 'none' : 'ready';
 }
 
 /** The dotted arc the arrival cue sweeps: across the corner at the end of the A edge. */
