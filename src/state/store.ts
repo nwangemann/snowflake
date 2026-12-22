@@ -31,6 +31,7 @@ import {
   type TriedCut,
 } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
+import type { Region } from '../core/paper.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
 import { startingShape, type StartingShape } from '../core/shapes.ts';
 import type { StampId } from '../core/stamps.ts';
@@ -139,6 +140,17 @@ export interface AppState {
   settle: () => void;
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
   surprise: () => void;
+  /**
+   * The history Surprise last found nothing more to cut on. While it is still the current one,
+   * a tap asks nothing and cuts nothing: the chooser draws sizes and turns at random, so asking
+   * again might find a cut, and the sheet was called ready. Any change to the sheet (a cut by
+   * hand, Undo, Redo, another sheet) is another history, and Surprise looks again.
+   */
+  surpriseHeld: History | null;
+  /** The sheet (its uncut paper) whose "ready" line has been said: it is said once a sheet. */
+  surpriseSaid: Region | null;
+  /** Surprise taps that cut nothing, counted; the button shakes at each. */
+  surpriseMisses: number;
   history: History;
   /**
    * The open flake at another fold order, while the points dial shows one; null when the flake
@@ -257,6 +269,11 @@ export interface AppState {
   setStampId: (id: StampId) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
+  /**
+   * A Surprise tap cut nothing. `ready` when the chooser found nothing more to cut: the answer
+   * is then kept for this history. True the first time a sheet is ready, when its line is said.
+   */
+  surpriseMissed: (ready: boolean) => boolean;
   setPattern: (
     options: Partial<
       Pick<AppState, 'patternMotif' | 'patternDensity' | 'patternShape' | 'patternAngle'>
@@ -330,6 +347,9 @@ export const useStore = create<AppState>()((set, get) => ({
   patternAngle: 0,
   settle: () => {},
   surprise: () => {},
+  surpriseHeld: null,
+  surpriseSaid: null,
+  surpriseMisses: 0,
   history: newHistory(DEFAULT_ORDER),
   variant: null,
   orders: null,
@@ -524,6 +544,16 @@ export const useStore = create<AppState>()((set, get) => ({
   setStampId: (stampId) => set({ stampId }),
   setSettle: (settle) => set({ settle }),
   setSurprise: (surprise) => set({ surprise }),
+  surpriseMissed: (ready) => {
+    const { history, surpriseSaid, surpriseMisses } = get();
+    const sheet = history.papers[0]!;
+    const first = ready && surpriseSaid !== sheet;
+    set({
+      surpriseMisses: surpriseMisses + 1,
+      ...(ready ? { surpriseHeld: history, surpriseSaid: sheet } : {}),
+    });
+    return first;
+  },
   setPattern: (options) => set(options),
   setScissorsMode: (scissorsMode) => {
     set({ scissorsMode });

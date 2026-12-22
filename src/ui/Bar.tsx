@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { selectCanRedo, selectCanUndo, useStore } from '../state/store.ts';
-import { SURPRISE, TOOLS } from './constants.ts';
+import { SURPRISE, SURPRISE_MISS, TOOLS } from './constants.ts';
 import {
   PatternIcon,
   RedoIcon,
@@ -10,6 +11,22 @@ import {
 } from './icons.tsx';
 
 const act = () => useStore.getState();
+
+/** The no-cut answer on a button: a sideways shake, or one dip of its opacity for reduced motion. */
+function missFrames(reduced: boolean): Keyframe[] {
+  const { distance, times, dip } = SURPRISE_MISS;
+  if (reduced) return [{ opacity: 1 }, { opacity: dip }, { opacity: 1 }];
+  const steps = times * 2;
+  const frames: Keyframe[] = [{ transform: 'translateX(0)', offset: 0 }];
+  for (let i = 1; i <= steps; i++) {
+    frames.push({
+      transform: `translateX(${(i % 2 === 1 ? 1 : -1) * distance}px)`,
+      offset: i / (steps + 1),
+    });
+  }
+  frames.push({ transform: 'translateX(0)', offset: 1 });
+  return frames;
+}
 
 const TOOL_ICONS = { scissors: ScissorsIcon, stamp: StampIcon, pattern: PatternIcon } as const;
 
@@ -27,6 +44,18 @@ export function Bar() {
   // Straight after "New" with work on the old sheet, Undo brings the old sheet back. A starting
   // shape is a cut, so Undo takes it off too.
   const undoable = canUndo || discarded?.after === history;
+  // A Surprise tap that cut nothing shakes its button; a tap while it shakes starts it again.
+  const misses = useStore((s) => s.surpriseMisses);
+  const surprise = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (misses === 0) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shake = surprise.current?.animate(missFrames(reduced), {
+      duration: SURPRISE_MISS.ms,
+      easing: 'linear',
+    });
+    return () => shake?.cancel();
+  }, [misses]);
   return (
     <nav className="bar" aria-label="Tools">
       <div className="tools">
@@ -50,6 +79,7 @@ export function Bar() {
           );
         })}
         <button
+          ref={surprise}
           type="button"
           className="control tool"
           aria-label={SURPRISE.label}

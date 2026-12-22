@@ -85,6 +85,7 @@ function safeInsets(probe: HTMLElement | null): Insets {
   };
 }
 const onMiss = (): void => sound.noCut();
+let readyNotices = 0;
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
@@ -222,6 +223,13 @@ export function App() {
           view.getUnfold() === 0,
         settle: () => store().settle(),
         reducedMotion,
+        held: () => store().surpriseHeld === store().history,
+        miss: (ready) => {
+          onMiss();
+          if (!store().surpriseMissed(ready)) return;
+          readyNotices += 1;
+          setNotice({ kind: 'ready', history: store().history, id: readyNotices });
+        },
       });
       let input: InputHandle | null = null;
       // The loupe reads the drag in progress through the conductor, made just below.

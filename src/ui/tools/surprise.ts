@@ -1,6 +1,12 @@
 // Surprise on the screen: the one-tap random cut (the line strokes on, then the cut happens) and
 // the arrival cue (a dotted arc sweeps across the rim corner after a quiet spell). Both draw on
 // the SVG overlay in paper coordinates, so a pan or zoom leaves them on the paper.
+//
+// A tap that cuts nothing is a miss (`SurpriseDeps.miss`): the button shakes. When the chooser
+// says the sheet is ready, the screen keeps that answer (`SurpriseDeps.held`): the chooser draws
+// sizes and turns at random, so a second asking might still find a small cut, and a sheet that
+// was called ready would be cut again. Held taps do not ask the chooser at all. The choice is
+// given a clock, so it stops building candidates at its time budget.
 
 import { currentPaper, hasUserCuts, type History } from '../../core/history.ts';
 import type { CutSource } from '../../core/document.ts';
@@ -14,6 +20,7 @@ import type { OverlayPort } from './tool.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
+const clock = (): number => performance.now();
 
 export interface SurpriseDeps {
   port: OverlayPort;
@@ -25,6 +32,10 @@ export interface SurpriseDeps {
   /** Confirms what another tool still holds pending. */
   settle: () => void;
   reducedMotion: () => boolean;
+  /** True while this sheet, as it is now, has already answered that it is ready. */
+  held: () => boolean;
+  /** A tap that cut nothing; `ready` when the chooser found nothing more to cut. */
+  miss: (ready: boolean) => void;
   random?: Random;
 }
 
@@ -76,9 +87,19 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     if (drawing || !deps.enabled()) return false;
     cancelCue();
     deps.settle();
+    if (deps.held()) {
+      deps.miss(false);
+      return false;
+    }
     const history = deps.history();
-    const found = chooseSurprise(history.plan, currentPaper(history), random, history);
-    if (typeof found === 'string') return false;
+    const found = chooseSurprise(history.plan, currentPaper(history), random, {
+      doc: history.doc,
+      now: clock,
+    });
+    if (typeof found === 'string') {
+      deps.miss(found === 'ready');
+      return false;
+    }
     if (deps.reducedMotion()) {
       deps.commit(found.source);
       return true;

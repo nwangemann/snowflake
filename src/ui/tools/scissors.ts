@@ -20,6 +20,7 @@ import type { OverlayPort, Tool } from './tool.ts';
 /** A message for the controls layer, anchored at a screen point. */
 export type Notice =
   | { kind: 'hint'; text: string; id: number }
+  | { kind: 'ready'; history: History; id: number }
   | { kind: 'keep'; history: History; at: { x: number; y: number }; id: number };
 
 export interface ScissorsDeps {

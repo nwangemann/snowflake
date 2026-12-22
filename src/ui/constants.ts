@@ -136,6 +136,16 @@ export const SCISSORS_MODES = [
 /** The one-tap random cut; it sits with the tools but is not a tool. */
 export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
 
+/**
+ * A Surprise tap that cuts nothing: the button shakes sideways this far (CSS pixels), this many
+ * times, as a stroke or a stamp that cuts nothing does. Under reduced motion it dims once to
+ * `dip` instead, over the same time.
+ */
+export const SURPRISE_MISS = { distance: 6, times: 2, ms: 240, dip: 0.4 } as const;
+
+/** What the dock says, once a sheet, when Surprise finds nothing more to cut, and for how long. */
+export const SURPRISE_READY = { text: 'This one is ready. Unfold it.', ms: 6000 } as const;
+
 /** The menu's items; Points, Shelf and About open a view of their own in the panel. */
 export const MENU_ITEMS = [
   { id: 'new', label: 'New' },
