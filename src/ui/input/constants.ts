@@ -23,5 +23,12 @@ export const INPUT = {
   skipSwallowMs: 1000,
 } as const;
 
+/**
+ * Arrow keys among buttons: edges may overlap by `slack` pixels, a pixel aside counts as
+ * `asideWeight` pixels onward, and one out of line comes after every one in line (`outOfLine`,
+ * more than any screen).
+ */
+export const ARROWS = { slack: 1, asideWeight: 2, outOfLine: 1e5 } as const;
+
 /** Undo and Redo held down: the first repeat comes after `afterMs`, then one every `everyMs`. */
 export const HOLD = { afterMs: 400, everyMs: 140 } as const;

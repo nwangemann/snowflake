@@ -192,6 +192,11 @@ export interface AppState {
   /** Set when a flake could not be opened; the interface says so and clears it. */
   linkProblem: LinkProblem | null;
   discarded: Discarded | null;
+  /**
+   * The starting shape last picked for new sheets, and the sheet (its uncut paper) on the table
+   * then. Read it through `selectNextShape`.
+   */
+  shapeChoice: { shape: StartingShape; over: Region } | null;
   /** True while Undo or Redo is held and repeats: each step shows its pieces only briefly. */
   stepping: boolean;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
@@ -266,15 +271,13 @@ export interface AppState {
   clearLinkProblem: () => void;
   /**
    * Replaces the document with a fresh sheet; work on the old one can be brought back. The order
-   * and the starting shape are the old sheet's unless given.
+   * and the starting shape are the old sheet's unless given. As for Unfold, what a tool still holds
+   * is confirmed first, so it stays with the old sheet. Another start on a sheet that is still
+   * untouched goes on offering the work the first one replaced.
    */
   startNew: (n?: SymmetryOrder, shape?: StartingShape) => void;
-  /**
-   * Changes the fold order from the menu, keeping the sheet's starting shape. With nothing cut
-   * the sheet simply changes; otherwise it starts a new one and offers Undo. The same order does
-   * nothing.
-   */
-  setPoints: (n: SymmetryOrder) => void;
+  /** Picks the shape new sheets start in; starts nothing. */
+  setNextShape: (shape: StartingShape) => void;
   /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
   undoNew: () => void;
   /** Lets go of the replaced sheet (the toast ran out). */
@@ -378,6 +381,7 @@ export const useStore = create<AppState>()((set, get) => ({
   deleted: null,
   linkProblem: null,
   discarded: null,
+  shapeChoice: null,
   stepping: false,
   revealedThisSession: false,
   firstReveal: false,
@@ -536,19 +540,18 @@ export const useStore = create<AppState>()((set, get) => ({
   startNew: (n, shape) => {
     const { mode, origin } = get();
     if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
-    const before = get().history;
+    if (mode === 'cutting') get().settle();
+    const { history: before, discarded } = get();
     const after = newHistory(n ?? before.doc.n, shape ?? startingShape(before.doc));
+    const earlier = discarded?.after === before ? { ...discarded, after } : null;
     set({
       ...dialOff(),
       history: after,
-      discarded: hasWork(before) ? { by: 'new', before, after } : null,
+      discarded: hasWork(before) ? { by: 'new', before, after } : earlier,
       revealedThisSession: false,
     });
   },
-  setPoints: (n) => {
-    if (get().mode !== 'cutting' || n === get().history.doc.n) return;
-    get().startNew(n);
-  },
+  setNextShape: (shape) => set({ shapeChoice: { shape, over: get().history.papers[0]! } }),
   undoNew: () => {
     const { discarded, history } = get();
     if (get().mode === 'cutting' && discarded && discarded.after === history)
@@ -596,6 +599,16 @@ const undoBringsBack = (s: AppState): boolean =>
 export const selectUndoSteps = (s: AppState): number =>
   undoBringsBack(s) ? 1 : s.history.doc.cuts.length;
 export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
+
+/**
+ * The shape the next sheet starts in: the one picked while this sheet was on the table; failing
+ * that the sheet's own, when it started round or pointed; else the last one picked.
+ */
+export const selectNextShape = (s: AppState): StartingShape => {
+  const own = startingShape(s.history.doc);
+  const picked = s.shapeChoice;
+  return picked && (own === 'plain' || picked.over === s.history.papers[0]) ? picked.shape : own;
+};
 
 /** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
 export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;

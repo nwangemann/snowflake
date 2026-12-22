@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The menu opens on Start a new snowflake: a picture of the sheet for 4, 5, 6, 8 and 12 points, in a plain, round or pointed shape, and one tap starts it. A tile's picture folds up and fans out to show what its points are. New and Points no longer have views of their own.
+- Starting twice in a row still offers to bring back the snowflake the first start replaced, and a stamp or pattern not yet cut stays with the old sheet.
+- A tap beside the open menu closes it.
 - Undo held with a key straight after New stops at the old sheet and leaves its cuts alone, a held Enter sounds once, and `Cmd/Ctrl+Z` no longer changes the paper behind an open menu.
 - Unfold glows once after the first cut on a sheet, and when Surprise finds the sheet ready. Undo and Redo have quiet sounds of their own, and on Android a cut, Undo, Redo and Unfold give a light tick; the sound switch turns both off. On a phone, the lines at the foot of the paper no longer touch its tip.
 - The tools have larger icons with a touch of paper in each, and keep their names on a phone until the first unfold. With a mouse, every control in the cutting view shows its name and key after a moment, and the scissors have a cursor of their own.

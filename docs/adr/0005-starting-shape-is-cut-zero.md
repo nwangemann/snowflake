@@ -13,7 +13,7 @@ A new sheet can start plain, round or pointed. The document is a fold order and 
 - `startingShape(doc)` reads the shape back by comparing cut 0, on the quantising grid, with the outline made for the document's order. An outline for another order, or any other first cut, is a plain sheet with a cut on it.
 - "Has the visitor cut this sheet" is one function, `hasUserCuts(history)`: a cut besides the starting shape. `hasWork(history)` adds undone cuts of the visitor's own. Nothing outside `core` counts cuts to answer either question.
 - Undo treats the shape as the cut it is: with every other cut taken back, one more Undo takes the shape off and leaves the plain sheet, and Redo puts it back. Straight after a sheet was replaced, with nothing cut on the new one, Undo brings the replaced sheet back first.
-- A new sheet keeps the starting shape of the sheet it replaces unless one is chosen: New snowflake on the open flake's card and Points in the menu keep it; the menu's New asks.
+- A new sheet keeps the starting shape of the sheet it replaces unless one is chosen: New snowflake on the open flake's card keeps it; the menu's switch stands at it until another shape is picked.
 - The warp to another order does not bend a starting shape. It puts the new order's own outline of that shape in its place.
 
 ## Why

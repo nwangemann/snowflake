@@ -12,6 +12,8 @@ export const colors = {
   ember: '#3A2620',
   /** Paper white, slightly warm. */
   paper: '#F6F4EF',
+  /** The creases of a sheet drawn small in the interface. */
+  crease: '#C4BCB4',
   /** Cut edges. */
   paperEdge: '#FFFFFF',
   /** Active tool, cut preview, focus ring, the Unfold button. */
@@ -64,6 +66,13 @@ export const motion = {
   arrowSweepMs: 160,
   /** The thumb of a two-position switch slides to the other side over this long. */
   thumbMs: 120,
+  /**
+   * The small picture of a sheet folds up over `foldMs`, picking up speed (`foldEase`), and fans out
+   * again over `fanMs`.
+   */
+  foldMs: 160,
+  fanMs: 420,
+  foldEase: 'ease-in',
   /** A glint runs once round Surprise's star over this long. */
   twinkleMs: 600,
 } as const;

@@ -72,7 +72,7 @@ export const SHELF = {
 /** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
 export const POINTS_FADE_MS = 400;
 
-/** The order marked "classic" in the Points choices; the first sheet is folded to it. */
+/** The order marked "classic" on its tile; the first sheet is folded to it. */
 export const CLASSIC_ORDER = 6;
 
 /**
@@ -210,24 +210,42 @@ export const ARROW_HEAD_FROM = 0.5;
 /** What the dock says, once a sheet, when Surprise finds nothing more to cut, and for how long. */
 export const SURPRISE_READY = { text: 'This one is ready. Unfold it.', ms: 6000 } as const;
 
-/** The menu's items; Points, Shelf and About open a view of their own in the panel. */
+/** The words over the menu's points tiles, and what pressing one does. */
+export const NEW_SHEET = {
+  title: 'Start a new snowflake',
+  line: 'Choose how many points it has.',
+  shape: 'Starting shape',
+  action: 'start a new snowflake',
+} as const;
+
+/** The menu's items under the tiles; Shelf and About open a view of their own in the panel. */
 export const MENU_ITEMS = [
-  { id: 'new', label: 'New' },
-  { id: 'points', label: 'Points' },
   { id: 'sound', label: 'Sound' },
   { id: 'shelf', label: 'Shelf' },
   { id: 'about', label: 'About' },
 ] as const;
 
-/** Menu → New: the three starting sheets, in the order shown, with what each is called. */
+/** The three starting sheets, in the order of their switch, with what each is called. */
 export const SHAPE_CHOICES = [
   { id: 'plain', label: 'Plain' },
   { id: 'round', label: 'Round' },
   { id: 'pointed', label: 'Pointed' },
 ] as const satisfies readonly { id: StartingShape; label: string }[];
 
-/** The picture of a starting sheet in the menu: its side in pixels, and decimals in its path. */
-export const SHAPE_THUMB = { size: 44, decimals: 3 } as const;
+/** The outline of a starting sheet on its switch: its side and line in pixels, decimals in its path. */
+export const SHAPE_THUMB = { size: 18, stroke: 1.5, decimals: 3 } as const;
+
+/**
+ * A points tile: the side of its picture and the width of the creases in pixels, the decimals in
+ * the path, and the folded wedge in the corner under reduced motion (its box is in paper units: the
+ * widest wedge, the 4-point one, as it stands with its tip down).
+ */
+export const POINTS_TILE = {
+  picture: 52,
+  creasePx: 0.75,
+  decimals: 3,
+  corner: { width: 10, height: 17, viewBox: '-0.6 -1.03 0.63 1.06' },
+} as const;
 
 /** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */
 export const CARD = {

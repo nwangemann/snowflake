@@ -457,8 +457,9 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   gap: 12px;
 }
 
-/* A two-position switch. The halves are as wide as each other, and the thumb slides from one to the
-   other: it wears the "on" look, so the half over it only takes the color. */
+/* A switch of two or more positions (`--places`). They are as wide as each other, and the thumb
+   slides to the chosen one (`--place`, from 0): it wears the "on" look, so the one over it only takes
+   the color. */
 .segmented {
   position: relative;
   isolation: isolate;
@@ -472,6 +473,10 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 }
 
 .segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 44px;
   min-width: 44px;
   padding: 0 12px;
@@ -493,16 +498,14 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 .segmented-thumb {
   position: absolute;
   z-index: -1;
-  inset: 0 50% 0 0;
+  inset: 0 auto 0 0;
+  width: calc(100% / var(--places));
+  translate: calc(100% * var(--place)) 0;
   border-radius: 999px;
   pointer-events: none;
   transition:
     translate var(--thumb-slide) ease-out,
     var(--state-transition);
-}
-
-.segmented:has(> .segment:last-child[aria-pressed='true']) .segmented-thumb {
-  translate: 100% 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -588,26 +591,148 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   cursor: pointer;
 }
 
-/* The menu: a modal panel at the top left. */
+/* The menu: a modal panel at the top left, one column that scrolls when the screen is too short for
+   it. On a phone held upright it is a sheet across the screen under the top bar. Its padding and its
+   border come to 12 px, which leaves five tiles of 64 px across 360. */
 .menu {
-  inset: calc(var(--safe-top) + 8px) auto auto calc(var(--safe-left) + 8px);
+  --menu-top: calc(var(--safe-top) + 8px);
+
+  inset: var(--menu-top) auto auto calc(var(--safe-left) + 8px);
   margin: 0;
-  width: min(240px, calc(100% - 16px));
-  padding: 8px;
+  width: min(360px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
+  max-width: none;
+  max-height: calc(100% - var(--menu-top) - var(--safe-bottom) - 8px);
+  padding: 11px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--hairline);
   border-radius: 14px;
   background: rgba(32, 25, 30, 0.96);
   color: var(--ink);
+  /* The controls layer lets taps through; the panel and its backdrop take them. */
+  pointer-events: auto;
+}
+
+@media (max-width: 899px) and (min-height: 480px) {
+  .menu {
+    --menu-top: calc(var(--safe-top) + var(--bar-top));
+
+    width: calc(100% - 16px - var(--safe-left) - var(--safe-right));
+  }
 }
 
 .menu::backdrop {
   background: rgba(10, 8, 12, 0.5);
 }
 
-.menu ul {
+.menu :is(ul, h2, p) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Start a new snowflake: the words beside the close button, the shape switch, the tiles. */
+.menu .menu-title {
+  padding: 4px 48px 0 4px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.menu .menu-line {
+  padding: 2px 48px 0 4px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.menu .segmented {
+  display: grid;
+  margin: 12px 0 8px;
+}
+
+.points-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+@media (max-width: 359px) {
+  .points-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.points-tiles > li {
+  display: grid;
+}
+
+/* A points tile: the picture, the number large under it, the words small. The room over the picture
+   is for "now". */
+.points-tile {
+  position: relative;
+  justify-content: flex-start;
+  gap: 0;
+  min-height: 80px;
+  padding: 18px 0 8px;
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+.points-tile-sheet {
+  display: block;
+  overflow: visible;
+  color: var(--paper);
+}
+
+.points-tile-sheet path {
+  vector-effect: non-scaling-stroke;
+}
+
+.points-tile-number {
+  margin-top: 4px;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.points-tile-unit,
+.points-tile-note {
+  color: var(--ink-soft);
+}
+
+.points-tile-now {
+  position: absolute;
+  top: 3px;
+  right: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--amber);
+}
+
+.points-tile-now::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.points-tile-wedge {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  display: none;
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .points-tile-wedge {
+    display: block;
+  }
 }
 
 .menu-close {
@@ -625,8 +750,10 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   font-size: 1rem;
 }
 
-.menu ul {
-  margin-top: 44px;
+.menu .menu-items {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--hairline);
 }
 
 /* The controls that belong to cutting fade out for the reveal and back in after.
@@ -1323,13 +1450,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
 /* Menu → About. */
 .menu-about {
-  margin-top: 44px;
-  padding: 0 16px 4px;
+  padding: 44px 16px 4px;
   font-size: 0.9rem;
   line-height: 1.4;
 }
 
-.menu-about p {
+.menu .menu-about p {
   margin: 0 0 8px;
 }
 
@@ -1348,53 +1474,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   width: calc(100% + 32px);
 }
 
-/* Menu → Points: the five fold orders as flake glyphs. */
-.menu-heading {
-  margin: 44px 0 4px;
-  padding: 0 16px;
+.menu .menu-heading {
+  margin: 0 0 4px;
+  padding: 14px 48px 14px 4px;
   color: var(--ink-soft);
   font-size: 0.8rem;
-}
-
-.menu-points {
-  /* Over the paper, with no side that faces it: clear of the words under the glyph. */
-  --mark-at: var(--mark-above);
-
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin: 0 0 4px;
-  padding: 0;
-  list-style: none;
-}
-
-.menu .menu-points {
-  margin-top: 0;
-}
-
-.menu-point {
-  position: relative;
-  width: 100%;
-  min-height: 64px;
-  flex-direction: column;
-  gap: 0;
-  border-radius: 10px;
-  font-size: 0.9rem;
-}
-
-.menu-shape {
-  min-height: 76px;
-  gap: 2px;
-  padding: 6px 0;
-}
-
-.shape-thumb {
-  color: var(--paper);
-}
-
-.menu-point small {
-  font-size: 0.65rem;
-  color: var(--amber, var(--ink));
+  line-height: 1.25;
 }
 
 /* Menu → Shelf: a wider panel; the grid scrolls inside it, between its heading and Back. */
