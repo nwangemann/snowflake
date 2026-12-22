@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
+import { ShelfGrid } from './ShelfGrid.tsx';
 import { ABOUT_PRIVACY, ARRIVAL_LINE, CLASSIC_ORDER, MENU_ITEMS } from './constants.ts';
 import { useMuted } from './useMuted.ts';
 import { sound } from './sound.ts';
@@ -9,15 +10,16 @@ import { CloseIcon, MenuIcon, PointsGlyph } from './icons.tsx';
 /**
  * The menu button and its panel, a modal `<dialog>`: it traps focus while open, closes on Esc or
  * a tap outside, and hands focus back to the button. New starts a fresh sheet; Points changes the fold order;
- * About names the app, says nothing leaves the device and gives the version.
+ * Shelf shows the snowflakes kept on this device, and opening one closes the panel; About names the app, says nothing leaves the device and gives the version.
  */
 export function Menu() {
   const dialog = useRef<HTMLDialogElement>(null);
   const startNew = useStore((s) => s.startNew);
   const setPoints = useStore((s) => s.setPoints);
+  const refreshShelf = useStore((s) => s.refreshShelf);
   const order = useStore((s) => s.history.doc.n);
   const muted = useMuted();
-  const [view, setView] = useState<'list' | 'points' | 'about'>('list');
+  const [view, setView] = useState<'list' | 'points' | 'shelf' | 'about'>('list');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.
   useEffect(() => {
@@ -45,6 +47,7 @@ export function Menu() {
       <dialog
         ref={dialog}
         className="menu"
+        data-view={view}
         aria-label="Menu"
         onClick={(event) => event.target === dialog.current && close()}
       >
@@ -57,6 +60,14 @@ export function Menu() {
             <p>{ARRIVAL_LINE}</p>
             <p>{ABOUT_PRIVACY}</p>
             <p className="menu-about-version">Version {APP_VERSION}</p>
+            <button type="button" className="control menu-item" onClick={() => setView('list')}>
+              Back
+            </button>
+          </section>
+        ) : view === 'shelf' ? (
+          <section aria-label="Shelf" className="menu-shelf">
+            <p className="menu-heading">Shelf</p>
+            <ShelfGrid />
             <button type="button" className="control menu-item" onClick={() => setView('list')}>
               Back
             </button>
@@ -87,15 +98,14 @@ export function Menu() {
           </section>
         ) : (
           <ul>
-            {MENU_ITEMS.map(({ id, label, ready }) => (
+            {MENU_ITEMS.map(({ id, label }) => (
               <li key={id}>
                 <button
                   type="button"
                   className="control menu-item"
-                  aria-disabled={!ready}
                   onClick={() => {
-                    if (!ready) return;
-                    if (id === 'points' || id === 'about') {
+                    if (id === 'shelf') void refreshShelf();
+                    if (id === 'points' || id === 'shelf' || id === 'about') {
                       setView(id);
                       return;
                     }

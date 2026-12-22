@@ -28,6 +28,7 @@ import { connectGuides } from './ui/guides.ts';
 import { GuideOverlay } from './ui/tools/guideOverlay.ts';
 import { Loupe } from './ui/tools/loupe.ts';
 import type { DragFocus } from './ui/tools/tool.ts';
+import { connectShelf } from './ui/shelf.ts';
 import { Toast } from './ui/Toast.tsx';
 import { LinkNotice } from './ui/LinkNotice.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
@@ -84,10 +85,11 @@ export function App() {
   const overlay = useRef<SVGSVGElement>(null);
   const chrome = useRef<HTMLDivElement>(null);
   const safeProbe = useRef<HTMLDivElement>(null);
-  // The stage, for the card's Save picture; set while the stage is alive.
+  // The stage, for the card's Save picture and the shelf's pictures; set while the stage is alive.
   const stageHandle = useRef<Stage | null>(null);
   const snapshot = useCallback(
-    (width: number, height: number) => stageHandle.current?.snapshot(width, height) ?? null,
+    (width: number, height: number, fill?: number) =>
+      stageHandle.current?.snapshot(width, height, fill) ?? null,
     [],
   );
   const [webGL] = useState(hasWebGL);
@@ -106,9 +108,11 @@ export function App() {
     const fixture = fixtureOrder();
     exposeDebug('store', useStore);
     let stopSave = () => {};
+    let stopShelf = () => {};
     if (fixture === null) {
       // The working document is restored and then saved; the conductor shows it on the stage.
       stopSave = connectAutosave();
+      stopShelf = connectShelf(snapshot);
       exposeDebug('stage', view);
     } else {
       // Scripts wait for the stage on the handle, so it appears once the fixture is showing.
@@ -344,12 +348,13 @@ export function App() {
       stopInput();
       stopConductor();
       stopSave();
+      stopShelf();
       window.removeEventListener('resize', paint);
       window.removeEventListener('keydown', onKey);
       stageHandle.current = null;
       view.dispose();
     };
-  }, []);
+  }, [snapshot]);
 
   // No WebGL: one plain line instead of a blank page.
   if (!webGL)

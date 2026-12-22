@@ -30,7 +30,8 @@ body,
 .app {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* Clip, not hidden: a hidden overflow still scrolls when a control past the edge is focused. */
+  overflow: clip;
   /* The device's safe areas (with viewport-fit=cover): every control keeps inside them. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -552,6 +553,11 @@ button:focus-visible {
 
 .card-actions[data-shared='true'] {
   grid-template-columns: 1fr 1fr;
+}
+
+/* A shelf flake's way back to the visitor's paper has a row to itself. */
+.card-actions[data-shelf='true'] .card-button:last-child {
+  grid-column: 1 / -1;
 }
 
 .card-button {
@@ -1091,6 +1097,69 @@ button:focus-visible {
 .menu-point[aria-pressed='true'] {
   background: rgba(255, 244, 230, 0.12);
   outline: 1px solid var(--amber, var(--ink));
+}
+
+/* Menu → Shelf: a wider panel; the grid scrolls inside it, between its heading and Back. */
+.menu[data-view='shelf'] {
+  width: min(560px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
+}
+
+.menu[data-view='shelf'][open] {
+  display: flex;
+}
+
+.menu-shelf {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu .shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 4px;
+  min-height: 0;
+  margin: 0 0 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shelf-flake {
+  width: 100%;
+  height: 100%;
+  justify-content: flex-start;
+  padding: 4px 4px 8px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.shelf-flake:hover {
+  background: rgba(255, 244, 230, 0.08);
+}
+
+.shelf-flake:focus-visible {
+  /* Inside the button: the scrolling grid would clip a ring around it. */
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+
+.shelf-flake small {
+  color: var(--ink-soft);
+  font-size: 0.7rem;
+}
+
+.shelf-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.shelf-empty {
+  margin: 0;
+  padding: 8px 16px 16px;
+  line-height: 1.4;
 }
 
 /* The message after Share: a pill at the top of the free area, clear of the card. */

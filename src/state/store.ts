@@ -4,10 +4,14 @@
 // each mode. `connectAutosave` opens a shared link if the address carries one, restores the
 // saved work and saves the working document 300 ms after a change. A flake opened from a link
 // is shown but never saved: the visitor's own work stays where it was until Make your own.
+// Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`). One
+// opened from the shelf is shown in the same way as a shared one, the visitor's work held aside:
+// Keep cutting makes it the work (the work it displaces can be brought back), anything else
+// brings the work back untouched.
 
 import { create } from 'zustand';
 import { decode } from '../core/codec.ts';
-import type { CutSource } from '../core/document.ts';
+import type { CutSource, FlakeDocument } from '../core/document.ts';
 import {
   canRedo,
   canUndo,
@@ -18,6 +22,7 @@ import {
   type History,
   type TriedCut,
 } from '../core/history.ts';
+import { documentId, nameOf } from '../core/naming.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
 import type { StampId } from '../core/stamps.ts';
 import type { StrokeMode } from '../core/stroke.ts';
@@ -30,15 +35,27 @@ import {
   OPEN_REPLAY,
   SCISSORS_MODE_KEY,
 } from './constants.ts';
-import { loadWork, saveWork } from './db.ts';
+import {
+  keepFlake,
+  loadFlakes,
+  loadWork,
+  removeFlake,
+  restoreFlake,
+  saveWork,
+  type ShelfFlake,
+} from './db.ts';
 import { historyInSlices } from './replay.ts';
+import { carriesOn, hasWork, sameFlake } from './shelf.ts';
 
-/** `opening`: the page is reading a shared link; nothing can be cut until it shows or fails. */
+/** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
-/** Where the document on show came from: the visitor's own work, or a shared link. */
-export type Origin = 'work' | 'shared';
-/** Why a shared link opened the app normally instead: malformed, or too heavy to replay in time. */
-export type LinkProblem = 'bad' | 'heavy';
+/** Where the document on show came from: the visitor's own work, a shared link, or the shelf. */
+export type Origin = 'work' | 'shared' | 'shelf';
+/**
+ * Why a flake did not open: a shared link malformed, or too heavy to replay in time (the app
+ * opened normally instead); or a shelf flake that could not be replayed.
+ */
+export type LinkProblem = 'bad' | 'heavy' | 'shelf';
 
 /** The encoded document in the page's address (`#f=…`), or null when there is none. */
 function linkText(): string | null {
@@ -83,10 +100,14 @@ function loadIntroSeen(): boolean {
 /** The order the first sheet is folded to. */
 export const DEFAULT_ORDER: SymmetryOrder = 6;
 
-/** The sheet "Start a new one" replaced, kept so the toast's Undo can bring it back. */
+/**
+ * The work that "Start a new one", or Keep cutting on a shelf flake, replaced; kept so the
+ * toast's Undo can bring it back.
+ */
 export interface Discarded {
+  by: 'new' | 'shelf';
   before: History;
-  /** The fresh history it was replaced with; Undo applies only while this is still current. */
+  /** The history it was replaced with; Undo applies only while this is still current. */
   after: History;
 }
 
@@ -111,9 +132,17 @@ export interface AppState {
   history: History;
   /** Where `history` came from; autosave keeps only the visitor's own work. */
   origin: Origin;
-  /** The visitor's own work, held while a shared flake is on show; Make your own brings it back. */
+  /** The visitor's own work, held while a shared or shelf flake is on show. */
   own: History | null;
-  /** Set when a shared link could not be opened; the interface says so and clears it. */
+  /** The shelf flake on show, until it has folded back. */
+  opened: ShelfFlake | null;
+  /** True once Keep cutting was chosen on a shelf flake: it becomes the work as it folds back. */
+  keepOpened: boolean;
+  /** The shelf, newest first, as last read; null when this browser keeps nothing. */
+  shelf: ShelfFlake[] | null;
+  /** The flake just deleted from the shelf, while its toast offers Undo. */
+  deleted: ShelfFlake | null;
+  /** Set when a flake could not be opened; the interface says so and clears it. */
   linkProblem: LinkProblem | null;
   discarded: Discarded | null;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
@@ -142,6 +171,25 @@ export interface AppState {
    * uncut sheet) to be cut. Waits for nothing: does nothing until the saved work is restored.
    */
   makeYourOwn: () => void;
+  /** Reads the shelf again (another tab may have changed it). */
+  refreshShelf: () => Promise<void>;
+  /**
+   * Keeps an unfolded flake on the shelf, once per document. One that carries on, with more cuts,
+   * from a flake first unfolded in this session takes its place.
+   */
+  keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
+  /** Shows a shelf flake open at once, holding the visitor's own work aside. */
+  openFlake: (id: string) => Promise<void>;
+  /** Back to your paper: folds the shelf flake back and brings the visitor's own work. */
+  closeFlake: () => void;
+  /**
+   * Deletes the shelf flake on show and goes back to the visitor's own work; it can be brought
+   * back while the toast shows. False when storage refused, and nothing has changed.
+   */
+  deleteFlake: () => Promise<boolean>;
+  /** Puts the deleted flake back on the shelf, as it was. */
+  undoDelete: () => Promise<void>;
+  dismissDelete: () => void;
   clearLinkProblem: () => void;
   /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
   startNew: (n?: SymmetryOrder) => void;
@@ -169,6 +217,9 @@ export interface AppState {
   setMode: (mode: Mode) => void;
 }
 
+/** The flakes first unfolded since the page opened, by shelf id. */
+const session = new Map<string, FlakeDocument>();
+
 export const useStore = create<AppState>()((set, get) => ({
   mode: linkText() === null ? 'cutting' : 'opening',
   tool: 'scissors',
@@ -184,6 +235,10 @@ export const useStore = create<AppState>()((set, get) => ({
   history: newHistory(DEFAULT_ORDER),
   origin: 'work',
   own: null,
+  opened: null,
+  keepOpened: false,
+  shelf: [],
+  deleted: null,
   linkProblem: null,
   discarded: null,
   revealedThisSession: false,
@@ -209,11 +264,11 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ mode: 'revealing', firstReveal: !get().revealedThisSession, revealedThisSession: true });
   },
   keepCutting: () => {
-    if (get().mode === 'present') set({ mode: 'folding' });
+    if (get().mode === 'present') set({ mode: 'folding', keepOpened: get().origin === 'shelf' });
   },
   newSnowflake: () => {
-    // A shared flake is not the visitor's work to replace: its card offers Make your own.
-    if (get().mode !== 'present' || get().origin === 'shared') return;
+    // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
+    if (get().mode !== 'present' || get().origin !== 'work') return;
     get().startNew();
     set({ mode: 'folding' });
   },
@@ -222,12 +277,76 @@ export const useStore = create<AppState>()((set, get) => ({
     if (mode !== 'present' || origin !== 'shared' || !restored) return;
     set({ mode: 'folding' });
   },
+  refreshShelf: async () => set({ shelf: await loadFlakes() }),
+  keepOnShelf: async (doc, thumb) => {
+    const id = documentId(doc);
+    const { name, number } = nameOf(doc);
+    const replaces = carriesOn(doc, session);
+    const flake = { id, doc, name, number, createdAt: Date.now(), thumb };
+    const outcome = await keepFlake(flake, replaces);
+    if (outcome === 'added') {
+      if (replaces !== null) session.delete(replaces);
+      session.set(id, doc);
+    }
+    await get().refreshShelf();
+  },
+  openFlake: async (id) => {
+    const flake = get().shelf?.find((f) => f.id === id);
+    if (!flake || get().mode !== 'cutting' || get().origin !== 'work' || !get().restored) return;
+    // As for Unfold: what a tool still holds is confirmed first, so it is kept with the work.
+    get().settle();
+    if (get().mode !== 'cutting') return;
+    set({ mode: 'opening' });
+    let history: History | null = null;
+    try {
+      history = await historyInSlices(flake.doc, [], {
+        sliceMs: OPEN_REPLAY.sliceMs,
+        abandonMs: Infinity,
+      });
+    } catch {
+      // A flake that cannot be replayed leaves the visitor where they were, with a message.
+    }
+    if (!history) {
+      set({ mode: 'cutting', linkProblem: 'shelf' });
+      return;
+    }
+    set({
+      own: get().history,
+      history,
+      origin: 'shelf',
+      opened: flake,
+      keepOpened: false,
+      firstReveal: false,
+      mode: 'present',
+    });
+  },
+  closeFlake: () => {
+    if (get().mode === 'present' && get().origin === 'shelf') set({ mode: 'folding' });
+  },
+  deleteFlake: async () => {
+    const { opened } = get();
+    if (!opened || get().mode !== 'present') return true;
+    if (!(await removeFlake(opened.id))) return false;
+    set({ deleted: opened });
+    get().closeFlake();
+    await get().refreshShelf();
+    return true;
+  },
+  undoDelete: async () => {
+    const { deleted } = get();
+    if (!deleted) return;
+    // Storage that refuses leaves the toast up, so Undo can be pressed again.
+    if (!(await restoreFlake(deleted))) return;
+    if (get().deleted === deleted) set({ deleted: null });
+    await get().refreshShelf();
+  },
+  dismissDelete: () => set({ deleted: null }),
   clearLinkProblem: () => set({ linkProblem: null }),
   undo: () => {
     const { history: h, discarded, mode } = get();
     if (mode !== 'cutting') return;
     // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back.
-    if (discarded && discarded.after === h) get().undoNew();
+    if (!canUndo(h) && discarded && discarded.after === h) get().undoNew();
     else set({ history: undo(h) });
   },
   redo: () => {
@@ -242,11 +361,14 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   startNew: (n) => {
     const { mode, origin } = get();
-    if ((mode !== 'cutting' && mode !== 'present') || origin === 'shared') return;
+    if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
     const before = get().history;
     const after = newHistory(n ?? before.doc.n);
-    const work = canUndo(before) || canRedo(before);
-    set({ history: after, discarded: work ? { before, after } : null, revealedThisSession: false });
+    set({
+      history: after,
+      discarded: hasWork(before) ? { by: 'new', before, after } : null,
+      revealedThisSession: false,
+    });
   },
   setPoints: (n) => {
     if (get().mode !== 'cutting' || n === get().history.doc.n) return;
@@ -296,6 +418,35 @@ async function ownHistory(live: () => boolean): Promise<History | null | undefin
 }
 
 /**
+ * What takes the open flake's place once it has folded back, when it is not the visitor's own
+ * work. After Keep cutting on a shelf flake, that flake is the work; the work it displaces goes
+ * to the toast's Undo, unless it is the same flake. Otherwise the visitor's work comes back.
+ */
+function afterFolding(state: AppState): Partial<AppState> {
+  const own = state.own ?? newHistory(DEFAULT_ORDER);
+  const back = {
+    own: null,
+    opened: null,
+    keepOpened: false,
+    origin: 'work',
+    history: own,
+  } as const;
+  if (state.origin === 'shared') return { ...back, revealedThisSession: false, firstReveal: false };
+  if (!state.keepOpened || sameFlake(own.doc, state.history.doc)) return back;
+  const after = state.history;
+  // An untouched new sheet may itself still offer the work it replaced: that offer carries over.
+  const earlier = state.discarded?.after === own ? state.discarded.before : null;
+  const before = hasWork(own) ? own : earlier;
+  return {
+    ...back,
+    history: after,
+    discarded: before ? { by: 'shelf', before, after } : null,
+    // It has been seen open, so its next unfold is the quicker one.
+    revealedThisSession: true,
+  };
+}
+
+/**
  * Opens the page: a shared link first, read from the address before the saved work is restored,
  * then the saved work. A shared flake that decodes and replays in time is shown with the first
  * reveal and kept out of the saved work; one that does not opens the app normally with
@@ -342,28 +493,25 @@ async function openPage(live: () => boolean): Promise<void> {
  * Opens the page (`openPage`) and then saves every change to the visitor's own work, 300 ms after
  * it. Returns a function that stops both. A stored document that fails its check (`loadWork`) or
  * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
- * When a shared flake has folded back after Make your own, the visitor's work takes its place.
+ * When a shared or shelf flake has folded back, `afterFolding` says what is cut next. A change made
+ * just before a shelf flake opened is saved from the work held aside. The shelf is read once too.
  */
 export function connectAutosave(): () => void {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
-    if (useStore.getState().origin !== 'work') return;
-    const { doc, redo: undone } = useStore.getState().history;
-    void saveWork({ doc, redo: undone });
+    const { origin, history, own } = useStore.getState();
+    const work = origin === 'work' ? history : origin === 'shelf' ? own : null;
+    if (work) void saveWork({ doc: work.doc, redo: work.redo });
   };
   const unsubscribe = useStore.subscribe((state, prev) => {
-    if (state.origin === 'shared' && state.mode === 'cutting' && prev.mode === 'folding') {
-      useStore.setState({
-        history: state.own ?? newHistory(DEFAULT_ORDER),
-        own: null,
-        origin: 'work',
-        revealedThisSession: false,
-        firstReveal: false,
-      });
+    if (state.origin !== 'work' && state.mode === 'cutting' && prev.mode === 'folding') {
+      useStore.setState(afterFolding(state));
       return;
     }
-    if (!state.restored || state.origin !== 'work' || state.history === prev.history) return;
+    if (!state.restored || state.origin !== 'work') return;
+    // A shelf flake that has become the work is saved as a change is.
+    if (state.history === prev.history && state.origin === prev.origin) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
@@ -371,6 +519,7 @@ export function connectAutosave(): () => void {
     }, AUTOSAVE_MS);
   });
   void openPage(() => live);
+  void useStore.getState().refreshShelf();
   // A change made just before the page goes away is saved at once.
   const flush = () => {
     if (timer === undefined) return;

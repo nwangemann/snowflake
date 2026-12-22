@@ -141,6 +141,16 @@ export interface FlakeName {
 /** Thousands grouped with commas, whatever the reader's locale. */
 const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
+/**
+ * A short text that stands for a document: both hashes and the byte length. The same cuts give
+ * the same id everywhere; the shelf keeps one flake per id.
+ */
+export function documentId(doc: FlakeDocument): string {
+  const bytes = documentBytes(doc);
+  const [h1, h2] = NAMING.seeds.map((seed) => fnv1a(bytes, seed).toString(16));
+  return `${h1}-${h2}-${bytes.length.toString(16)}`;
+}
+
 /** The name and number of a document. */
 export function nameOf(doc: FlakeDocument): FlakeName {
   const bytes = documentBytes(doc);

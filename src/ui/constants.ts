@@ -8,14 +8,23 @@ import type { LinkProblem, ToolId } from '../state/store.ts';
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
   undoNewMs: 8000,
-  /** The message for a shared link that did not open shows this long. */
+  /** Deleting a flake from the shelf offers Undo for this long. */
+  undoDeleteMs: 8000,
+  /** The message for a flake that did not open shows this long. */
   linkMs: 5000,
 } as const;
 
-/** What the page says when a shared link opens the app normally instead of its flake. */
+/** What the toast says when the paper was replaced: by a new sheet, or by a shelf flake. */
+export const REPLACED = {
+  new: 'Started a new one.',
+  shelf: 'Your other paper was put away.',
+} as const;
+
+/** What the page says when a shared link or a shelf flake did not open. */
 export const LINK_PROBLEM: Readonly<Record<LinkProblem, string>> = {
   bad: "That link didn't open.",
   heavy: 'That snowflake was too detailed to open.',
+  shelf: 'That snowflake could not be opened.',
 };
 
 /** The card for a flake opened from a link: its line, and its primary action. */
@@ -35,6 +44,21 @@ export const SHARE = {
   tooLong: 'Too detailed to fit in a link.',
   failed: 'The link could not be copied.',
   messageMs: 3000,
+} as const;
+
+/**
+ * The shelf: its pictures are drawn `render` pixels square and kept at `thumb`, which smooths
+ * small holes. The words it uses, and the shelf flake's card's.
+ */
+export const SHELF = {
+  thumb: 256,
+  render: 512,
+  empty: 'Every snowflake you unfold is kept here, on this device.',
+  noStorage: 'This browser is not keeping your snowflakes.',
+  remove: 'Delete',
+  back: 'Back to your paper',
+  deleted: 'Deleted from the shelf.',
+  removeFailed: 'The snowflake could not be deleted.',
 } as const;
 
 /** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
@@ -106,13 +130,13 @@ export const SCISSORS_MODES = [
 /** The one-tap random cut; it sits with the tools but is not a tool. */
 export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
 
-/** The menu's items; Points opens the order choices. */
+/** The menu's items; Points, Shelf and About open a view of their own in the panel. */
 export const MENU_ITEMS = [
-  { id: 'new', label: 'New', ready: true },
-  { id: 'points', label: 'Points', ready: true },
-  { id: 'sound', label: 'Sound', ready: true },
-  { id: 'shelf', label: 'Shelf', ready: false },
-  { id: 'about', label: 'About', ready: true },
+  { id: 'new', label: 'New' },
+  { id: 'points', label: 'Points' },
+  { id: 'sound', label: 'Sound' },
+  { id: 'shelf', label: 'Shelf' },
+  { id: 'about', label: 'About' },
 ] as const;
 
 /** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */

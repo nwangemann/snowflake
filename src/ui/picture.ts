@@ -14,7 +14,7 @@ import { PICTURE } from './constants.ts';
 export type PictureSize = 'square' | 'wallpaper';
 
 /** Draws the open flake alone on a clear ground at a size (the stage's `snapshot`). */
-export type Snapshot = (width: number, height: number) => HTMLCanvasElement | null;
+export type Snapshot = (width: number, height: number, fill?: number) => HTMLCanvasElement | null;
 
 /** The window backdrop the picture is painted on: the window at full blend, its snow still. */
 const WINDOW_BACKDROP: BackdropState = {

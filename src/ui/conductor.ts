@@ -2,7 +2,8 @@
 // - It shows the store's paper on the stage whenever the history changes: a single cut made lets
 //   its pieces fall, a single cut taken back fades them in first, a new fold order cross-fades.
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
-//   ends in the open flake (`present`), the fold-back in `cutting`.
+//   ends in the open flake (`present`), the fold-back in `cutting`. A flake opened from the shelf
+//   (`opening` to `present`) is shown open at once.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
 //   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
@@ -27,6 +28,8 @@ export interface StagePort {
   returnScraps: (pieces: Region[]) => Promise<void>;
   playReveal: (kind: RevealKind) => Promise<void>;
   beginPresent: () => void;
+  /** Shows a paper as an open flake at once, with no reveal. */
+  showOpen: (region: Region, plan: FoldPlan) => void;
   foldBack: () => Promise<void>;
   /** Jumps the reveal or the fold-back that is playing to its end; its promise resolves. */
   finishReveal: () => void;
@@ -113,8 +116,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
   let ticket = 0;
   let fading = false;
   const showChange = (state: AppState, prev: AppState): void => {
-    // A new fold order, or the visitor's own work taking a shared flake's place, shows as a
-    // cross-fade, not a cut (nothing moves under reduced motion).
+    // A new fold order, or the visitor's own work taking the place of a shared or shelf flake,
+    // shows as a cross-fade, not a cut (nothing moves under reduced motion).
     const replaced = state.history.doc.n !== prev.history.doc.n || state.origin !== prev.origin;
     if (replaced && state.mode === 'cutting') {
       if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
@@ -123,6 +126,11 @@ export function createConductor(deps: ConductorDeps): Conductor {
     const mine = ticket;
     if (fading) show(prev.history);
     fading = false;
+    if (state.mode === 'present' && prev.mode === 'opening') {
+      stage.showOpen(currentPaper(state.history), state.history.plan);
+      stage.beginPresent();
+      return;
+    }
     const change = changeBetween(prev.history, state.history);
     if (change?.kind === 'undo' && change.pieces.length > 0) {
       fading = true;

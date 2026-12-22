@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currentPaper } from '../core/history.ts';
-import { nameOf } from '../core/naming.ts';
+import { documentId, nameOf } from '../core/naming.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
-import { CARD_MORE, DRAWING_LABEL, PICTURE, PRINT, SHARE, SHARED_CARD } from './constants.ts';
+import {
+  CARD_MORE,
+  DRAWING_LABEL,
+  PICTURE,
+  PRINT,
+  SHARE,
+  SHARED_CARD,
+  SHELF,
+} from './constants.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
+import { dateText } from './shelf.ts';
 
-/** Today's date in the reader's own words, e.g. "21 December 2026". */
-const today = (): string =>
-  new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+const today = (): string => dateText(Date.now());
 
 /**
  * The card shown with the open flake: its name, number and date, the actions, and a More
@@ -25,7 +32,9 @@ const today = (): string =>
  * square picture, and Save wallpaper under More as a phone wallpaper, drawn by `snapshot`. Print
  * template under More opens the browser's print dialog on the template, which stands in for the
  * screen in print for as long as the card is open; Save drawing downloads the flake's outline as an
- * SVG file. The dimmed items under More do nothing yet.
+ * SVG file. A flake opened from the shelf offers Save picture, Share, Keep cutting (it becomes the
+ * paper being cut), Delete, and Back to your paper. A flake on the shelf shows the date it was first
+ * unfolded, any other today's. The dimmed items under More do nothing yet.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
   const open = useStore((s) => s.mode === 'present');
@@ -36,6 +45,9 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const newSnowflake = useStore((s) => s.newSnowflake);
   const makeYourOwn = useStore((s) => s.makeYourOwn);
   const shared = useStore((s) => s.origin === 'shared');
+  const fromShelf = useStore((s) => s.origin === 'shelf');
+  const closeFlake = useStore((s) => s.closeFlake);
+  const deleteFlake = useStore((s) => s.deleteFlake);
   const [hidden, setHidden] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
   const grip = useRef<HTMLDivElement>(null);
@@ -43,6 +55,10 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const reopen = useRef<HTMLButtonElement>(null);
   const empty = doc.cuts.length === 0;
   const title = useMemo(() => nameOf(doc), [doc]);
+  const id = useMemo(() => documentId(doc), [doc]);
+  const madeAt = useStore(
+    (s) => s.opened?.createdAt ?? s.shelf?.find((flake) => flake.id === id)?.createdAt,
+  );
   // The link for the document on show, made ahead of the tap; null inside: too large to share.
   const [link, setLink] = useState<{ doc: typeof doc; value: string | null } | null>(null);
   // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
@@ -50,7 +66,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
 
   // Each opening starts with the card shown (state reset during render, React's pattern for it)
   // and Keep cutting focused.
-  // The date is read afresh at each opening and kept while closed, so the card's size does not
+  // Today's date is read afresh at each opening and kept while closed, so the card's size does not
   // change as it opens (the stage frames the open flake clear of it).
   const [date, setDate] = useState(today);
   const [wasOpen, setWasOpen] = useState(open);
@@ -96,6 +112,10 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const printTemplate = () => {
     if (typeof window.print === 'function') window.print();
     else setMessage({ text: PRINT.failed });
+  };
+
+  const remove = async () => {
+    if (!(await deleteFlake())) setMessage({ text: SHELF.removeFailed });
   };
 
   const share = async () => {
@@ -151,7 +171,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
             <>
               <h2 className="card-name">{title.name}</h2>
               <p className="card-meta">
-                {title.label} · {date}
+                {title.label} · {madeAt === undefined ? date : dateText(madeAt)}
               </p>
               {shared ? (
                 <p className="card-line">{SHARED_CARD.line}</p>
@@ -177,7 +197,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
             </button>
           </div>
         ) : (
-          <div className="card-actions" data-empty={empty}>
+          <div className="card-actions" data-empty={empty} data-shelf={fromShelf}>
             {!empty && (
               <>
                 <button type="button" className="card-button" onClick={() => void save('square')}>
@@ -197,14 +217,24 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
             >
               Keep cutting
             </button>
-            {!empty && (
+            {fromShelf && (
+              <>
+                <button type="button" className="card-button" onClick={() => void remove()}>
+                  {SHELF.remove}
+                </button>
+                <button type="button" className="card-button" onClick={closeFlake}>
+                  {SHELF.back}
+                </button>
+              </>
+            )}
+            {!empty && !fromShelf && (
               <button type="button" className="card-button" onClick={newSnowflake}>
                 New snowflake
               </button>
             )}
           </div>
         )}
-        {!empty && !shared && (
+        {!empty && !shared && !fromShelf && (
           <details className="card-more">
             <summary>More</summary>
             <ul>

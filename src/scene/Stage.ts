@@ -390,13 +390,13 @@ export class Stage {
    * clear ground, and returns it (null before a paper). The flake is posed as the reveal leaves
    * it, whatever is happening on screen: flat, upright (an arm straight up), yaw and pitch 0,
    * lifted as in Present, at its resting scale, with the look the reveal ends on, centred and
-   * sized by SNAPSHOT; the Present zoom, the framing clear of the card, the falling pieces and
+   * sized by `fill` (its reach as a share of half the shorter side); the Present zoom, the framing clear of the card, the falling pieces and
    * the snow burst play no part. The stage's own canvas is resized to the picture for one
    * render, so the picture has the canvas's own antialiasing, and copied out in the same task;
    * then the canvas's size, pixel ratio, camera and pose are put back and the screen's frame is
    * drawn again, all before the browser shows anything.
    */
-  snapshot(width: number, height: number): HTMLCanvasElement | null {
+  snapshot(width: number, height: number, fill: number = SNAPSHOT.fill): HTMLCanvasElement | null {
     const plan = this.plan;
     if (!plan || width < 1 || height < 1) return null;
     const out = document.createElement('canvas');
@@ -442,10 +442,10 @@ export class Stage {
     this.scraps.group.visible = false;
 
     // A camera straight above the sheet's centre, far enough that the flake's reach is
-    // SNAPSHOT.fill of half the shorter side.
+    // `fill` of half the shorter side.
     const aspect = width / height;
     const tan = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
-    const distance = (this.reach * rest.scale) / (SNAPSHOT.fill * tan * Math.min(1, aspect));
+    const distance = (this.reach * rest.scale) / (fill * tan * Math.min(1, aspect));
     this.camera.aspect = aspect;
     this.shift = 0;
     this.aim(0, 0, rest.lift + distance);
@@ -660,6 +660,26 @@ export class Stage {
       this.publish(event);
       return t >= end;
     });
+  }
+
+  /**
+   * Shows a paper as an open flake at once, resting face-on where a reveal would have left it: no
+   * unfolding, burst or cues, only the short cross-fade a skipped reveal has. The cutting view is
+   * sent home, so `foldBack` returns to it, and the frame is published so the backdrop follows.
+   */
+  showOpen(region: Region, plan: FoldPlan): void {
+    this.settle();
+    this.endPresent();
+    const fade = REVEAL_FADE.skipSeconds * 1000;
+    this.crossfade(fade);
+    this.burst.stop();
+    this.scraps.clear();
+    this.setPaper(region, plan);
+    this.view = this.fit(plan).view;
+    this.revealKind = 'later';
+    const t = revealEnd(this.revealKind);
+    const frame = this.applyReveal(this.revealKind, t);
+    this.publish({ type: 'frame', timeline: 'reveal', kind: this.revealKind, t, frame, fade });
   }
 
   /**

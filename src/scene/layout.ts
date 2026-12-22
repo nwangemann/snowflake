@@ -350,5 +350,6 @@ export const FRAME_STATS = { frames: 240 } as const;
  * the name below it. The picture is drawn as if on a screen whose shorter side is `shortCss` CSS
  * pixels: its pixels per CSS pixel are the shorter side over `shortCss`, which scales the cut
  * edges' band and the backdrop's grain and snow as they look on screen.
+ * `thumbFill` is the fill of a shelf picture, which has no name to leave room for.
  */
-export const SNAPSHOT = { fill: 0.78, shortCss: 800 } as const;
+export const SNAPSHOT = { fill: 0.78, thumbFill: 0.94, shortCss: 800 } as const;
