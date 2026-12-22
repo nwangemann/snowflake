@@ -1,6 +1,7 @@
 // Keeping flakes on the shelf: each of the visitor's own that has just been unfolded is drawn
 // small by the stage and handed to the store, which keeps it on this device.
 
+import type { FlakeDocument } from '../core/document.ts';
 import { documentId } from '../core/naming.ts';
 import { SNAPSHOT } from '../scene/layout.ts';
 import { useStore } from '../state/store.ts';
@@ -36,6 +37,12 @@ export function connectShelf(snapshot: Snapshot): () => void {
       .catch(() => null)
       .then((thumb) => state.keepOnShelf(doc, thumb));
   });
+}
+
+/** Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its picture. */
+export async function keepShown(snapshot: Snapshot, doc: FlakeDocument): Promise<void> {
+  const thumb = await thumbnail(snapshot).catch(() => null);
+  await useStore.getState().keepOnShelf(doc, thumb);
 }
 
 /** A date in the reader's own words, e.g. "21 December 2026", or "21 Dec 2026" for `short`. */

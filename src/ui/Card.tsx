@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currentPaper } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
+import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
 import {
   CARD_MORE,
+  DIAL,
   DRAWING_LABEL,
   PICTURE,
   PRINT,
@@ -15,7 +17,7 @@ import {
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
-import { dateText } from './shelf.ts';
+import { dateText, keepShown } from './shelf.ts';
 
 const today = (): string => dateText(Date.now());
 
@@ -34,11 +36,24 @@ const today = (): string => dateText(Date.now());
  * screen in print for as long as the card is open; Save drawing downloads the flake's outline as an
  * SVG file. A flake opened from the shelf offers Save picture, Share, Keep cutting (it becomes the
  * paper being cut), Delete, and Back to your paper. A flake on the shelf shows the date it was first
- * unfolded, any other today's. The dimmed items under More do nothing yet.
+ * unfolded, any other today's. Points under More shows the same cuts folded to each offered order,
+ * the flake staying open: the name, the number, Share, the pictures, the drawing and the template
+ * all follow the order on show, and nothing of it is saved until Keep this one, which makes it
+ * the visitor's paper and puts it on the shelf (the same item then takes it back). An order the
+ * cuts cannot make is dimmed. The dimmed item under More does nothing yet.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
   const open = useStore((s) => s.mode === 'present');
-  const history = useStore((s) => s.history);
+  const work = useStore((s) => s.history);
+  // What is on show: the dialled order, if any, else the flake as it was cut.
+  const history = useStore((s) => s.variant ?? s.history);
+  const dialled = history !== work;
+  const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));
+  const kept = useStore((s) => s.discarded?.by === 'points' && s.discarded.after === s.history);
+  const prepareOrders = useStore((s) => s.prepareOrders);
+  const showOrder = useStore((s) => s.showOrder);
+  const keepVariant = useStore((s) => s.keepVariant);
+  const undoNew = useStore((s) => s.undoNew);
   const { doc } = history;
   const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
@@ -49,10 +64,12 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const closeFlake = useStore((s) => s.closeFlake);
   const deleteFlake = useStore((s) => s.deleteFlake);
   const [hidden, setHidden] = useState(false);
+  const [more, setMore] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
   const grip = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const reopen = useRef<HTMLButtonElement>(null);
+  const keepOrder = useRef<HTMLButtonElement>(null);
   const empty = doc.cuts.length === 0;
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
@@ -64,8 +81,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
   const [message, setMessage] = useState<{ text: string } | null>(null);
 
-  // Each opening starts with the card shown (state reset during render, React's pattern for it)
-  // and Keep cutting focused.
+  // Each opening starts with the card shown and More closed (state reset during render, React's
+  // pattern for it) and Keep cutting focused.
   // Today's date is read afresh at each opening and kept while closed, so the card's size does not
   // change as it opens (the stage frames the open flake clear of it).
   const [date, setDate] = useState(today);
@@ -76,8 +93,17 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
       setHidden(false);
       setDragY(null);
       setDate(today());
-    } else setMessage(null);
+    } else {
+      setMessage(null);
+      setMore(false);
+    }
   }
+
+  // With More open, the flake's other orders are worked out ahead of the dial, so one that
+  // cannot be made is dimmed before it is pressed.
+  useEffect(() => {
+    if (open && more && work.doc.cuts.length > 0) void prepareOrders();
+  }, [open, more, work, prepareOrders]);
 
   useEffect(() => {
     if (!open || empty || shared) return;
@@ -116,6 +142,27 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
 
   const remove = async () => {
     if (!(await deleteFlake())) setMessage({ text: SHELF.removeFailed });
+  };
+
+  const dial = (n: SymmetryOrder) => {
+    if (orders?.[n] === null) setMessage({ text: DIAL.refused(n) });
+    else {
+      void showOrder(n);
+      // On a short sheet the item that keeps the order comes into view under the dial.
+      keepOrder.current?.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  const keepThisOne = () => {
+    if (kept) {
+      undoNew();
+      setMessage(null);
+      return;
+    }
+    const keptDoc = keepVariant();
+    if (!keptDoc) return;
+    setMessage({ text: DIAL.kept });
+    void keepShown(snapshot, keptDoc);
   };
 
   const share = async () => {
@@ -235,9 +282,42 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
           </div>
         )}
         {!empty && !shared && !fromShelf && (
-          <details className="card-more">
+          <details
+            className="card-more"
+            open={more}
+            onToggle={(event) => setMore(event.currentTarget.open)}
+          >
             <summary>More</summary>
+            <div className="card-dial" role="group" aria-label={DIAL.label}>
+              <span className="card-dial-label" aria-hidden="true">
+                {DIAL.label}
+              </span>
+              {OFFERED_ORDERS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className="card-button card-dial-order"
+                  aria-label={`${n} points`}
+                  aria-pressed={n === doc.n}
+                  aria-disabled={orders?.[n] === null}
+                  onClick={() => dial(n)}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
             <ul>
+              <li>
+                <button
+                  type="button"
+                  ref={keepOrder}
+                  className="card-button"
+                  aria-disabled={!dialled && !kept}
+                  onClick={keepThisOne}
+                >
+                  {kept ? DIAL.undo : DIAL.keep}
+                </button>
+              </li>
               <li>
                 <button
                   type="button"

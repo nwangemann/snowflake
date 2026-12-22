@@ -664,13 +664,14 @@ export class Stage {
 
   /**
    * Shows a paper as an open flake at once, resting face-on where a reveal would have left it: no
-   * unfolding, burst or cues, only the short cross-fade a skipped reveal has. The cutting view is
-   * sent home, so `foldBack` returns to it, and the frame is published so the backdrop follows.
+   * unfolding, burst or cues, only a cross-fade of `fade` milliseconds (by default the short one
+   * a skipped reveal has). A flake already open stays open, whatever its order was: the new one
+   * takes its place face-on, upright and framed as before. The cutting view is sent home, so
+   * `foldBack` returns to it, and the frame is published so the backdrop follows.
    */
-  showOpen(region: Region, plan: FoldPlan): void {
+  showOpen(region: Region, plan: FoldPlan, fade: number = REVEAL_FADE.skipSeconds * 1000): void {
     this.settle();
     this.endPresent();
-    const fade = REVEAL_FADE.skipSeconds * 1000;
     this.crossfade(fade);
     this.burst.stop();
     this.scraps.clear();

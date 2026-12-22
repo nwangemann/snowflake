@@ -8,6 +8,9 @@
 // opened from the shelf is shown in the same way as a shared one, the visitor's work held aside:
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
+// The points dial shows the visitor's open flake at another fold order. That order is a view: it
+// is held in `variant`, never in `history`, so nothing dialled is saved or kept. Keep this one
+// makes it the work, and the work it displaces can be brought back, as after a new sheet.
 
 import { create } from 'zustand';
 import { decode } from '../core/codec.ts';
@@ -26,7 +29,7 @@ import { documentId, nameOf } from '../core/naming.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
 import type { StampId } from '../core/stamps.ts';
 import type { StrokeMode } from '../core/stroke.ts';
-import type { SymmetryOrder } from '../core/symmetry.ts';
+import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import {
   AUTOSAVE_MS,
   DEFAULT_SCISSORS_MODE,
@@ -44,6 +47,7 @@ import {
   saveWork,
   type ShelfFlake,
 } from './db.ts';
+import { atOrder } from './dial.ts';
 import { historyInSlices } from './replay.ts';
 import { carriesOn, hasWork, sameFlake } from './shelf.ts';
 
@@ -101,11 +105,11 @@ function loadIntroSeen(): boolean {
 export const DEFAULT_ORDER: SymmetryOrder = 6;
 
 /**
- * The work that "Start a new one", or Keep cutting on a shelf flake, replaced; kept so the
- * toast's Undo can bring it back.
+ * The work that "Start a new one", Keep cutting on a shelf flake, or Keep this one on a dialled
+ * order replaced; kept so Undo can bring it back.
  */
 export interface Discarded {
-  by: 'new' | 'shelf';
+  by: 'new' | 'shelf' | 'points';
   before: History;
   /** The history it was replaced with; Undo applies only while this is still current. */
   after: History;
@@ -130,6 +134,14 @@ export interface AppState {
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
   surprise: () => void;
   history: History;
+  /**
+   * The open flake at another fold order, while the points dial shows one; null when the flake
+   * shows as it was cut. A view only: it is never saved, kept or cut. Present only in `present`
+   * with origin `work`.
+   */
+  variant: History | null;
+  /** What the dial has worked out for the open flake. */
+  orders: Orders | null;
   /** Where `history` came from; autosave keeps only the visitor's own work. */
   origin: Origin;
   /** The visitor's own work, held while a shared or shelf flake is on show. */
@@ -164,6 +176,22 @@ export interface AppState {
   unfold: () => void;
   /** Keep cutting: from the open flake, folds it back to the cutting view. */
   keepCutting: () => void;
+  /**
+   * Works out the open flake's other fold orders ahead of the dial, one after another. Only for
+   * the visitor's own open flake with cuts.
+   */
+  prepareOrders: () => Promise<void>;
+  /**
+   * The points dial: shows the visitor's open flake at order `n` (its own order shows it as it
+   * was cut). Changes nothing that is saved. An order that cannot be offered is not shown.
+   */
+  showOrder: (n: SymmetryOrder) => Promise<void>;
+  /**
+   * Keep this one: the dialled order becomes the visitor's work and stays open. The work it
+   * replaces can be brought back (`undoNew`). Returns the document kept, or null when no other
+   * order is on show.
+   */
+  keepVariant: () => FlakeDocument | null;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
@@ -204,7 +232,10 @@ export interface AppState {
    * starts a new one and offers Undo. The same order does nothing.
    */
   setPoints: (n: SymmetryOrder) => void;
-  /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
+  /**
+   * Brings back the sheet that was replaced, if what replaced it is still the current one: in the
+   * cutting view, and for Keep this one also while the flake is still open.
+   */
   undoNew: () => void;
   /** Lets go of the replaced sheet (the toast ran out). */
   dismissNew: () => void;
@@ -223,8 +254,50 @@ export interface AppState {
   setMode: (mode: Mode) => void;
 }
 
+/**
+ * The other fold orders of the flake `of`, as far as they have been worked out: its cuts replayed
+ * at that order, or null for an order that cannot be offered for this flake.
+ */
+export interface Orders {
+  of: History;
+  made: Partial<Record<SymmetryOrder, History | null>>;
+}
+
 /** The flakes first unfolded since the page opened, by shelf id. */
 const session = new Map<string, FlakeDocument>();
+
+/** Orders being worked out for the flake `of`; and the count of dial requests, the last one wins. */
+let making: { of: History; by: Map<SymmetryOrder, Promise<History | null>> } | null = null;
+let dialRequest = 0;
+
+/** True when the dial may act: the visitor's own flake, open, with cuts. */
+const dialOpen = (s: AppState): boolean =>
+  s.mode === 'present' && s.origin === 'work' && s.history.doc.cuts.length > 0;
+
+/** The flake `source` at order `n`, worked out once and noted in `orders`; null when not offered. */
+async function orderOf(source: History, n: SymmetryOrder): Promise<History | null> {
+  if (making?.of !== source) making = { of: source, by: new Map() };
+  const mine = making;
+  let made = mine.by.get(n);
+  if (!made) {
+    made = atOrder(source, n);
+    mine.by.set(n, made);
+  }
+  const result = await made;
+  const state = useStore.getState();
+  if (state.history === source) {
+    const known = state.orders?.of === source ? state.orders.made : {};
+    if (!(n in known))
+      useStore.setState({ orders: { of: source, made: { ...known, [n]: result } } });
+  }
+  return result;
+}
+
+/** Leaving the open flake ends whatever the dial shows and any order still on its way. */
+function dialOff(): Pick<AppState, 'variant'> {
+  dialRequest += 1;
+  return { variant: null };
+}
 
 export const useStore = create<AppState>()((set, get) => ({
   mode: linkText() === null ? 'cutting' : 'opening',
@@ -239,6 +312,8 @@ export const useStore = create<AppState>()((set, get) => ({
   settle: () => {},
   surprise: () => {},
   history: newHistory(DEFAULT_ORDER),
+  variant: null,
+  orders: null,
   origin: 'work',
   own: null,
   opened: null,
@@ -270,7 +345,36 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ mode: 'revealing', firstReveal: !get().revealedThisSession, revealedThisSession: true });
   },
   keepCutting: () => {
-    if (get().mode === 'present') set({ mode: 'folding', keepOpened: get().origin === 'shelf' });
+    if (get().mode === 'present')
+      set({ ...dialOff(), mode: 'folding', keepOpened: get().origin === 'shelf' });
+  },
+  prepareOrders: async () => {
+    const source = get().history;
+    for (const n of OFFERED_ORDERS) {
+      if (!dialOpen(get()) || get().history !== source) return;
+      if (n !== source.doc.n) await orderOf(source, n);
+    }
+  },
+  showOrder: async (n) => {
+    if (!dialOpen(get())) return;
+    const source = get().history;
+    dialRequest += 1;
+    const mine = dialRequest;
+    const made = n === source.doc.n ? null : await orderOf(source, n);
+    if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return;
+    if (n === source.doc.n) set({ variant: null });
+    else if (made) set({ variant: made });
+  },
+  keepVariant: () => {
+    const { variant, history } = get();
+    if (!dialOpen(get()) || !variant) return null;
+    set({
+      ...dialOff(),
+      history: variant,
+      discarded: { by: 'points', before: history, after: variant },
+      firstReveal: false,
+    });
+    return variant.doc;
   },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
@@ -376,6 +480,7 @@ export const useStore = create<AppState>()((set, get) => ({
     const before = get().history;
     const after = newHistory(n ?? before.doc.n);
     set({
+      ...dialOff(),
       history: after,
       discarded: hasWork(before) ? { by: 'new', before, after } : null,
       revealedThisSession: false,
@@ -387,8 +492,10 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   undoNew: () => {
     const { discarded, history } = get();
-    if (get().mode === 'cutting' && discarded && discarded.after === history)
-      set({ history: discarded.before, discarded: null });
+    if (!discarded || discarded.after !== history) return;
+    const { mode } = get();
+    if (mode === 'cutting' || (mode === 'present' && discarded.by === 'points'))
+      set({ ...dialOff(), history: discarded.before, discarded: null });
   },
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),

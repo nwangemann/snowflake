@@ -27,3 +27,13 @@ export const OPEN_REPLAY = {
   sliceMs: 30,
   abandonMs: 6000,
 } as const;
+
+/**
+ * The points dial: another fold order of the open flake is not offered when it leaves less than
+ * `minShare` of the sheet, or less than `minOfSource` of what the flake's own order leaves,
+ * whichever is the smaller.
+ */
+export const DIAL = {
+  minShare: 0.1,
+  minOfSource: 0.5,
+} as const;

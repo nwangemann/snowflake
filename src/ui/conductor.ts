@@ -4,6 +4,9 @@
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
 //   ends in the open flake (`present`), the fold-back in `cutting` (the store's `foldedBack`). A
 //   flake opened from the shelf (`opening` to `present`) is shown open at once.
+// - While the flake is open, the paper on show is the dialled order if there is one, else the
+//   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
+//   Leaving the open flake with another order on show puts the store's paper back first.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
 //   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
@@ -16,7 +19,7 @@ import type { Region } from '../core/paper.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
-import { POINTS_FADE_MS } from './constants.ts';
+import { DIAL, POINTS_FADE_MS } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
 import type { DragFocus, Tool } from './tools/tool.ts';
 
@@ -29,7 +32,7 @@ export interface StagePort {
   playReveal: (kind: RevealKind) => Promise<void>;
   beginPresent: () => void;
   /** Shows a paper as an open flake at once, with no reveal. */
-  showOpen: (region: Region, plan: FoldPlan) => void;
+  showOpen: (region: Region, plan: FoldPlan, fade?: number) => void;
   foldBack: () => Promise<void>;
   /** Jumps the reveal or the fold-back that is playing to its end; its promise resolves. */
   finishReveal: () => void;
@@ -151,15 +154,33 @@ export function createConductor(deps: ConductorDeps): Conductor {
     }
   };
 
+  /**
+   * The open flake changing to another open flake: the dial turned, the dialled order kept or
+   * put back, or left behind by Keep cutting or New. True when the stage has been dealt with.
+   */
+  const showOpenChange = (state: AppState, prev: AppState): boolean => {
+    if (prev.mode !== 'present') return false;
+    const was = prev.variant ?? prev.history;
+    const now = state.variant ?? state.history;
+    const staying = state.mode === 'present';
+    if (was !== now && (staying || prev.variant)) {
+      stage.showOpen(currentPaper(now), now.plan, DIAL.fadeMs);
+      if (staying) stage.beginPresent();
+    }
+    return staying;
+  };
+
   if (follow) show(useStore.getState().history);
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.tool !== prev.tool) leave(tools[prev.tool]);
+    // Before the new mode plays, so a fold-back starts from the store's own paper.
+    const shownOpen = follow && showOpenChange(state, prev);
     if (state.mode !== prev.mode) {
       if (prev.mode === 'cutting') cancelAll();
       if (follow) play(state.mode, prev.revealedThisSession);
     }
     if (patternOptionsChanged(state, prev)) tools.pattern.refresh();
-    if (follow && state.history !== prev.history) showChange(state, prev);
+    if (follow && !shownOpen && state.history !== prev.history) showChange(state, prev);
     if (state.history !== prev.history) deps.loupe.refresh();
   });
 
