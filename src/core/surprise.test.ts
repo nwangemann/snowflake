@@ -358,6 +358,23 @@ describe('chooseSurprise', () => {
     expect(patterns).toBeGreaterThan(0);
   });
 
+  it('still adorns a sheet whose earlier cut meets the rim', () => {
+    // A cut made in full shifts the corner where an older cut meets the rim by a hair. On this
+    // sheet that hair once read as a change to the rim, and every adorning cut was refused.
+    const random = seeded(59 * 1000 + 5);
+    let history = newHistory(5);
+    const CUTS = 8;
+    while (history.doc.cuts.length < CUTS) {
+      const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+      if (typeof found === 'string') throw new Error(`no cut: ${found}`);
+      history = commit(history, found.source);
+    }
+    const paper = currentPaper(history);
+    expect(surpriseProgress(history.plan, paper, history)).toBeGreaterThanOrEqual(0.75);
+    const next = chooseSurprise(history.plan, paper, random, history);
+    expect(typeof next, String(next)).not.toBe('string');
+  });
+
   it('takes less with each cut the further a sheet is on its arc', () => {
     const { shape, detail, adorn } = SURPRISE.arc;
     const shaping = shares(0, shape.until);

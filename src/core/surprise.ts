@@ -197,6 +197,13 @@ export const SURPRISE = {
      * that was already narrow is not called narrower for it.
      */
     settle: 1e-5,
+    /**
+     * The same clean-up, read on the rim and the reach, as a share of the sheet's: it shifts the
+     * corner where an older cut meets the rim, and the rim kept falls by up to 4.8e-4 for it
+     * (the reach by 2e-6) over seeded runs on every order and starting shape. An adorning cut
+     * is held to this, about twice the largest fall seen.
+     */
+    drift: 1e-3,
   },
   /** The calm map the candidates are aimed by (`calm.ts`). */
   calm: {
@@ -1198,14 +1205,14 @@ export const GUARD = {
   neck: (m: Pick<CutMeasure, 'before' | 'after'>) =>
     m.after.neck >= Math.min(SURPRISE.guards.bridge, m.before.neck) - SURPRISE.guards.settle,
   /**
-   * An adorning cut is cosmetic: the reach and the rim stay as they are (to within the paper's
-   * own rounding) and no piece falls.
+   * An adorning cut is cosmetic: the reach and the rim stay as they are (to within what a cut's
+   * clean-up moves them by, `drift`) and no piece falls.
    */
   cosmetic: (m: Pick<CutMeasure, 'adorning' | 'loose' | 'before' | 'after'>) =>
     !m.adorning ||
     (m.loose <= SURPRISE.guards.speck &&
-      m.after.reach >= m.before.reach - SURPRISE.guards.touch &&
-      m.after.rim >= m.before.rim - SURPRISE.guards.touch),
+      m.after.reach >= m.before.reach - SURPRISE.guards.drift &&
+      m.after.rim >= m.before.rim - SURPRISE.guards.drift),
   /** One continuous piece: never looser than before. */
   joined: (m: Pick<CutMeasure, 'rankBefore' | 'rankAfter'>) => m.rankAfter <= m.rankBefore,
 } as const;
