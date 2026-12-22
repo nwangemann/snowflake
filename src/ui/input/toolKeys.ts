@@ -1,7 +1,7 @@
 // The tool keys (S5): `S`, `T` and `P` pick a tool, `E` flips Smooth and Exact, `R` is Surprise, `U` unfolds. They act only when no text field
 // has focus, no modifier is held and `enabled` allows (not while the flake plays, or a menu is open).
 
-import { SURPRISE, TOOLS } from '../constants.ts';
+import { KEYS, SURPRISE, TOOLS } from '../constants.ts';
 import type { ToolId } from '../../state/store.ts';
 
 export interface ToolKeyActions {
@@ -24,7 +24,7 @@ export function attachToolKeys(actions: ToolKeyActions): () => void {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
     if (isTextField(event.target) || !actions.enabled()) return;
     const key = event.key.toLowerCase();
-    if (key === 'u') {
+    if (key === KEYS.unfold) {
       event.preventDefault();
       actions.unfold();
       return;
@@ -34,7 +34,7 @@ export function attachToolKeys(actions: ToolKeyActions): () => void {
       actions.surprise();
       return;
     }
-    if (key === 'e') {
+    if (key === KEYS.mode) {
       event.preventDefault();
       actions.toggleMode();
       return;

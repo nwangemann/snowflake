@@ -79,6 +79,10 @@ body,
   -webkit-user-select: none;
 }
 
+.overlay[data-cutter='true'] {
+  cursor: var(--scissors-cursor);
+}
+
 /* The `?perf` readout: small, under the top row (at the right, or on a phone held upright at
    the left, clear of the paper's rim), never in the way of a touch. */
 .perf {
@@ -119,12 +123,14 @@ body,
   border: 0;
 }
 
-/* Control states: one definition for every button, and for the summary of More. The numbers are
+/* Control states: one definition for every button, for the summary of More, and for the sliding
+   thumb of a two-position switch, which wears "on" for the half it is under. The numbers are
    `controlStates` in src/design/tokens.ts, set as custom properties on .app.
    A class sets a control's own fill, border and shape; the states are laid over them as inset
    shadows, so they never move anything and a filled control brightens as a clear one does. */
 button,
-.card-more summary {
+.card-more summary,
+.segmented-thumb {
   --veil: var(--veil-rest);
   --tint: 0%;
   --outline: inset 0 0 0 0 transparent;
@@ -142,7 +148,8 @@ button,
 
 /* On: the chosen tool or a switch that is on. The mark sits on the side that faces the paper:
    containers set `--mark-at` and `--mark-size`. */
-button[aria-pressed='true'] {
+button[aria-pressed='true'],
+.segmented-thumb {
   --veil-hover: var(--on-veil-hover);
   --veil-pressed: var(--on-veil-pressed);
   --tint: var(--on-fill);
@@ -168,16 +175,33 @@ button[aria-pressed='true'] {
   --mark-upright: var(--on-mark) var(--on-mark-length);
   --mark-at: var(--mark-below);
   --mark-size: var(--mark-flat);
+  --ring-outside: 0 0 0 var(--ring-gap) var(--night), 0 0 0 var(--ring-reach) var(--amber);
+  --ring-inside:
+    inset 0 0 0 var(--ring-width) var(--amber), inset 0 0 0 var(--ring-reach) var(--night);
+  --ring-drawn: var(--ring-outside);
+  --ring-offset: 0px;
 }
 
 /* Unavailable: dimmed, no filled accents in the glyph, and no answer to a pointer. It stays
-   focusable. */
+   focusable, and what is dimmed is its text, border and glyph, not the button, so its focus ring
+   keeps its full strength. `data-resting` is the same look on a button that still answers a tap
+   (Surprise when nothing is left to cut): it keeps its hover and press and is not called disabled. */
+button:is([aria-disabled='true'], [data-resting]) {
+  --dimmed: color-mix(in srgb, var(--ink) calc(var(--unavailable) * 100%), transparent);
+  border-color: color-mix(in srgb, var(--hairline) calc(var(--unavailable) * 100%), transparent);
+  color: var(--dimmed);
+}
+
 button[aria-disabled='true'] {
-  opacity: var(--unavailable);
   cursor: default;
 }
 
-button[aria-disabled='true'] .icon * {
+button:is([aria-disabled='true'], [data-resting]) .icon {
+  color: var(--ink);
+  opacity: var(--unavailable);
+}
+
+button:is([aria-disabled='true'], [data-resting]) .icon * {
   fill: none;
 }
 
@@ -206,16 +230,25 @@ button[aria-disabled='true'] .icon * {
 }
 
 /* Focus ring: 2 px amber with a 2 px night gap. The transparent outline keeps it visible in
-   forced-colors mode. */
+   forced-colors mode. A container where a ring around the control would be cut off (a row or grid
+   that scrolls, the top edge of a phone on its side) draws it inside instead. */
 :is(button, .card-more summary):focus-visible {
-  --ring: 0 0 0 var(--ring-gap) var(--night), 0 0 0 var(--ring-reach) var(--amber);
+  --ring: var(--ring-drawn);
   outline: var(--ring-width) solid transparent;
+  outline-offset: var(--ring-offset);
 }
 
-/* In a row or grid that scrolls, a ring around the control would be clipped: it goes inside. */
-:is(.stamp-tray, .pattern-options, .shelf-grid) button:focus-visible {
-  --ring: inset 0 0 0 var(--ring-width) var(--amber), inset 0 0 0 var(--ring-reach) var(--night);
-  outline-offset: calc(-1 * var(--ring-width));
+:is(.stamp-tray, .pattern-options, .shelf-grid) {
+  --ring-drawn: var(--ring-inside);
+  --ring-offset: calc(-1 * var(--ring-width));
+}
+
+@media (max-height: 479px) {
+  .chrome > :is(.menu-button, .mute-button, .unfold-button, .options),
+  .history {
+    --ring-drawn: var(--ring-inside);
+    --ring-offset: calc(-1 * var(--ring-width));
+  }
 }
 
 /* The control rows. Phone portrait: Menu top left, Unfold top right, the options strip and the
@@ -251,6 +284,51 @@ button[aria-disabled='true'] .icon * {
 }
 
 .label {
+  display: block;
+}
+
+/* Which side of a control its tooltip goes on: away from the edge it sits at. */
+.app {
+  --tip-side: below;
+}
+
+.bar,
+.options {
+  --tip-side: above;
+}
+
+/* A control's name and key, shown for a mouse or for keyboard focus (src/ui/tooltip.ts places it). */
+.tooltip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: none;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 0.8rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.tooltip[data-open] {
+  display: flex;
+}
+
+.tooltip-name::first-letter {
+  text-transform: uppercase;
+}
+
+.tooltip-key {
+  color: var(--ink-soft);
+}
+
+.tooltip-key:empty {
   display: none;
 }
 
@@ -304,6 +382,31 @@ button[aria-disabled='true'] .icon * {
   justify-content: space-around;
 }
 
+/* A tool with its name under it. Not a pill: its curve would run through the ends of the name. On a
+   phone the tools share the bar's width, and leave room above and below for the focus ring. */
+.tools .control {
+  flex: 0 1 64px;
+  min-height: 52px;
+  gap: 0;
+  padding: 4px 2px 0;
+  border-radius: 14px;
+  font-size: 0.6875rem;
+}
+
+/* A phone's tools go without their names once a sheet has been unfolded. */
+@media (max-width: 899px), (max-height: 479px) {
+  .app[data-tool-names='false'] .tools .control {
+    flex: none;
+    min-height: 44px;
+    padding: 0 2px;
+    border-radius: 999px;
+  }
+
+  .app[data-tool-names='false'] .tools .label {
+    display: none;
+  }
+}
+
 /* Undo and Redo are held as well as tapped: a long press must not select or call up a menu. Their
    labels always show, since they count the steps. */
 .history {
@@ -323,10 +426,6 @@ button[aria-disabled='true'] .icon * {
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.history .label {
-  display: block;
 }
 
 .step-count::before {
@@ -358,9 +457,14 @@ button[aria-disabled='true'] .icon * {
   gap: 12px;
 }
 
-/* A two-position switch. */
+/* A two-position switch. The halves are as wide as each other, and the thumb slides from one to the
+   other: it wears the "on" look, so the half over it only takes the color. */
 .segmented {
-  display: inline-flex;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   flex: none;
   pointer-events: auto;
   border: 1px solid var(--hairline);
@@ -370,7 +474,7 @@ button[aria-disabled='true'] .icon * {
 .segment {
   min-height: 44px;
   min-width: 44px;
-  padding: 0 16px;
+  padding: 0 12px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -378,6 +482,39 @@ button[aria-disabled='true'] .icon * {
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
+}
+
+.segment[aria-pressed='true'] {
+  --tint: 0%;
+  --outline: inset 0 0 0 0 transparent;
+  background-image: none;
+}
+
+.segmented-thumb {
+  position: absolute;
+  z-index: -1;
+  inset: 0 50% 0 0;
+  border-radius: 999px;
+  pointer-events: none;
+  transition:
+    translate var(--thumb-slide) ease-out,
+    var(--state-transition);
+}
+
+.segmented:has(> .segment:last-child[aria-pressed='true']) .segmented-thumb {
+  translate: 100% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .segmented:has(> [aria-pressed='true'][data-pressed]) .segmented-thumb {
+    scale: var(--press-scale);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb {
+    transition: none;
+  }
 }
 
 /* Messages stack at the foot of the free area, kept to its left so they clear the wedge's tip,
@@ -871,21 +1008,9 @@ button[aria-disabled='true'] .icon * {
     gap: 0;
   }
 
-  .bar .control {
-    padding: 0 2px;
-  }
-}
-
-/* A phone on a first visit: the tools carry their names under the icons until the first cut. */
-@media (max-width: 899px) and (min-height: 480px) {
-  .app[data-intro='true'] .bar .tool {
-    flex-direction: column;
-    gap: 0;
+  .tools .control {
+    padding: 4px 0 0;
     font-size: 0.65rem;
-  }
-
-  .app[data-intro='true'] .bar .label {
-    display: block;
   }
 }
 
@@ -898,6 +1023,7 @@ button[aria-disabled='true'] .icon * {
   .tools {
     --mark-at: var(--mark-right);
     --mark-size: var(--mark-upright);
+    --tip-side: right;
 
     position: absolute;
     left: 0;
@@ -914,7 +1040,17 @@ button[aria-disabled='true'] .icon * {
     pointer-events: auto;
   }
 
+  .tools .control {
+    flex: none;
+    min-width: 56px;
+    min-height: 56px;
+    padding: 0 2px;
+    font-size: 0.75rem;
+  }
+
   .history {
+    --tip-side: below;
+
     position: absolute;
     top: calc(var(--safe-top) + max(0px, (var(--row) - var(--pair-height)) / 2));
     left: calc(var(--safe-left) + var(--pair-left));
@@ -947,6 +1083,7 @@ button[aria-disabled='true'] .icon * {
 
   .options {
     --mark-at: var(--mark-below);
+    --tip-side: below;
 
     left: 50%;
     right: auto;
@@ -993,18 +1130,9 @@ button[aria-disabled='true'] .icon * {
 
 /* Wide screen: labels under the icons, Unfold bottom right. */
 @media (min-width: 900px) and (min-height: 480px) {
-  .label {
-    display: block;
-  }
-
-  .tools .control {
-    min-height: 56px;
-    min-width: 56px;
-    /* Not a pill: its curve would run through the ends of the label. */
-    border-radius: 14px;
-  }
-
   .unfold-button {
+    --tip-side: above;
+
     top: auto;
     bottom: calc(var(--safe-bottom) + 16px);
     right: calc(var(--safe-right) + 16px);

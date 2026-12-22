@@ -39,6 +39,7 @@ import type { DragFocus } from './ui/tools/tool.ts';
 import { connectShelf } from './ui/shelf.ts';
 import { connectSnowfall } from './ui/snowfall.ts';
 import { Toast } from './ui/Toast.tsx';
+import { Tooltip } from './ui/Tooltip.tsx';
 import { LinkNotice } from './ui/LinkNotice.tsx';
 import { createScissors, type Notice } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
@@ -108,6 +109,8 @@ export function App() {
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
+  const toolNames = useStore((s) => s.toolNames);
+  const cutter = useStore((s) => s.mode === 'cutting' && s.tool === 'scissors');
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -396,12 +399,13 @@ export function App() {
     );
 
   return (
-    <main className="app" style={APP_VARS} data-intro={intro}>
+    <main className="app" style={APP_VARS} data-tool-names={toolNames}>
       <div ref={safeProbe} className="safe-probe" aria-hidden="true" />
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />
-      <svg ref={overlay} className="layer overlay" aria-hidden="true" />
+      <svg ref={overlay} className="layer overlay" data-cutter={cutter} aria-hidden="true" />
       <div className="layer controls">
+        <Tooltip />
         <h1 className="visually-hidden">Snowflake</h1>
         {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>

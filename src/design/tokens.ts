@@ -62,6 +62,10 @@ export const motion = {
   controlEase: 'ease-out',
   /** The arrow of Undo and Redo is drawn along its curve once, over this long, on a press. */
   arrowSweepMs: 160,
+  /** The thumb of a two-position switch slides to the other side over this long. */
+  thumbMs: 120,
+  /** A glint runs once round Surprise's star over this long. */
+  twinkleMs: 600,
 } as const;
 
 /** Blur behind panels, in pixels. */
@@ -97,7 +101,10 @@ export const controlStates = {
     hoverVeil: 0.04,
     pressedVeil: 0.08,
   },
-  /** Nothing to do: dimmed, and the glyph drops its filled accents. It takes no hover or press. */
+  /**
+   * Nothing to do: its text and glyph are dimmed (never its focus ring), and the glyph drops its
+   * filled accents. It takes no hover or press, unless a tap on it still answers (`data-resting`).
+   */
   unavailable: { opacity: 0.4 },
   /** Keyboard focus. */
   focus: focusRing,

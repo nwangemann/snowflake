@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import { MOTIFS } from '../core/patterns.ts';
 import { useStore } from '../state/store.ts';
+import { Segmented } from './Segmented.tsx';
+import { tip } from './tips.ts';
 import { PATTERNS } from './tools/constants.ts';
 import { swatchPath } from './tools/patternSwatch.ts';
 
@@ -37,6 +39,7 @@ function AngleKnob() {
       aria-valuemax={360 - step}
       aria-valuenow={angle}
       aria-valuetext={`${angle} degrees`}
+      {...tip('Pattern angle')}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         fromPointer(e);
@@ -94,6 +97,7 @@ export function PatternOptions() {
             className="stamp-icon swatch"
             aria-label={id}
             aria-pressed={motif === id}
+            {...tip(id)}
             onClick={() => set({ patternMotif: id })}
           >
             <svg
@@ -108,21 +112,14 @@ export function PatternOptions() {
           </button>
         ))}
       </div>
-      <div className="segmented" role="group" aria-label="Patch shape">
-        {SHAPES.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className="segment"
-            aria-pressed={shape === s.id}
-            onClick={() => set({ patternShape: s.id })}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Patch shape"
+        options={SHAPES}
+        value={shape}
+        choose={(patternShape) => set({ patternShape })}
+      />
       <AngleKnob />
-      <label className="density">
+      <label className="density" {...tip('Density')}>
         <span className="visually-hidden">Density</span>
         <input
           type="range"

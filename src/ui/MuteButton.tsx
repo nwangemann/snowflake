@@ -1,6 +1,8 @@
 import { useStore } from '../state/store.ts';
+import { KEYS } from './constants.ts';
 import { SoundOffIcon, SoundOnIcon } from './icons.tsx';
 import { sound } from './sound.ts';
+import { letterKey, tip } from './tips.ts';
 import { useMuted } from './useMuted.ts';
 
 /** The sound switch beside the menu button, shown from the first cut on (and on return visits). */
@@ -14,7 +16,7 @@ export function MuteButton() {
       className="control mute-button"
       aria-label="Sound"
       aria-pressed={!muted}
-      title={muted ? 'Sound is off (M)' : 'Sound is on (M)'}
+      {...tip(muted ? 'Sound is off' : 'Sound is on', letterKey(KEYS.mute))}
       onClick={() => sound.toggle()}
     >
       {muted ? <SoundOffIcon /> : <SoundOnIcon />}

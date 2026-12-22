@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.ts';
+import { KEYS } from './constants.ts';
+import { letterKey, tip } from './tips.ts';
 
 /**
  * The one filled amber button, top right: it unfolds the paper. When the flake folds back, focus
@@ -20,7 +22,13 @@ export function UnfoldButton() {
     [],
   );
   return (
-    <button ref={button} type="button" className="unfold-button" onClick={unfold}>
+    <button
+      ref={button}
+      type="button"
+      className="unfold-button"
+      {...tip('Unfold', letterKey(KEYS.unfold))}
+      onClick={unfold}
+    >
       Unfold
     </button>
   );

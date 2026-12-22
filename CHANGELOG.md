@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The tools have larger icons with a touch of paper in each, and keep their names on a phone until the first unfold. With a mouse, every control in the cutting view shows its name and key after a moment, and the scissors have a cursor of their own.
+- Surprise rests dimmed once a sheet has nothing more to cut, and its star glints once when a sheet with cuts is left alone for a while.
+- Smooth | Exact slides from one side to the other, and the ring for keyboard focus is no longer cut off at the top of a phone on its side or dimmed on a control with nothing to do.
 - Undo and Redo are easier to find and quicker to use: a joined pair with new icons and their names, a count of the steps there are, and hold to repeat.
 - Every control answers the moment it is touched: it sinks and brightens while held, and comes back when let go. The chosen tool and every switch that is on share one look: an amber outline, a light amber fill and a short mark.
 - Surprise composes: each tap cuts in the calmest part of the paper, a sheet keeps to two stamp shapes and one pattern at different sizes, the same kind of cut never comes twice running, and no tap takes a large part of the sheet or leaves less than half of it. A sheet has an arc: the first taps shape it, starting with its outline wherever a cut in the rim fits, the next add detail, and the later ones only adorn it with rows of one stamp, small pattern patches and small stamps where there is clear paper for them, until nothing more fits and Surprise stops: the button shakes, a line says "This one is ready. Unfold it." once for the sheet, and further taps cut nothing until the sheet changes. Every third of the sheet gets a cut early, a part that already holds most of the cuts is left alone, and the rim is cut once at most, a snip of yours across the center not counting as that cut.

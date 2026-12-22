@@ -15,6 +15,7 @@
 
 import type { RevealEvent } from '../scene/reveal.ts';
 import { SOUND_KEY } from '../state/constants.ts';
+import { KEYS } from './constants.ts';
 
 /** The master gain every voice goes through. */
 export const MASTER_GAIN = 0.18;
@@ -398,7 +399,7 @@ export function attachSoundPrepare(target: Window = window): () => void {
 export function attachMuteKey(target: Sound = sound): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-    if (event.key.toLowerCase() !== 'm') return;
+    if (event.key.toLowerCase() !== KEYS.mute) return;
     const el = event.target;
     if (
       el instanceof HTMLElement &&

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { hasUserCuts } from '../core/history.ts';
 import { motion } from '../design/tokens.ts';
 import { selectRedoSteps, selectUndoSteps, useStore } from '../state/store.ts';
-import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS } from './constants.ts';
+import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS, TWINKLE } from './constants.ts';
 import {
   PatternIcon,
   RedoIcon,
@@ -12,6 +13,8 @@ import {
 } from './icons.tsx';
 import { attachHoldRepeat } from './input/holdRepeat.ts';
 import { PRESS_START } from './input/press.ts';
+import { HISTORY_KEYS, letterKey, tip } from './tips.ts';
+import { attachTwinkle } from './twinkle.ts';
 
 const act = () => useStore.getState();
 
@@ -47,6 +50,16 @@ function sweepArrow(button: HTMLElement): void {
   button
     .querySelector('[data-arrow="head"]')
     ?.animate({ opacity: [0, 0, 1], offset: [0, ARROW_HEAD_FROM, 1] }, timing);
+}
+
+/** One glint of amber runs round the star's outline. */
+function glint(button: HTMLElement): void {
+  button
+    .querySelector('[data-glint]')
+    ?.animate(
+      { strokeDashoffset: [TWINKLE.share, -1], opacity: [0, 1, 1, 0] },
+      { duration: motion.twinkleMs, easing: 'ease-in-out' },
+    );
 }
 
 /**
@@ -91,6 +104,7 @@ function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
       aria-label={label}
       aria-description={count > 1 ? `${count} steps` : undefined}
       aria-disabled={count === 0}
+      {...tip(label, HISTORY_KEYS[action])}
     >
       <Glyph />
       <span className="label" aria-hidden="true">
@@ -105,12 +119,28 @@ function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
  * The tools and Undo / Redo. A bottom bar on a phone, a left rail on a wide screen or a phone on
  * its side (the style sheet moves it; Undo and Redo then sit at the top left beside the menu).
  * A control with nothing to do dims to 40% but stays focusable, and says so with `aria-disabled`.
+ * Surprise with nothing more to cut looks the same (`data-resting`), but a tap still shakes it, so
+ * it is not called disabled: its description says why.
  */
 export function Bar() {
   const tool = useStore((s) => s.tool);
   // A Surprise tap that cut nothing shakes its button; a tap while it shakes starts it again.
   const misses = useStore((s) => s.surpriseMisses);
+  const held = useStore((s) => s.surpriseHeld === s.history);
   const surprise = useRef<HTMLButtonElement>(null);
+  useEffect(
+    () =>
+      attachTwinkle({
+        ready: () => {
+          const { mode, history, surpriseHeld } = act();
+          return mode === 'cutting' && hasUserCuts(history) && surpriseHeld !== history;
+        },
+        play: () => surprise.current && glint(surprise.current),
+        watch: (changed) =>
+          useStore.subscribe((s, before) => s.history !== before.history && changed()),
+      }),
+    [],
+  );
   useEffect(() => {
     if (misses === 0) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,7 +153,7 @@ export function Bar() {
   return (
     <nav className="bar" aria-label="Tools">
       <div className="tools">
-        {TOOLS.map(({ id, label, ready }) => {
+        {TOOLS.map(({ id, label, key, ready }) => {
           const Glyph = TOOL_ICONS[id];
           return (
             <button
@@ -133,6 +163,7 @@ export function Bar() {
               aria-label={label}
               aria-pressed={tool === id}
               aria-disabled={!ready}
+              {...tip(label, letterKey(key))}
               onClick={() => ready && act().setTool(id)}
             >
               <Glyph />
@@ -147,7 +178,9 @@ export function Bar() {
           type="button"
           className="control tool"
           aria-label={SURPRISE.label}
-          aria-disabled={!SURPRISE.ready}
+          aria-description={held ? SURPRISE.held : undefined}
+          data-resting={held || undefined}
+          {...tip(SURPRISE.label, letterKey(SURPRISE.key))}
           onClick={() => SURPRISE.ready && act().surprise()}
         >
           <SurpriseIcon />

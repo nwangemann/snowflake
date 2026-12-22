@@ -39,6 +39,7 @@ import {
   AUTOSAVE_MS,
   DEFAULT_SCISSORS_MODE,
   INTRO_SEEN_KEY,
+  UNFOLDED_KEY,
   LINK_KEY,
   OPEN_REPLAY,
   SCISSORS_MODE_KEY,
@@ -97,12 +98,20 @@ function loadScissorsMode(): StrokeMode {
   }
 }
 
-/** Whether a cut was made on an earlier visit; storage that fails counts as not yet. */
-function loadIntroSeen(): boolean {
+/** Whether a first (a cut, an unfold) was marked on an earlier visit; storage that fails counts as not yet. */
+function isMarked(key: string): boolean {
   try {
-    return localStorage.getItem(INTRO_SEEN_KEY) === '1';
+    return localStorage.getItem(key) === '1';
   } catch {
     return false;
+  }
+}
+
+function mark(key: string): void {
+  try {
+    localStorage.setItem(key, '1');
+  } catch {
+    // Storage that fails only means the first-visit words may show again next visit.
   }
 }
 
@@ -127,6 +136,11 @@ export interface AppState {
   scissorsMode: StrokeMode;
   /** True once any cut has been made, now or on an earlier visit: the first-visit labels fade. */
   introSeen: boolean;
+  /**
+   * The tools carry their names on a phone, until the visitor's first unfold, now or on an earlier
+   * visit. They go while the controls are away for it, so nothing is seen to jump.
+   */
+  toolNames: boolean;
   /** The stamp that is armed: tapping the paper places it. */
   stampId: StampId;
   /** The pattern options: motif, density 0 to 1, patch shape and the lattice angle in degrees. */
@@ -340,7 +354,8 @@ export const useStore = create<AppState>()((set, get) => ({
   mode: linkText() === null ? 'cutting' : 'opening',
   tool: 'scissors',
   scissorsMode: loadScissorsMode(),
-  introSeen: loadIntroSeen(),
+  introSeen: isMarked(INTRO_SEEN_KEY),
+  toolNames: !isMarked(UNFOLDED_KEY),
   stampId: 'circle',
   patternMotif: 'dots',
   patternDensity: PATTERN.defaultDensity,
@@ -373,17 +388,14 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ history: tried?.from === h ? tried.history : commit(h, source) });
     if (!get().introSeen) {
       set({ introSeen: true });
-      try {
-        localStorage.setItem(INTRO_SEEN_KEY, '1');
-      } catch {
-        // Storage that fails only means the labels may show again next visit.
-      }
+      mark(INTRO_SEEN_KEY);
     }
   },
   unfold: () => {
     if (get().mode !== 'cutting') return;
     get().settle();
     if (get().mode !== 'cutting') return;
+    mark(UNFOLDED_KEY);
     set({
       mode: 'revealing',
       twin: false,
@@ -424,7 +436,11 @@ export const useStore = create<AppState>()((set, get) => ({
   foldedBack: () => {
     const state = get();
     if (state.mode !== 'folding') return;
-    set({ ...(state.origin === 'work' ? {} : afterFolding(state)), mode: 'cutting' });
+    set({
+      ...(state.origin === 'work' ? {} : afterFolding(state)),
+      ...(state.origin === 'shared' ? {} : { toolNames: false }),
+      mode: 'cutting',
+    });
   },
   makeYourOwn: () => {
     const { mode, origin, restored } = get();

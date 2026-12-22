@@ -1,5 +1,7 @@
 // Scissors numbers: sizes in CSS pixels, times in milliseconds, opacities 0 to 1.
 
+import type { StampId } from '../../core/stamps.ts';
+
 export const SCISSORS = {
   /** The raw finger path: a thin white line. */
   raw: { width: 1, opacity: 0.35 },
@@ -49,6 +51,12 @@ export const STAMPS = {
    */
   icon: { size: 28, stroke: 1.75, view: 24, unit: 20 },
 } as const;
+
+/** What a stamp's tooltip calls it, where its id is not a word. */
+export const STAMP_NAMES: Partial<Record<StampId, string>> = {
+  star5: 'Five-pointed star',
+  star6: 'Six-pointed star',
+};
 
 /** The patterns (S6.4): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const PATTERNS = {

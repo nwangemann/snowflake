@@ -1,9 +1,10 @@
 import { STAMP_IDS, stampOutline } from '../core/stamps.ts';
-import type { StrokeMode } from '../core/stroke.ts';
 import { useStore } from '../state/store.ts';
-import { SCISSORS_MODES, TOOLS } from './constants.ts';
+import { KEYS, SCISSORS_MODES, TOOLS } from './constants.ts';
 import { PatternOptions } from './PatternOptions.tsx';
-import { STAMPS } from './tools/constants.ts';
+import { Segmented } from './Segmented.tsx';
+import { letterKey, tip } from './tips.ts';
+import { STAMP_NAMES, STAMPS } from './tools/constants.ts';
 import type { Stamp } from './tools/stamp.ts';
 
 /** One stamp's outline as a path in the icon's box (the shape's y axis points up, the screen's down). */
@@ -35,6 +36,7 @@ export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
               className="stamp-icon"
               aria-label={id}
               aria-pressed={stampId === id}
+              {...tip(STAMP_NAMES[id] ?? id)}
               onPointerDown={(e) => {
                 if (stamp) stamp.trayDown(id, e.nativeEvent, e.currentTarget.parentElement!);
               }}
@@ -60,20 +62,13 @@ export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
       )}
       {tool === 'pattern' && <PatternOptions />}
       {tool === 'scissors' && (
-        <div className="segmented" role="group" aria-label="Cut style">
-          {SCISSORS_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className="segment"
-              aria-pressed={mode === m.id}
-              title={`${m.label} (E)`}
-              onClick={() => setMode(m.id as StrokeMode)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Cut style"
+          options={SCISSORS_MODES}
+          value={mode}
+          choose={setMode}
+          shortcut={letterKey(KEYS.mode)}
+        />
       )}
     </div>
   );

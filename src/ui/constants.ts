@@ -2,10 +2,11 @@
 
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
-import { controlStates } from '../design/tokens.ts';
+import { controlStates, motion } from '../design/tokens.ts';
 import { BARS, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
+import { SCISSORS_CURSOR } from './cursor.ts';
 
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
@@ -127,6 +128,8 @@ export const STATE_VARS = {
   '--ring-gap': `${controlStates.focus.gapPx}px`,
   '--ring-reach': `${controlStates.focus.gapPx + controlStates.focus.widthPx}px`,
   '--ring-width': `${controlStates.focus.widthPx}px`,
+  '--thumb-slide': `${motion.thumbMs}ms`,
+  '--scissors-cursor': SCISSORS_CURSOR,
 } as CSSProperties;
 
 /** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */
@@ -160,8 +163,36 @@ export const SCISSORS_MODES = [
   { id: 'exact', label: 'Exact' },
 ] as const;
 
-/** The one-tap random cut; it sits with the tools but is not a tool. */
-export const SURPRISE = { label: 'Surprise', key: 'r', ready: true } as const;
+/** The single-letter keys that are not a tool's own. */
+export const KEYS = { unfold: 'u', mode: 'e', mute: 'm' } as const;
+
+/** Icon sizes in CSS pixels: every control's, and the larger ones of the tools; one line width. */
+export const GLYPHS = { size: 24, tool: 26, stroke: 1.75 } as const;
+
+/**
+ * The one-tap random cut; it sits with the tools but is not a tool. `held` says why it rests
+ * dimmed while there is nothing more for it to cut.
+ */
+export const SURPRISE = {
+  label: 'Surprise',
+  key: 'r',
+  ready: true,
+  held: 'Nothing more to cut',
+} as const;
+
+/**
+ * Surprise's invitation: once the sheet has cuts and nothing has happened for `idleMs`, a glint
+ * `share` of the star's outline long runs round it once; never twice within `everyMs`.
+ */
+export const TWINKLE = { idleMs: 8000, everyMs: 60_000, share: 0.25 } as const;
+
+/**
+ * A control's name and key beside it: after the mouse has rested on it for `afterMs`, or at once
+ * for keyboard focus or when another's is showing. It stays `graceMs` after the mouse leaves, so
+ * the mouse can reach it, sits `gap` pixels from the control and keeps `edge` pixels inside the
+ * screen.
+ */
+export const TOOLTIP = { afterMs: 500, graceMs: 150, gap: 8, edge: 8 } as const;
 
 /**
  * A Surprise tap that cuts nothing: the button shakes sideways this far (CSS pixels), this many

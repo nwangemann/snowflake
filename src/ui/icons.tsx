@@ -1,16 +1,23 @@
 import type { ReactNode } from 'react';
+import { GLYPHS, TWINKLE } from './constants.ts';
 
-/** One inline icon: a 24 px box drawn with the app's own 1.75 px round stroke, and at most one filled accent. */
-function Icon({ children }: { children: ReactNode }) {
+/** The star of Surprise, from its top point round. */
+const STAR = 'M12 3c.8 5.2 3.8 8.2 9 9-5.2.8-8.2 3.8-9 9-.8-5.2-3.8-8.2-9-9 5.2-.8 8.2-3.8 9-9z';
+
+/** The box every icon is drawn in, whatever size it is shown at. */
+const BOX = 24;
+
+/** One inline icon: drawn with the app's own round stroke, as wide on screen at any size, and at most one filled accent. */
+function Icon({ size = GLYPHS.size, children }: { size?: number; children: ReactNode }) {
   return (
     <svg
       className="icon"
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
+      viewBox={`0 0 ${BOX} ${BOX}`}
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth={(GLYPHS.stroke * BOX) / size}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -21,30 +28,49 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+// The tools' glyphs each carry one small touch of paper, filled: the family of Undo and Redo's scrap.
+
+/** Scissors, and the notch they have just cut. */
 export const ScissorsIcon = () => (
-  <Icon>
-    <circle cx="6" cy="6" r="3" />
-    <circle cx="6" cy="18" r="3" />
-    <path d="M8.6 7.6 20 18.5M8.6 16.4 20 5.5" />
+  <Icon size={GLYPHS.tool}>
+    <circle cx="5.5" cy="6" r="2.9" />
+    <circle cx="5.5" cy="18" r="2.9" />
+    <path d="M8 7.6 18.5 18.5M8 16.4 18.5 5.5" />
+    <path d="M17.6 12l3.6-2v4z" fill="currentColor" />
   </Icon>
 );
 
+/** A heart punched in a sheet with one corner folded over. */
 export const StampIcon = () => (
-  <Icon>
-    <path d="M12 20.5 4.5 13a4.6 4.6 0 0 1 6.5-6.5l1 1 1-1a4.6 4.6 0 0 1 6.5 6.5z" />
+  <Icon size={GLYPHS.tool}>
+    <path d="M15 3.5H5.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V9" />
+    <path d="M15 3.5V9h5.5z" fill="currentColor" />
+    <path d="M11.5 17.6 7.9 14a2.3 2.3 0 0 1 3.2-3.2l.4.4.4-.4a2.3 2.3 0 0 1 3.2 3.2z" />
   </Icon>
 );
 
+/** A cell of a pattern with one corner folded over. */
 export const PatternIcon = () => (
-  <Icon>
-    <path d="M12 3.5 19.4 7.75v8.5L12 20.5 4.6 16.25v-8.5z" />
-    <circle cx="12" cy="12" r="2.2" />
+  <Icon size={GLYPHS.tool}>
+    <path d="M15.3 5.4 12 3.5 4.6 7.75v8.5L12 20.5l7.4-4.25V12.2" />
+    <path d="M15.3 5.4l4.1 6.8-3.9-2z" fill="currentColor" />
+    <circle cx="11" cy="13" r="2" />
   </Icon>
 );
 
+/** A paper star creased along its middle. The last path is the glint that runs round it. */
 export const SurpriseIcon = () => (
-  <Icon>
-    <path d="M12 3c.8 5.2 3.8 8.2 9 9-5.2.8-8.2 3.8-9 9-.8-5.2-3.8-8.2-9-9 5.2-.8 8.2-3.8 9-9z" />
+  <Icon size={GLYPHS.tool}>
+    <path d={STAR} />
+    <path d="M12 12h9c-5.2.8-8.2 3.8-9 9z" fill="currentColor" stroke="none" />
+    <path
+      d={STAR}
+      data-glint=""
+      pathLength="1"
+      stroke="var(--amber)"
+      strokeDasharray={`${TWINKLE.share} 1`}
+      opacity="0"
+    />
   </Icon>
 );
 

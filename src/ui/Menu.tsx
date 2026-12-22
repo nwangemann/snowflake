@@ -13,6 +13,7 @@ import {
 } from './constants.ts';
 import { useMuted } from './useMuted.ts';
 import { sound } from './sound.ts';
+import { ESCAPE, tip } from './tips.ts';
 import { CloseIcon, MenuIcon, PointsGlyph } from './icons.tsx';
 
 /**
@@ -48,6 +49,7 @@ export function Menu() {
         className="control menu-button"
         aria-label="Menu"
         aria-haspopup="dialog"
+        {...tip('Menu')}
         onClick={() => {
           setView('list');
           dialog.current?.showModal();
@@ -62,7 +64,13 @@ export function Menu() {
         aria-label="Menu"
         onClick={(event) => event.target === dialog.current && close()}
       >
-        <button type="button" className="control menu-close" aria-label="Close" onClick={close}>
+        <button
+          type="button"
+          className="control menu-close"
+          aria-label="Close"
+          {...tip('Close', ESCAPE)}
+          onClick={close}
+        >
           <CloseIcon />
         </button>
         {view === 'about' ? (
