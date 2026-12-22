@@ -2,14 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
 import { ShelfGrid } from './ShelfGrid.tsx';
-import { ABOUT_PRIVACY, ARRIVAL_LINE, CLASSIC_ORDER, MENU_ITEMS } from './constants.ts';
+import { startingShape } from '../core/shapes.ts';
+import { ShapeThumb } from './ShapeThumb.tsx';
+import {
+  ABOUT_PRIVACY,
+  ARRIVAL_LINE,
+  CLASSIC_ORDER,
+  MENU_ITEMS,
+  SHAPE_CHOICES,
+} from './constants.ts';
 import { useMuted } from './useMuted.ts';
 import { sound } from './sound.ts';
 import { CloseIcon, MenuIcon, PointsGlyph } from './icons.tsx';
 
 /**
  * The menu button and its panel, a modal `<dialog>`: it traps focus while open, closes on Esc or
- * a tap outside, and hands focus back to the button. New starts a fresh sheet; Points changes the fold order;
+ * a tap outside, and hands focus back to the button. New shows the three sheets a snowflake can
+ * start from (plain, round, pointed), drawn as they unfold at the current fold order, and a tap on
+ * one starts a fresh sheet of that shape; Points changes the fold order and keeps the shape;
  * Shelf shows the snowflakes kept on this device, and opening one closes the panel; About names the app, says nothing leaves the device and gives the version.
  */
 export function Menu() {
@@ -18,8 +28,9 @@ export function Menu() {
   const setPoints = useStore((s) => s.setPoints);
   const refreshShelf = useStore((s) => s.refreshShelf);
   const order = useStore((s) => s.history.doc.n);
+  const shape = useStore((s) => startingShape(s.history.doc));
   const muted = useMuted();
-  const [view, setView] = useState<'list' | 'points' | 'shelf' | 'about'>('list');
+  const [view, setView] = useState<'list' | 'new' | 'points' | 'shelf' | 'about'>('list');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.
   useEffect(() => {
@@ -72,6 +83,32 @@ export function Menu() {
               Back
             </button>
           </section>
+        ) : view === 'new' ? (
+          <section aria-label="New">
+            <p className="menu-heading">New</p>
+            <ul className="menu-points">
+              {SHAPE_CHOICES.map(({ id, label }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="control menu-point menu-shape"
+                    aria-label={`${label} sheet`}
+                    aria-pressed={id === shape}
+                    onClick={() => {
+                      startNew(undefined, id);
+                      close();
+                    }}
+                  >
+                    <ShapeThumb n={order} shape={id} />
+                    <span>{label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="control menu-item" onClick={() => setView('list')}>
+              Back
+            </button>
+          </section>
         ) : view === 'points' ? (
           <section aria-label="Points">
             <p className="menu-heading">Points</p>
@@ -105,7 +142,7 @@ export function Menu() {
                   className="control menu-item"
                   onClick={() => {
                     if (id === 'shelf') void refreshShelf();
-                    if (id === 'points' || id === 'shelf' || id === 'about') {
+                    if (id === 'new' || id === 'points' || id === 'shelf' || id === 'about') {
                       setView(id);
                       return;
                     }
@@ -113,7 +150,6 @@ export function Menu() {
                       sound.toggle();
                       return;
                     }
-                    if (id === 'new') startNew();
                     close();
                   }}
                 >

@@ -21,6 +21,8 @@ import {
   canRedo,
   canUndo,
   commit,
+  hasUserCuts,
+  hasWork,
   newHistory,
   redo,
   undo,
@@ -29,6 +31,7 @@ import {
 } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
+import { startingShape, type StartingShape } from '../core/shapes.ts';
 import type { StampId } from '../core/stamps.ts';
 import type { StrokeMode } from '../core/stroke.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
@@ -51,7 +54,7 @@ import {
 } from './db.ts';
 import { atOrder } from './dial.ts';
 import { historyInSlices } from './replay.ts';
-import { carriesOn, hasWork, sameFlake } from './shelf.ts';
+import { carriesOn, sameFlake } from './shelf.ts';
 
 /** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
@@ -228,11 +231,15 @@ export interface AppState {
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
   clearLinkProblem: () => void;
-  /** Replaces the document with an uncut sheet; work on the old one can be brought back. */
-  startNew: (n?: SymmetryOrder) => void;
   /**
-   * Changes the fold order from the menu. With no cuts the sheet simply changes; with cuts it
-   * starts a new one and offers Undo. The same order does nothing.
+   * Replaces the document with a fresh sheet; work on the old one can be brought back. The order
+   * and the starting shape are the old sheet's unless given.
+   */
+  startNew: (n?: SymmetryOrder, shape?: StartingShape) => void;
+  /**
+   * Changes the fold order from the menu, keeping the sheet's starting shape. With nothing cut
+   * the sheet simply changes; otherwise it starts a new one and offers Undo. The same order does
+   * nothing.
    */
   setPoints: (n: SymmetryOrder) => void;
   /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
@@ -270,9 +277,9 @@ const session = new Map<string, FlakeDocument>();
 let making: { of: History; by: Map<SymmetryOrder, Promise<History | null>> } | null = null;
 let dialRequest = 0;
 
-/** True when the dial may act: the visitor's own flake, open, with cuts. */
+/** True when the dial may act: the visitor's own flake, open, with cuts of their own. */
 const dialOpen = (s: AppState): boolean =>
-  s.mode === 'present' && s.origin === 'work' && s.history.doc.cuts.length > 0;
+  s.mode === 'present' && s.origin === 'work' && hasUserCuts(s.history);
 
 /** The flake `source` at order `n`, worked out once and noted in `orders`; null when not offered. */
 async function orderOf(source: History, n: SymmetryOrder): Promise<History | null> {
@@ -461,8 +468,9 @@ export const useStore = create<AppState>()((set, get) => ({
   undo: () => {
     const { history: h, discarded, mode } = get();
     if (mode !== 'cutting') return;
-    // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back.
-    if (!canUndo(h) && discarded && discarded.after === h) get().undoNew();
+    // Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back
+    // (before it would take a starting shape off the new one).
+    if (!hasUserCuts(h) && discarded && discarded.after === h) get().undoNew();
     else set({ history: undo(h) });
   },
   redo: () => {
@@ -475,11 +483,11 @@ export const useStore = create<AppState>()((set, get) => ({
     if (!last || last.tool === 'pattern') return;
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
-  startNew: (n) => {
+  startNew: (n, shape) => {
     const { mode, origin } = get();
     if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
     const before = get().history;
-    const after = newHistory(n ?? before.doc.n);
+    const after = newHistory(n ?? before.doc.n, shape ?? startingShape(before.doc));
     set({
       ...dialOff(),
       history: after,

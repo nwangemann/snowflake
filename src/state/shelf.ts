@@ -2,7 +2,6 @@
 // what a flake kept from the shelf displaces. The records themselves are in `db.ts`.
 
 import type { FlakeDocument } from '../core/document.ts';
-import { canRedo, canUndo, type History } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 
 /** True when `later` is `earlier` with more cuts made on it. */
@@ -33,9 +32,6 @@ export function carriesOn(
   }
   return best;
 }
-
-/** True when a history holds anything that could be lost: cuts, or undone cuts. */
-export const hasWork = (h: History): boolean => canUndo(h) || canRedo(h);
 
 /** True when two documents are the same flake. */
 export const sameFlake = (a: FlakeDocument, b: FlakeDocument): boolean =>

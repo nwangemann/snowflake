@@ -24,7 +24,8 @@ export function Bar() {
   const canRedo = useStore(selectCanRedo);
   const discarded = useStore((s) => s.discarded);
   const history = useStore((s) => s.history);
-  // Straight after "New" with work on the old sheet, Undo brings the old sheet back.
+  // Straight after "New" with work on the old sheet, Undo brings the old sheet back. A starting
+  // shape is a cut, so Undo takes it off too.
   const undoable = canUndo || discarded?.after === history;
   return (
     <nav className="bar" aria-label="Tools">

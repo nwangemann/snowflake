@@ -1119,6 +1119,16 @@ button:focus-visible {
   font-size: 0.9rem;
 }
 
+.menu-shape {
+  min-height: 76px;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.shape-thumb {
+  color: var(--paper);
+}
+
 .menu-point small {
   font-size: 0.65rem;
   color: var(--amber, var(--ink));

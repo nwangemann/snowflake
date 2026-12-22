@@ -4,7 +4,7 @@
 
 import type { BackdropDriver } from '../scene/backdropDriver.ts';
 import { THUMBS } from '../scene/backdrop.ts';
-import { canRedo, canUndo, type History } from '../core/history.ts';
+import { hasWork, type History } from '../core/history.ts';
 import type { ShelfFlake } from '../state/db.ts';
 import { useStore } from '../state/store.ts';
 
@@ -38,7 +38,7 @@ export function connectSnowfall(driver: BackdropDriver): () => void {
   const follow = () => {
     const { mode, restored, origin, history, shelf } = useStore.getState();
     if (restored && origin === 'work') arrived ??= history;
-    const untouched = history === arrived || !(canUndo(history) || canRedo(history));
+    const untouched = history === arrived || !hasWork(history);
     driver.setArrival(restored && mode === 'cutting' && untouched);
     showPictures(shelf);
   };

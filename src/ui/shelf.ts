@@ -3,7 +3,7 @@
 // never has the twin in it.
 
 import type { FlakeDocument } from '../core/document.ts';
-import type { History } from '../core/history.ts';
+import { hasUserCuts, type History } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { SNAPSHOT } from '../scene/layout.ts';
 import { useStore } from '../state/store.ts';
@@ -25,7 +25,7 @@ async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
 }
 
 /**
- * Keeps each flake once its reveal has ended. An uncut sheet, a flake opened from a link or from
+ * Keeps each flake once its reveal has ended. A sheet with nothing cut but its starting shape, a flake opened from a link or from
  * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
  * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
  * when the stage is about to show another paper (another order dialled, a new sheet), which is
@@ -47,7 +47,7 @@ export function connectShelf(snapshot: Snapshot): () => void {
     if (waiting && (state.history !== waiting.history || state.variant !== null)) keep();
     if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
     const { history } = state;
-    if (history.doc.cuts.length === 0) return;
+    if (!hasUserCuts(history)) return;
     const id = documentId(history.doc);
     if (state.shelf?.some((flake) => flake.id === id && flake.thumb)) return;
     waiting = { history, timer: setTimeout(keep, SHELF.pictureDelayMs) };

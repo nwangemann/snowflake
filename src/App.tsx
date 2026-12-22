@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
-import { currentPaper, type TriedCut } from './core/history.ts';
+import { currentPaper, hasUserCuts, type TriedCut } from './core/history.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
@@ -103,7 +103,7 @@ export function App() {
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
-  const intro = useStore((s) => !s.introSeen && s.history.doc.cuts.length === 0);
+  const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { currentPaper } from '../core/history.ts';
+import { currentPaper, hasUserCuts } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
@@ -25,7 +25,7 @@ const today = (): string => dateText(Date.now());
  * The card shown with the open flake: its name, number and date, the actions, and a More
  * disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet on a
  * phone, a panel at the right on a wide screen or a phone on its side. Swiping its top down (or
- * the handle) hides it; a small handle brings it back. A sheet with no cuts gets a short line and
+ * the handle) hides it; a small handle brings it back. A sheet with nothing cut but its starting shape gets a short line and
  * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
@@ -71,7 +71,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const keep = useRef<HTMLButtonElement>(null);
   const reopen = useRef<HTMLButtonElement>(null);
   const keepOrder = useRef<HTMLButtonElement>(null);
-  const empty = doc.cuts.length === 0;
+  const empty = !hasUserCuts(history);
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
   const keeps = useStore((s) => s.shelf !== null);
@@ -105,7 +105,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // With More open, the flake's other orders are worked out ahead of the dial, so one that
   // cannot be made is dimmed before it is pressed.
   useEffect(() => {
-    if (open && more && work.doc.cuts.length > 0) void prepareOrders();
+    if (open && more && hasUserCuts(work)) void prepareOrders();
   }, [open, more, work, prepareOrders]);
 
   useEffect(() => {

@@ -2,8 +2,9 @@
 // the arrival cue (a dotted arc sweeps across the rim corner after a quiet spell). Both draw on
 // the SVG overlay in paper coordinates, so a pan or zoom leaves them on the paper.
 
-import { currentPaper, type History } from '../../core/history.ts';
+import { currentPaper, hasUserCuts, type History } from '../../core/history.ts';
 import type { CutSource } from '../../core/document.ts';
+import { sheetMarks, startingShape } from '../../core/shapes.ts';
 import { chooseSurprise, cueArc, type Random } from '../../core/surprise.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
@@ -122,10 +123,13 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   };
   const playCue = (): void => {
     timer = undefined;
-    if (cueDone || !deps.enabled() || deps.history().doc.cuts.length > 0) return;
+    if (cueDone || !deps.enabled() || hasUserCuts(deps.history())) return;
     cueDone = true;
     removeListeners();
-    const arc = cueArc(deps.history().plan);
+    // On a round sheet the corner on edge A lies nearer the centre: the arc is drawn across it.
+    const { plan, doc } = deps.history();
+    const reach = Math.hypot(...sheetMarks(plan, startingShape(doc)).aEnd);
+    const arc = cueArc(plan).map((p): Vec2 => [p[0] * reach, p[1] * reach]);
     const { dots, dotRadius, sweepMs, dotMs, opacity } = IDLE_CUE;
     for (let i = 0; i < dots; i++) {
       const t = (i / (dots - 1)) * (arc.length - 1);

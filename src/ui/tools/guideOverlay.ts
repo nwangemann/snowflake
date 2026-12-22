@@ -2,6 +2,7 @@
 // let go of, and the first-visit labels "fold", "edge" and "centre". Kept in paper coordinates
 // and mapped to the screen on each redraw, like the tools' drawings. Plain DOM calls.
 
+import type { SheetMarks } from '../../core/shapes.ts';
 import type { FoldPlan, Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
 import { paperToScreen } from '../../scene/view.ts';
@@ -14,6 +15,8 @@ const NS = 'http://www.w3.org/2000/svg';
 
 export interface Guides {
   plan: FoldPlan;
+  /** Where the sheet's own edges are (a round or pointed sheet ends short of the wedge's). */
+  marks: SheetMarks;
   /** Edge A and edge B draw dashed when the paper no longer touches them. */
   looseA: boolean;
   looseB: boolean;
@@ -100,11 +103,11 @@ export class GuideOverlay {
       SVGTextElement,
       SVGTextElement,
     ];
-    put(tA, mid(o, aEnd), [0, -1]);
-    put(tB, mid(o, bEnd), [-Math.sin(omega), Math.cos(omega)]);
-    const rim = mid(aEnd, bEnd);
-    put(tEdge, rim, rim);
-    put(tCentre, o, [-rim[0], -rim[1]]);
+    const { marks } = g;
+    put(tA, mid(o, marks.aEnd), [0, -1]);
+    put(tB, mid(o, marks.bEnd), [-Math.sin(omega), Math.cos(omega)]);
+    put(tEdge, marks.rim, marks.out);
+    put(tCentre, o, [-marks.rim[0], -marks.rim[1]]);
   }
 
   destroy(): void {

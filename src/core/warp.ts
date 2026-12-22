@@ -27,6 +27,11 @@
 // round the centre. A point outside the wedge (a stroke's end carried over an
 // edge) takes the rim distance of its mirror image inside.
 //
+// A starting shape (the first cut of a sheet that began round or pointed, see
+// `shapes.ts`) is not bent: the new order's own outline of that shape takes
+// its place, so a round sheet stays a disc and a pointed one a true star, and
+// the result is still read as a sheet of that shape.
+//
 // The warped document is an ordinary document; replaying it shows what it
 // makes. Holes in a pattern keep their spacing, so a shrunk patch holds fewer.
 
@@ -40,6 +45,7 @@ import {
 } from './document.ts';
 import { EPS } from './constants.ts';
 import { PATTERN } from './patterns.ts';
+import { shapeSource, startingShape } from './shapes.ts';
 import { STAMP_LIMITS } from './stamps.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
@@ -160,6 +166,9 @@ export function warpDocument(
 ): FlakeDocument | null {
   if (n === doc.n) return validateDocument({ version: 1, n, cuts: doc.cuts }, limits);
   const b = bend(doc.n, n);
-  const cuts = doc.cuts.map((source) => quantise(warpSource(source, b)));
+  const shape = shapeSource(n, startingShape(doc));
+  const cuts = doc.cuts.map((source, i) =>
+    i === 0 && shape ? shape : quantise(warpSource(source, b)),
+  );
   return validateDocument({ version: 1, n, cuts }, limits);
 }

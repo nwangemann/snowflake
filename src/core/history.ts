@@ -18,6 +18,7 @@ import {
   type FlakeDocument,
 } from './document.ts';
 import { applyCut, sheetRegion, type Region } from './paper.ts';
+import { shapeOfSource, shapeSource, userCuts, type StartingShape } from './shapes.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder } from './symmetry.ts';
 
 export interface History {
@@ -29,10 +30,20 @@ export interface History {
   redo: CutSource[];
 }
 
-/** An uncut sheet folded to order `n`. */
-export function newHistory(n: SymmetryOrder): History {
+/**
+ * A fresh sheet folded to order `n`. One that starts round or pointed has that shape as its
+ * first cut (see `shapes.ts`).
+ */
+export function newHistory(n: SymmetryOrder, shape: StartingShape = 'plain'): History {
   const plan = foldPlan(n);
-  return { doc: { version: 1, n, cuts: [] }, plan, papers: [sheetRegion(plan)], redo: [] };
+  const sheet: History = {
+    doc: { version: 1, n, cuts: [] },
+    plan,
+    papers: [sheetRegion(plan)],
+    redo: [],
+  };
+  const source = shapeSource(n, shape);
+  return source ? push(sheet, source, []).history : sheet;
 }
 
 /** A history rebuilt from a stored document (and the cuts that were undone). */
@@ -48,6 +59,25 @@ export function currentPaper(h: History): Region {
 
 export const canUndo = (h: History): boolean => h.doc.cuts.length > 0;
 export const canRedo = (h: History): boolean => h.redo.length > 0;
+
+/**
+ * True when the sheet has been cut by the visitor: it holds a cut besides its starting shape.
+ * This is the one test for "has anything been made here"; a fresh round or pointed sheet has a
+ * cut in its document and is still untouched.
+ */
+export const hasUserCuts = (h: History): boolean => userCuts(h.doc) > 0;
+
+/**
+ * True when a history holds anything that could be lost: a cut of the visitor's own, made or
+ * undone. A starting shape that was taken off (and can be redone) is not work.
+ */
+export function hasWork(h: History): boolean {
+  if (hasUserCuts(h)) return true;
+  if (h.redo.length === 0) return false;
+  const onlyShape =
+    h.redo.length === 1 && h.doc.cuts.length === 0 && shapeOfSource(h.doc.n, h.redo[0]) !== 'plain';
+  return !onlyShape;
+}
 
 /** The pieces each cut let fall, keyed by the paper it made (a paper is never shared). */
 const fallenBy = new WeakMap<Region, Region[]>();

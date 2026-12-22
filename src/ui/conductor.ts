@@ -18,6 +18,7 @@
 
 import { changeBetween, currentPaper, type History } from '../core/history.ts';
 import type { Region } from '../core/paper.ts';
+import { startingShape } from '../core/shapes.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
@@ -117,9 +118,14 @@ export function createConductor(deps: ConductorDeps): Conductor {
   let ticket = 0;
   let fading = false;
   const showChange = (state: AppState, prev: AppState): void => {
-    // A new fold order, or the visitor's own work taking the place of a shared or shelf flake,
-    // shows as a cross-fade, not a cut (nothing moves under reduced motion).
-    const replaced = state.history.doc.n !== prev.history.doc.n || state.origin !== prev.origin;
+    // A new fold order, a new sheet of another starting shape, or the visitor's own work taking
+    // the place of a shared or shelf flake, shows as a cross-fade, not a cut (nothing moves under
+    // reduced motion).
+    const reshaped =
+      state.history.papers[0] !== prev.history.papers[0] &&
+      startingShape(state.history.doc) !== startingShape(prev.history.doc);
+    const replaced =
+      reshaped || state.history.doc.n !== prev.history.doc.n || state.origin !== prev.origin;
     if (replaced && state.mode === 'cutting') {
       if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
     }

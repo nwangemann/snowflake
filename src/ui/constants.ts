@@ -1,6 +1,7 @@
 // Interface numbers: times in milliseconds.
 
 import type { CSSProperties } from 'react';
+import type { StartingShape } from '../core/shapes.ts';
 import { BARS, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
@@ -143,6 +144,16 @@ export const MENU_ITEMS = [
   { id: 'shelf', label: 'Shelf' },
   { id: 'about', label: 'About' },
 ] as const;
+
+/** Menu → New: the three starting sheets, in the order shown, with what each is called. */
+export const SHAPE_CHOICES = [
+  { id: 'plain', label: 'Plain' },
+  { id: 'round', label: 'Round' },
+  { id: 'pointed', label: 'Pointed' },
+] as const satisfies readonly { id: StartingShape; label: string }[];
+
+/** The picture of a starting sheet in the menu: its side in pixels, and decimals in its path. */
+export const SHAPE_THUMB = { size: 44, decimals: 3 } as const;
 
 /** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */
 export const CARD = {
