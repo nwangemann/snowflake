@@ -41,14 +41,16 @@ import { connectSnowfall } from './ui/snowfall.ts';
 import { Toast } from './ui/Toast.tsx';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { LinkNotice } from './ui/LinkNotice.tsx';
-import { createScissors, type Notice } from './ui/tools/scissors.ts';
+import type { Notice } from './ui/notice.ts';
+import { answered, step, unfold } from './ui/answer.ts';
+import { createScissors } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
 import { createPattern } from './ui/tools/pattern.ts';
 import { createSurprise } from './ui/tools/surprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
-import { connectAutosave, useStore } from './state/store.ts';
+import { connectAutosave, selectSurpriseReady, useStore } from './state/store.ts';
 
 const APP_VARS = { ...BAR_VARS, ...STATE_VARS };
 
@@ -89,7 +91,6 @@ function safeInsets(probe: HTMLElement | null): Insets {
   };
 }
 const onMiss = (): void => sound.noCut();
-let readyNotices = 0;
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
@@ -166,11 +167,8 @@ export function App() {
     let stopGuides = () => {};
     if (overlay.current && chrome.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
-      const commit = (source: CutSource, tried?: TriedCut) => {
-        const before = store().history;
-        store().commitCut(source, tried);
-        if (store().history !== before) sound.snip();
-      };
+      const commit = (source: CutSource, tried?: TriedCut) =>
+        answered('snip', () => store().commitCut(source, tried));
       const history = () => store().history;
       const guides = new GuideOverlay(overlay.current, port);
       if (fixture === null) stopGuides = connectGuides(guides);
@@ -231,12 +229,10 @@ export function App() {
           view.getUnfold() === 0,
         settle: () => store().settle(),
         reducedMotion,
-        held: () => store().surpriseHeld === store().history,
+        held: () => selectSurpriseReady(store()),
         miss: (ready) => {
           onMiss();
-          if (!store().surpriseMissed(ready)) return;
-          readyNotices += 1;
-          setNotice({ kind: 'ready', history: store().history, id: readyNotices });
+          if (store().surpriseMissed(ready)) setNotice({ kind: 'ready', history: store().history });
         },
       });
       let input: InputHandle | null = null;
@@ -268,17 +264,17 @@ export function App() {
           enabled: () => !view.isPlaying() && view.getUnfold() === 0,
         },
         conductor.armed,
-        () => (fixture === null ? { undo: store().undo, redo: store().redo } : {}),
+        () => (fixture === null ? { undo: () => step('undo'), redo: () => step('redo') } : {}),
       );
       const pointer = input;
       const stopKeys = attachHistoryKeys({
-        undo: () => store().undo(),
-        redo: () => store().redo(),
+        undo: (repeat) => step('undo', repeat),
+        redo: (repeat) => step('redo', repeat),
         enabled: () => fixture === null && !view.isPlaying() && view.getUnfold() === 0,
       });
       const stopToolKeys = attachToolKeys({
         setTool: (tool) => store().setTool(tool),
-        unfold: () => store().unfold(),
+        unfold,
         surprise: () => store().surprise(),
         toggleMode: () => {
           const { tool, scissorsMode, setScissorsMode } = store();

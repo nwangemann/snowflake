@@ -68,6 +68,18 @@ export const motion = {
   twinkleMs: 600,
 } as const;
 
+/**
+ * The halo of `amber` round Unfold: one slow breath of `breathMs`, out to `spreadPx` and a blur of
+ * `blurPx`, `alpha` strong at its height, and then nothing.
+ */
+export const halo = {
+  breathMs: 2400,
+  ease: 'ease-in-out',
+  blurPx: 24,
+  spreadPx: 5,
+  alpha: 0.7,
+} as const;
+
 /** Blur behind panels, in pixels. */
 export const PANEL_BLUR_PX = 14;
 

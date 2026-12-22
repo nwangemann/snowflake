@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.ts';
+import { step } from './answer.ts';
 import { loosenessOf } from './guides.ts';
 import { GUIDES, piecesText } from './tools/constants.ts';
 
@@ -10,7 +11,6 @@ import { GUIDES, piecesText } from './tools/constants.ts';
 export function PiecesChip() {
   const history = useStore((s) => s.history);
   const cutting = useStore((s) => s.mode === 'cutting');
-  const undo = useStore((s) => s.undo);
   const { count } = loosenessOf(history);
   const [expired, setExpired] = useState(false);
   // A new occurrence starts when the count changes; it shows until its time is up.
@@ -26,7 +26,7 @@ export function PiecesChip() {
   return (
     <div className="toast" role="status">
       <span>{piecesText(count)}</span>
-      <button type="button" className="toast-action" onClick={undo}>
+      <button type="button" className="toast-action" onClick={() => step('undo')}>
         Undo
       </button>
     </div>

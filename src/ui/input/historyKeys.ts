@@ -2,8 +2,9 @@
 // text field has focus and `enabled` allows (not while the flake is playing or open).
 
 export interface HistoryKeyActions {
-  undo: () => void;
-  redo: () => void;
+  /** `repeat` is true while the key is held and the keyboard repeats it. */
+  undo: (repeat: boolean) => void;
+  redo: (repeat: boolean) => void;
   enabled: () => boolean;
 }
 
@@ -20,11 +21,11 @@ export function attachHistoryKeys(actions: HistoryKeyActions): () => void {
     const key = event.key.toLowerCase();
     if (key === 'z') {
       event.preventDefault();
-      if (event.shiftKey) actions.redo();
-      else actions.undo();
+      if (event.shiftKey) actions.redo(event.repeat);
+      else actions.undo(event.repeat);
     } else if (key === 'y' && event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      actions.redo();
+      actions.redo(event.repeat);
     }
   };
   window.addEventListener('keydown', onKeyDown);

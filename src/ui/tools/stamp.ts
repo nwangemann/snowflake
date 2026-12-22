@@ -14,9 +14,9 @@ import { placeStamp, STAMP_LIMITS, type StampId, type StampPlacement } from '../
 import type { Vec2 } from '../../core/symmetry.ts';
 import { freeCentre, paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { FingerPair, ScreenPoint } from '../input/pointerInput.ts';
+import type { Notice } from '../notice.ts';
 import { actionsAt } from './actions.ts';
 import { STAMPS } from './constants.ts';
-import type { Notice } from './scissors.ts';
 import type { OverlayPort, Tool } from './tool.ts';
 import {
   axesOf,
@@ -103,7 +103,6 @@ export function createStamp(deps: StampDeps): Stamp {
   let heldLine: number | null = null;
   let heldRotation = false;
   let cleanupHandle: (() => void) | null = null;
-  let noticeId = 0;
   let cleanupDrag: (() => void) | null = null;
   /** Where the pointer is while the stamp is dragged (body, handle or from the tray); else null. */
   let dragAt: { x: number; y: number } | null = null;
@@ -281,10 +280,7 @@ export function createStamp(deps: StampDeps): Stamp {
     }
     clear();
     deps.commit(source, out);
-    if (out.choices >= 2) {
-      noticeId += 1;
-      deps.notify({ kind: 'keep', history: deps.history(), at: { x: 0, y: 0 }, id: noticeId });
-    }
+    if (out.choices >= 2) deps.notify({ kind: 'keep', history: deps.history() });
   };
 
   const discard = (): void => clear();

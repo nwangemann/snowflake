@@ -35,6 +35,13 @@ export const HISTORY_PAIR = {
   widthInBar: 56,
 } as const;
 
+/**
+ * The messages at the foot of the free area, in CSS pixels: `gap` above the bars and `gap` between
+ * them. A line that is only read is `line` high: on an upright phone 390 wide that leaves at least
+ * 8 px between it and the wedge's tip, which FIT_MARGIN_SHARE holds 47 px above the bars.
+ */
+export const DOCK = { gap: 8, line: 30 } as const;
+
 /** Smallest supported viewport, in CSS pixels. */
 export const MIN_VIEWPORT = { width: 320, height: 480 } as const;
 

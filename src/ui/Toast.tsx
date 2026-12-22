@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from '../state/store.ts';
+import { answered } from './answer.ts';
 import { REPLACED, SHELF, TOAST } from './constants.ts';
 
 function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
@@ -46,7 +47,9 @@ export function Toast() {
   }, [deleted, cutting, dismissDelete]);
   return (
     <>
-      {discarded && live && <UndoToast text={REPLACED[discarded.by]} onUndo={undoNew} />}
+      {discarded && live && (
+        <UndoToast text={REPLACED[discarded.by]} onUndo={() => answered('undo', undoNew)} />
+      )}
       {deleted && <UndoToast text={SHELF.deleted} onUndo={() => void undoDelete()} />}
     </>
   );

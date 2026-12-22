@@ -597,6 +597,9 @@ export const selectUndoSteps = (s: AppState): number =>
   undoBringsBack(s) ? 1 : s.history.doc.cuts.length;
 export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
 
+/** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
+export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;
+
 /** The history the visitor's own work replays to, or undefined when there is none to use. */
 async function ownHistory(live: () => boolean): Promise<History | null | undefined> {
   const record = await loadWork();

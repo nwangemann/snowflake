@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { hasUserCuts } from '../core/history.ts';
 import { motion } from '../design/tokens.ts';
-import { selectRedoSteps, selectUndoSteps, useStore } from '../state/store.ts';
+import { selectRedoSteps, selectSurpriseReady, selectUndoSteps, useStore } from '../state/store.ts';
+import { step } from './answer.ts';
 import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS, TWINKLE } from './constants.ts';
 import {
   PatternIcon,
@@ -81,15 +82,21 @@ function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
       }
     };
     button.addEventListener(PRESS_START, onPress);
+    /** True once the hold under way has taken a step. */
+    let going = false;
     const stop = attachHoldRepeat(button, {
       enabled,
       step: () => {
         if (!enabled()) return false;
         const sheet = act().history.papers[0];
-        act()[action]();
+        step(action, going);
+        going = act().stepping;
         return act().history.papers[0] === sheet && enabled();
       },
-      repeating: (on) => act().setStepping(on),
+      repeating: (on) => {
+        going = false;
+        act().setStepping(on);
+      },
     });
     return () => {
       button.removeEventListener(PRESS_START, onPress);
@@ -126,14 +133,14 @@ export function Bar() {
   const tool = useStore((s) => s.tool);
   // A Surprise tap that cut nothing shakes its button; a tap while it shakes starts it again.
   const misses = useStore((s) => s.surpriseMisses);
-  const held = useStore((s) => s.surpriseHeld === s.history);
+  const held = useStore(selectSurpriseReady);
   const surprise = useRef<HTMLButtonElement>(null);
   useEffect(
     () =>
       attachTwinkle({
         ready: () => {
-          const { mode, history, surpriseHeld } = act();
-          return mode === 'cutting' && hasUserCuts(history) && surpriseHeld !== history;
+          const { mode, history } = act();
+          return mode === 'cutting' && hasUserCuts(history) && !selectSurpriseReady(act());
         },
         play: () => surprise.current && glint(surprise.current),
         watch: (changed) =>

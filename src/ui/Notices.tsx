@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { SURPRISE_READY } from './constants.ts';
 import { SCISSORS } from './tools/constants.ts';
-import type { Notice } from './tools/scissors.ts';
+import type { Notice } from './notice.ts';
 import { useStore } from '../state/store.ts';
 
 const NOTICE_MS = {

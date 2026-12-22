@@ -2,8 +2,8 @@
 
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
-import { controlStates, motion } from '../design/tokens.ts';
-import { BARS, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
+import { colors, controlStates, halo, motion } from '../design/tokens.ts';
+import { BARS, DOCK, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
 import { SCISSORS_CURSOR } from './cursor.ts';
@@ -102,6 +102,8 @@ export const BAR_VARS = {
   '--pair-left': `${HISTORY_PAIR.left}px`,
   '--pair-left-on-side': `${HISTORY_PAIR.leftOnSide}px`,
   '--pair-width-in-bar': `${HISTORY_PAIR.widthInBar}px`,
+  '--dock-gap': `${DOCK.gap}px`,
+  '--dock-line': `${DOCK.line}px`,
   '--mute-left': `${MUTE_PLACE.left}px`,
   '--mute-right': `${MUTE_PLACE.right}px`,
   '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
@@ -129,6 +131,7 @@ export const STATE_VARS = {
   '--ring-reach': `${controlStates.focus.gapPx + controlStates.focus.widthPx}px`,
   '--ring-width': `${controlStates.focus.widthPx}px`,
   '--thumb-slide': `${motion.thumbMs}ms`,
+  '--halo': `0 0 ${halo.blurPx}px ${halo.spreadPx}px color-mix(in srgb, ${colors.amber} ${halo.alpha * 100}%, transparent)`,
   '--scissors-cursor': SCISSORS_CURSOR,
 } as CSSProperties;
 

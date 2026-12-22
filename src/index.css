@@ -523,18 +523,18 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   position: absolute;
   left: calc(var(--safe-left) + 8px);
   right: calc(var(--safe-right) + 8px);
-  bottom: calc(var(--bar-bottom) + var(--bar-options) + var(--safe-bottom) + 8px);
+  bottom: calc(var(--bar-bottom) + var(--bar-options) + var(--safe-bottom) + var(--dock-gap));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--dock-gap);
   pointer-events: none;
 }
 
 .notice {
   margin: 0;
   padding: 0 16px;
-  min-height: 44px;
+  min-height: var(--dock-line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -551,6 +551,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 }
 
 .notice.chip {
+  min-height: 44px;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -682,6 +683,21 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   font-weight: 600;
   cursor: pointer;
   pointer-events: auto;
+}
+
+/* Unfold's halo (`halo` in src/design/tokens.ts): clear at rest, breathed once by
+   src/ui/UnfoldButton.tsx. Only its opacity moves. It starts outside the focus ring. */
+.halo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--halo);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.unfold-button:focus-visible .halo {
+  inset: calc(-1 * var(--ring-reach));
 }
 
 /* The card with the open flake: a bottom sheet on a phone, a panel at the right on a wide screen.
@@ -1159,7 +1175,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 
   .dock {
-    bottom: calc(var(--safe-bottom) + 8px);
+    bottom: calc(var(--safe-bottom) + var(--dock-gap));
   }
 }
 

@@ -11,6 +11,8 @@
 //   timers of their own. Cues that arrive together (a skip, or the reduced-motion reveal, which
 //   publishes them all at one frame) would pile their sounds up, so a batch plays only the voice
 //   of its last cue: the Present bell.
+// - The tick (`tick`) is the one thing here that is felt, not heard: a short vibration where the
+//   browser has one, behind the same switch.
 // - Mute ramps the master gain to 0 over `MUTE_RAMP_S` and is kept in localStorage.
 
 import type { RevealEvent } from '../scene/reveal.ts';
@@ -42,6 +44,9 @@ export const VOICE = {
     seconds: 0.045,
     attack: 0.002,
   },
+  /** Undo is the snip's two bursts in reverse order, Redo the snip; each at this share of it. */
+  undo: { share: 0.7 },
+  redo: { share: 0.8 },
   noCut: { hz: 220, seconds: 0.03, level: 0.3, attack: 0.004 },
   swish: { seconds: 0.5, level: 0.5, lowFrom: 600, lowTo: 1800, curvePoints: 64 },
   settle: { hz: 160, seconds: 0.08, level: 0.4, attack: 0.004 },
@@ -116,22 +121,30 @@ function tone(
   osc.stop(at + seconds + VOICE.tail.stop);
 }
 
-const snip: Voice = (ctx, out, at, noise) => {
-  const { bursts, q, seconds, attack } = VOICE.snip;
-  for (const burst of bursts) {
-    const start = at + burst.at;
-    const source = ctx.createBufferSource();
-    source.buffer = noise;
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = burst.hz;
-    band.Q.value = q;
-    const gain = envelope(ctx, start, burst.level, attack, seconds, 'linear');
-    source.connect(band).connect(gain).connect(out);
-    source.start(start);
-    source.stop(start + seconds + VOICE.tail.release);
-  }
-};
+/** The scissors' two bursts of noise at `share` of their level, in `order`. */
+function blades(share: number, order: 'closing' | 'opening'): Voice {
+  return (ctx, out, at, noise) => {
+    const { bursts, q, seconds, attack } = VOICE.snip;
+    const sounds = order === 'closing' ? bursts : bursts.toReversed();
+    sounds.forEach((burst, index) => {
+      const start = at + bursts[index]!.at;
+      const source = ctx.createBufferSource();
+      source.buffer = noise;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = burst.hz;
+      band.Q.value = q;
+      const gain = envelope(ctx, start, burst.level * share, attack, seconds, 'linear');
+      source.connect(band).connect(gain).connect(out);
+      source.start(start);
+      source.stop(start + seconds + VOICE.tail.release);
+    });
+  };
+}
+
+const snip = blades(1, 'closing');
+const undo = blades(VOICE.undo.share, 'opening');
+const redo = blades(VOICE.redo.share, 'closing');
 
 const noCut: Voice = (ctx, out, at) => {
   const { hz, seconds, level, attack } = VOICE.noCut;
@@ -194,13 +207,15 @@ const bell: Voice = (ctx, out, at) => {
 };
 
 /** The voices by name. */
-export const VOICES = { snip, noCut, swish, settle, chime, bell } as const;
+export const VOICES = { snip, undo, redo, noCut, swish, settle, chime, bell } as const;
 export type VoiceName = keyof typeof VOICES;
 
 /** The longest a voice sounds, in seconds, for a render long enough to hold it. */
 export function voiceLength(name: VoiceName): number {
   switch (name) {
     case 'snip':
+    case 'undo':
+    case 'redo':
       return VOICE.snip.bursts[1].at + VOICE.snip.seconds;
     case 'noCut':
       return VOICE.noCut.seconds;
@@ -230,11 +245,29 @@ const voiceOf = (event: RevealEvent): VoiceName[] => {
   }
 };
 
+/** The tick a finger feels on a device that vibrates, in milliseconds. */
+export const TICK_MS = 8;
+
 export interface SoundDeps {
   createContext: () => AudioContext;
   read: () => string | null;
   write: (value: string) => void;
+  /** Vibrates for so many milliseconds; missing where the browser cannot. */
+  vibrate?: (ms: number) => void;
 }
+
+/**
+ * The browser's vibration, on Android; iOS has none. The browser refuses it, with a line in the
+ * console, until the page has been tapped once, so it is not asked before then.
+ */
+const vibration = (): Pick<SoundDeps, 'vibrate'> =>
+  typeof navigator.vibrate === 'function'
+    ? {
+        vibrate: (ms) => {
+          if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(ms);
+        },
+      }
+    : {};
 
 const browserDeps = (): SoundDeps => ({
   createContext: () => new AudioContext(),
@@ -252,6 +285,7 @@ const browserDeps = (): SoundDeps => ({
       // Storage that fails only means the choice is forgotten next visit.
     }
   },
+  ...vibration(),
 });
 
 export interface Sound {
@@ -261,6 +295,12 @@ export interface Sound {
   wake: () => boolean;
   /** A cut was made. */
   snip: () => void;
+  /** A step was undone. */
+  undo: () => void;
+  /** A step was done again. */
+  redo: () => void;
+  /** A light touch in the hand where the device vibrates; the mute switch stops it too. */
+  tick: () => void;
   /** A tool's attempt cut nothing. */
   noCut: () => void;
   /** The reveal passed a cue; cues arriving together play only the last one's voice. */
@@ -344,6 +384,11 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
       return ctx.state === 'running';
     },
     snip: () => play('snip'),
+    undo: () => play('undo'),
+    redo: () => play('redo'),
+    tick: () => {
+      if (!muted) deps.vibrate?.(TICK_MS);
+    },
     noCut: () => play('noCut'),
     cue: (event) => {
       if (event.type !== 'cue') return;

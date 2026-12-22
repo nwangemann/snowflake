@@ -13,15 +13,10 @@ import { strokeToCut, type StrokeCut, type StrokeMode } from '../../core/stroke.
 import type { Vec2 } from '../../core/symmetry.ts';
 import { screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { ScreenPoint } from '../input/pointerInput.ts';
+import type { Notice } from '../notice.ts';
 import { SCISSORS } from './constants.ts';
 import type { ScissorsOverlay } from './scissorsOverlay.ts';
 import type { OverlayPort, Tool } from './tool.ts';
-
-/** A message for the controls layer, anchored at a screen point. */
-export type Notice =
-  | { kind: 'hint'; text: string; id: number }
-  | { kind: 'ready'; history: History; id: number }
-  | { kind: 'keep'; history: History; at: { x: number; y: number }; id: number };
 
 export interface ScissorsDeps {
   port: OverlayPort;
@@ -53,7 +48,6 @@ export function createScissors(deps: ScissorsDeps): Tool {
   let lastCut: StrokeCut | null = null;
   let frameRequest = 0;
   let misses = 0;
-  let noticeId = 0;
 
   const toPaper = (p: ScreenPoint): Vec2 | null => {
     const frame = port.getFrame();
@@ -113,10 +107,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
     overlay.shake(deps.reducedMotion());
     deps.onMiss?.();
     misses += 1;
-    if (misses <= SCISSORS.hint.count) {
-      noticeId += 1;
-      deps.notify({ kind: 'hint', text: SCISSORS.hint.text, id: noticeId });
-    }
+    if (misses <= SCISSORS.hint.count) deps.notify({ kind: 'hint', text: SCISSORS.hint.text });
   };
 
   /** The stroke lifted: cut, or shake the line. */
@@ -136,15 +127,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
     if (out.changed) {
       overlay.set(null);
       deps.commit(source, out);
-      if (out.choices >= 2) {
-        noticeId += 1;
-        deps.notify({
-          kind: 'keep',
-          history: deps.history(),
-          at: { x: p.x, y: p.y },
-          id: noticeId,
-        });
-      }
+      if (out.choices >= 2) deps.notify({ kind: 'keep', history: deps.history() });
     } else {
       overlay.set({ raw, fitted: cut.path, closed: cut.closed, shaded: [] });
       miss();
