@@ -355,3 +355,11 @@ export const FRAME_STATS = { frames: 240 } as const;
  * `thumbFill` is the fill of a shelf picture, which has no name to leave room for.
  */
 export const SNAPSHOT = { fill: 0.78, thumbFill: 0.94, shortCss: 800 } as const;
+
+/**
+ * The twin: a second copy of the open flake `behind` paper units behind the first, turned about
+ * the sheet's centre by the wedge's angle and `scale` times its size, so the gaps of one show the
+ * arms of the other. Its paper is the `iceBlue` token mixed `mix` into `paper`. Turning it on or
+ * off is a cross-fade of `fadeMs` milliseconds.
+ */
+export const TWIN = { behind: 0.04, scale: 1.04, mix: 0.35, fadeMs: 250 } as const;

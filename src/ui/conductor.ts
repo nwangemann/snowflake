@@ -7,6 +7,8 @@
 // - While the flake is open, the paper on show is the dialled order if there is one, else the
 //   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
 //   Leaving the open flake with another order on show puts the store's paper back first.
+// - It shows or hides the open flake's twin as the store's flag changes, under a short
+//   cross-fade, and before a fold-back starts.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
 //   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
@@ -19,6 +21,7 @@ import type { Region } from '../core/paper.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
+import { TWIN } from '../scene/layout.ts';
 import { DIAL, POINTS_FADE_MS } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
 import type { DragFocus, Tool } from './tools/tool.ts';
@@ -33,6 +36,8 @@ export interface StagePort {
   beginPresent: () => void;
   /** Shows a paper as an open flake at once, with no reveal. */
   showOpen: (region: Region, plan: FoldPlan, fade?: number) => void;
+  /** Shows or hides the open flake's twin, under a cross-fade of `fade` milliseconds. */
+  setTwin: (on: boolean, fade?: number) => void;
   foldBack: () => Promise<void>;
   /** Jumps the reveal or the fold-back that is playing to its end; its promise resolves. */
   finishReveal: () => void;
@@ -157,16 +162,19 @@ export function createConductor(deps: ConductorDeps): Conductor {
   /**
    * The open flake changing to another open flake: the dial turned, the dialled order kept or
    * put back, or left behind by Keep cutting or New. True when the stage has been dealt with.
+   * A twin that goes or comes with it shares the one cross-fade; alone it has its own.
    */
   const showOpenChange = (state: AppState, prev: AppState): boolean => {
     if (prev.mode !== 'present') return false;
     const was = prev.variant ?? prev.history;
     const now = state.variant ?? state.history;
     const staying = state.mode === 'present';
-    if (was !== now && (staying || prev.variant)) {
+    const shown = was !== now && (staying || prev.variant !== null);
+    if (shown) {
       stage.showOpen(currentPaper(now), now.plan, DIAL.fadeMs);
       if (staying) stage.beginPresent();
     }
+    if (state.twin !== prev.twin) stage.setTwin(state.twin, shown ? 0 : TWIN.fadeMs);
     return staying;
   };
 

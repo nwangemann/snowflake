@@ -96,8 +96,8 @@ export function App() {
   // The stage, for the card's Save picture and the shelf's pictures; set while the stage is alive.
   const stageHandle = useRef<Stage | null>(null);
   const snapshot = useCallback(
-    (width: number, height: number, fill?: number) =>
-      stageHandle.current?.snapshot(width, height, fill) ?? null,
+    (width: number, height: number, fill?: number, twin?: boolean) =>
+      stageHandle.current?.snapshot(width, height, fill, twin) ?? null,
     [],
   );
   const [webGL] = useState(hasWebGL);

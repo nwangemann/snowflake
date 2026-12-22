@@ -1,7 +1,9 @@
 // Keeping flakes on the shelf: each of the visitor's own that has just been unfolded is drawn
-// small by the stage and handed to the store, which keeps it on this device.
+// small by the stage and handed to the store, which keeps it on this device. A shelf picture
+// never has the twin in it.
 
 import type { FlakeDocument } from '../core/document.ts';
+import type { History } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { SNAPSHOT } from '../scene/layout.ts';
 import { useStore } from '../state/store.ts';
@@ -23,20 +25,38 @@ async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
 }
 
 /**
- * Keeps each flake as its reveal ends. An uncut sheet, a flake opened from a link or from the
- * shelf, and one already on the shelf are left alone. Returns the stop function.
+ * Keeps each flake once its reveal has ended. An uncut sheet, a flake opened from a link or from
+ * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
+ * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
+ * when the stage is about to show another paper (another order dialled, a new sheet), which is
+ * why this listens to the store before the conductor does. Returns the stop function.
  */
 export function connectShelf(snapshot: Snapshot): () => void {
-  return useStore.subscribe((state, prev) => {
-    if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
-    const { doc } = state.history;
-    if (doc.cuts.length === 0) return;
-    const id = documentId(doc);
-    if (state.shelf?.some((flake) => flake.id === id && flake.thumb)) return;
+  let waiting: { history: History; timer: ReturnType<typeof setTimeout> } | null = null;
+  const keep = (): void => {
+    if (!waiting) return;
+    const { history, timer } = waiting;
+    clearTimeout(timer);
+    waiting = null;
     void thumbnail(snapshot)
       .catch(() => null)
-      .then((thumb) => state.keepOnShelf(doc, thumb));
+      .then((thumb) => useStore.getState().keepOnShelf(history.doc, thumb));
+  };
+  const unsubscribe = useStore.subscribe((state, prev) => {
+    // The stage still shows the waiting flake's paper while this runs: draw it before it goes.
+    if (waiting && (state.history !== waiting.history || state.variant !== null)) keep();
+    if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
+    const { history } = state;
+    if (history.doc.cuts.length === 0) return;
+    const id = documentId(history.doc);
+    if (state.shelf?.some((flake) => flake.id === id && flake.thumb)) return;
+    waiting = { history, timer: setTimeout(keep, SHELF.pictureDelayMs) };
   });
+  return () => {
+    unsubscribe();
+    if (waiting) clearTimeout(waiting.timer);
+    waiting = null;
+  };
 }
 
 /** Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its picture. */

@@ -1,5 +1,6 @@
 // Save picture (S9.1): the open flake, drawn face-on by the stage, over a freshly painted window
-// backdrop at the picture's size, with the flake's name and number in the lower left. The PNG
+// backdrop at the picture's size, with the flake's name and number in the lower left, and with
+// its twin behind it when the twin is on show. The PNG
 // goes to the share sheet as a file where the platform can share files, else it is downloaded.
 
 import { flakeSvg } from '../core/drawing.ts';
@@ -13,8 +14,16 @@ import { PICTURE } from './constants.ts';
 /** Which picture: the square one, or the phone wallpaper. */
 export type PictureSize = 'square' | 'wallpaper';
 
-/** Draws the open flake alone on a clear ground at a size (the stage's `snapshot`). */
-export type Snapshot = (width: number, height: number, fill?: number) => HTMLCanvasElement | null;
+/**
+ * Draws the open flake alone on a clear ground at a size, with its twin behind it when `twin`
+ * says so (the stage's `snapshot`).
+ */
+export type Snapshot = (
+  width: number,
+  height: number,
+  fill?: number,
+  twin?: boolean,
+) => HTMLCanvasElement | null;
 
 /** The window backdrop the picture is painted on: the window at full blend, its snow still. */
 const WINDOW_BACKDROP: BackdropState = {
@@ -45,9 +54,10 @@ export function composePicture(
   name: string,
   label: string,
   time = 0,
+  twin = false,
 ): HTMLCanvasElement | null {
   const { width, height } = PICTURE[size];
-  const flake = snapshot(width, height);
+  const flake = snapshot(width, height, undefined, twin);
   if (!flake) return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -119,8 +129,9 @@ export async function savePicture(
   size: PictureSize,
   name: string,
   label: string,
+  twin = false,
 ): Promise<PictureOutcome> {
-  const canvas = composePicture(snapshot, size, name, label, performance.now() / 1000);
+  const canvas = composePicture(snapshot, size, name, label, performance.now() / 1000, twin);
   const blob = canvas ? await pngOf(canvas) : null;
   if (!blob) return 'failed';
   return deliverPicture(blob, flakeFileName(name, 'png'), name);

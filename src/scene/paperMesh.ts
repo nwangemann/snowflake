@@ -35,6 +35,7 @@ import {
   RepeatWrapping,
   Vector2,
   type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
 } from 'three';
 import { toRings, type Region } from '../core/paper.ts';
 import { layerMatrixInto, type FoldPlan, type Vec2 } from '../core/symmetry.ts';
@@ -328,7 +329,15 @@ interface EdgeUniforms {
   edgeResolution: { value: Vector2 };
 }
 
-/** The paper's two instanced meshes and their materials; geometry is swapped per paper. */
+/** Clears the depth buffer: what a sheet drawn wholly in front of the one before starts with. */
+const clearDepth = (renderer: WebGLRenderer): void => renderer.clearDepth();
+const keepDepth = (): void => {};
+
+/**
+ * The paper's two instanced meshes and their materials; geometry is swapped per paper. A mesh
+ * made with a `tint` is that colour instead of the paper's (the twin). `borrow` lets one mesh
+ * draw another's paper without building it a second time.
+ */
 export class PaperMesh {
   readonly faces: InstancedMesh;
   readonly walls: InstancedMesh;
@@ -340,10 +349,12 @@ export class PaperMesh {
     edgeOverlap: { value: EDGE.overlapPx },
     edgeResolution: { value: new Vector2(1, 1) },
   };
+  /** True while the geometry belongs to another mesh (`borrow`), which disposes of it. */
+  private borrowed = false;
 
-  constructor() {
+  constructor(tint?: Color) {
     const faceMaterial = new MeshStandardMaterial({
-      color: new Color(colors.paper),
+      color: tint ?? new Color(colors.paper),
       roughness: PAPER_MATERIAL.roughness,
       metalness: PAPER_MATERIAL.metalness,
       bumpMap: this.fibre,
@@ -351,10 +362,10 @@ export class PaperMesh {
       side: DoubleSide,
     });
     const wallMaterial = new MeshStandardMaterial({
-      color: new Color(colors.paper),
+      color: tint ?? new Color(colors.paper),
       roughness: PAPER_MATERIAL.roughness,
       metalness: PAPER_MATERIAL.metalness,
-      emissive: new Color(colors.paperEdge),
+      emissive: tint ?? new Color(colors.paperEdge),
       emissiveIntensity: PAPER_MATERIAL.edgeEmissive,
       side: FrontSide,
       // The band overlaps the face's edge: draw it over the face, not into it.
@@ -376,10 +387,31 @@ export class PaperMesh {
   setPaper(region: Region, plan: FoldPlan): void {
     this.faces.count = plan.layers;
     this.walls.count = plan.layers;
-    this.faces.geometry.dispose();
-    this.walls.geometry.dispose();
+    this.release();
     this.faces.geometry = faceGeometry(region);
     this.walls.geometry = wallGeometry(region, plan.omega);
+  }
+
+  /**
+   * Draws the paper `from` holds now, with its geometry: nothing is built or copied. Call it
+   * again whenever `from` is given a new paper, since that disposes of the geometry it had.
+   */
+  borrow(from: PaperMesh, plan: FoldPlan): void {
+    this.faces.count = plan.layers;
+    this.walls.count = plan.layers;
+    this.release();
+    this.borrowed = true;
+    this.faces.geometry = from.faces.geometry;
+    this.walls.geometry = from.walls.geometry;
+  }
+
+  /** Lets go of the geometry: disposed of when it is this mesh's own. */
+  private release(): void {
+    if (!this.borrowed) {
+      this.faces.geometry.dispose();
+      this.walls.geometry.dispose();
+    }
+    this.borrowed = false;
   }
 
   /**
@@ -390,6 +422,17 @@ export class PaperMesh {
     this.edge.edgeResolution.value.set(width, height);
     this.edge.edgeWidth.value = EDGE.widthPx * pixelRatio;
     this.edge.edgeOverlap.value = EDGE.overlapPx * pixelRatio;
+  }
+
+  /**
+   * Where this sheet comes in the frame's drawing order (0 is the usual place), and whether it
+   * is drawn over everything before it: the depth buffer is then cleared as it starts, so
+   * nothing drawn earlier can show through it, whatever the depth test would have said.
+   */
+  setOrder(order: number, over: boolean): void {
+    this.faces.renderOrder = order;
+    this.walls.renderOrder = order === 0 ? 0 : order + 1;
+    this.faces.onBeforeRender = over ? clearDepth : keepDepth;
   }
 
   /** Places every layer for fold angles `thetas` (π folded, 0 open). */
@@ -404,8 +447,8 @@ export class PaperMesh {
   }
 
   dispose(): void {
+    this.release();
     for (const mesh of [this.faces, this.walls]) {
-      mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial).dispose();
       mesh.dispose();
     }

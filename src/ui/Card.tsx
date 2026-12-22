@@ -5,7 +5,6 @@ import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import { useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
 import {
-  CARD_MORE,
   DIAL,
   DRAWING_LABEL,
   PICTURE,
@@ -13,6 +12,7 @@ import {
   SHARE,
   SHARED_CARD,
   SHELF,
+  TWIN_LABEL,
 } from './constants.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PrintTemplate } from './PrintTemplate.tsx';
@@ -40,7 +40,9 @@ const today = (): string => dateText(Date.now());
  * the flake staying open: the name, the number, Share, the pictures, the drawing and the template
  * all follow the order on show. Keep this one puts the order on show on the shelf with its picture
  * and is dimmed once it is there; the paper being cut is never replaced by the dial. An order the
- * cuts cannot make is dimmed. The dimmed item under More does nothing yet.
+ * cuts cannot make is dimmed. Twin under More shows or hides a second, ice-blue copy of the flake
+ * behind it; the pictures include it while it shows, the drawing, the template, the link and the
+ * shelf never do.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
   const open = useStore((s) => s.mode === 'present');
@@ -51,6 +53,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));
   const prepareOrders = useStore((s) => s.prepareOrders);
   const showOrder = useStore((s) => s.showOrder);
+  const twin = useStore((s) => s.twin);
+  const setTwin = useStore((s) => s.setTwin);
   const { doc } = history;
   const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
@@ -127,7 +131,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
     if (saving.current) return;
     saving.current = true;
     try {
-      const outcome = await savePicture(snapshot, size, title.name, title.label);
+      const outcome = await savePicture(snapshot, size, title.name, title.label, twin);
       if (outcome === 'failed') setMessage({ text: PICTURE.failed });
     } finally {
       saving.current = false;
@@ -320,13 +324,16 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
                   {PICTURE.wallpaperLabel}
                 </button>
               </li>
-              {CARD_MORE.map((label) => (
-                <li key={label}>
-                  <button type="button" className="card-button" aria-disabled="true">
-                    {label}
-                  </button>
-                </li>
-              ))}
+              <li>
+                <button
+                  type="button"
+                  className="card-button card-twin"
+                  aria-pressed={twin}
+                  onClick={() => setTwin(!twin)}
+                >
+                  {TWIN_LABEL}
+                </button>
+              </li>
               <li>
                 <button type="button" className="card-button" onClick={printTemplate}>
                   {PRINT.label}

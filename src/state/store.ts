@@ -11,6 +11,8 @@
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
 // is held in `variant`, never in `history`, so nothing dialled is saved or cut. Keep this one
 // puts it on the shelf (`keepOnShelf`); the work is not replaced.
+// The twin (`twin`) is a view too: one flag for the open flake, off again whenever a flake opens
+// or is left, so nothing saved, kept or shared carries it.
 
 import { create } from 'zustand';
 import { decode } from '../core/codec.ts';
@@ -142,6 +144,11 @@ export interface AppState {
   variant: History | null;
   /** What the dial has worked out for the open flake. */
   orders: Orders | null;
+  /**
+   * Whether the open flake shows its twin. A view only, as `variant` is: true only in `present`
+   * with origin `work`, and false again once that flake is left.
+   */
+  twin: boolean;
   /** Where `history` came from; autosave keeps only the visitor's own work. */
   origin: Origin;
   /** The visitor's own work, held while a shared or shelf flake is on show. */
@@ -186,6 +193,8 @@ export interface AppState {
    * was cut). Changes nothing that is saved. An order that cannot be offered is not shown.
    */
   showOrder: (n: SymmetryOrder) => Promise<void>;
+  /** Shows or hides the open flake's twin (the visitor's own open flake only). */
+  setTwin: (on: boolean) => void;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
@@ -284,10 +293,13 @@ async function orderOf(source: History, n: SymmetryOrder): Promise<History | nul
   return result;
 }
 
-/** Leaving the open flake ends whatever the dial shows and any order still on its way. */
-function dialOff(): Pick<AppState, 'variant'> {
+/**
+ * Leaving the open flake ends its views: whatever the dial shows, any order still on its way,
+ * and the twin.
+ */
+function dialOff(): Pick<AppState, 'variant' | 'twin'> {
   dialRequest += 1;
-  return { variant: null };
+  return { variant: null, twin: false };
 }
 
 export const useStore = create<AppState>()((set, get) => ({
@@ -305,6 +317,7 @@ export const useStore = create<AppState>()((set, get) => ({
   history: newHistory(DEFAULT_ORDER),
   variant: null,
   orders: null,
+  twin: false,
   origin: 'work',
   own: null,
   opened: null,
@@ -333,7 +346,12 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().mode !== 'cutting') return;
     get().settle();
     if (get().mode !== 'cutting') return;
-    set({ mode: 'revealing', firstReveal: !get().revealedThisSession, revealedThisSession: true });
+    set({
+      mode: 'revealing',
+      twin: false,
+      firstReveal: !get().revealedThisSession,
+      revealedThisSession: true,
+    });
   },
   keepCutting: () => {
     if (get().mode === 'present')
@@ -355,6 +373,9 @@ export const useStore = create<AppState>()((set, get) => ({
     if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return;
     if (n === source.doc.n) set({ variant: null });
     else if (made) set({ variant: made });
+  },
+  setTwin: (on) => {
+    if (dialOpen(get())) set({ twin: on });
   },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.

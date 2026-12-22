@@ -660,7 +660,8 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.card-dial-order[aria-pressed='true'] {
+.card-dial-order[aria-pressed='true'],
+.card-twin[aria-pressed='true'] {
   border-color: var(--amber);
   color: var(--amber);
   font-weight: 600;

@@ -22,6 +22,13 @@
 // to `onReveal` listeners, so the rest of the app follows the same clock.
 // `finishReveal` jumps a playing one to its end. When the reveal passes its `burst` cue the
 // snow burst (burst.ts) leaves from behind the flake and runs on its own clock.
+//
+// The twin (`setTwin`) is a second, ice-blue copy of the open flake a little behind the first,
+// turned by the wedge's angle. It is the same geometry drawn again, in the paper group, so it
+// turns and rises with the flake; it shows only while the flake lies fully open. The two sheets
+// are flat and parallel, so which is in front depends only on the side the camera is on: they
+// are drawn in that order, the nearer one last over a cleared depth buffer (`orderSheets`), and
+// the depth test never has to tell them apart.
 
 import { FrameStats } from './frameStats.ts';
 import {
@@ -59,6 +66,7 @@ import {
   SHADOW,
   SNAPSHOT,
   THICKNESS,
+  TWIN,
 } from './layout.ts';
 import { Burst } from './burst.ts';
 import { fadeFrom } from './crossfade.ts';
@@ -125,6 +133,18 @@ interface Animation {
 
 const lerp = (a: number, b: number, f: number): number => a + (b - a) * f;
 
+/** The twin's paper: `iceBlue` mixed TWIN.mix into `paper`, channel by channel as displayed. */
+function twinColour(): Color {
+  const paper = new Color(colors.paper).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
+  const ice = new Color(colors.iceBlue).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
+  return new Color().setRGB(
+    lerp(paper.r, ice.r, TWIN.mix),
+    lerp(paper.g, ice.g, TWIN.mix),
+    lerp(paper.b, ice.b, TWIN.mix),
+    SRGBColorSpace,
+  );
+}
+
 /** A radial gradient in alpha: opaque out to SHADOW.core of the radius, then easing to clear at the edge. */
 function shadowTexture(): DataTexture {
   const size = SHADOW.textureSize;
@@ -162,6 +182,11 @@ export class Stage {
   /** Holds the paper group; rises and turns about the sheet's centre in the reveal. */
   private readonly flakeGroup = new Group();
   private readonly paperMesh = new PaperMesh();
+  /** The twin: the paper's geometry drawn again in its own colour, behind the flake. */
+  private readonly twinMesh = new PaperMesh(twinColour());
+  private readonly twinGroup = new Group();
+  /** Whether the twin is asked for; it is drawn only while the flake lies fully open. */
+  private twin = false;
   private readonly scraps = new Scraps();
   private readonly burst = new Burst();
   private readonly reducedMotion: () => boolean;
@@ -280,6 +305,11 @@ export class Stage {
     this.scene.add(this.shadow);
 
     this.paperGroup.add(this.paperMesh.faces, this.paperMesh.walls);
+    this.twinGroup.add(this.twinMesh.faces, this.twinMesh.walls);
+    this.twinGroup.position.z = -TWIN.behind;
+    this.twinGroup.scale.setScalar(TWIN.scale);
+    this.twinGroup.visible = false;
+    this.paperGroup.add(this.twinGroup);
     this.paperGroup.visible = false;
     this.flakeGroup.add(this.paperGroup);
     this.flakeGroup.add(this.scraps.group);
@@ -367,6 +397,7 @@ export class Stage {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
     this.paperMesh.setScreen(this.width * pixelRatio, this.height * pixelRatio, pixelRatio);
+    this.twinMesh.setScreen(this.width * pixelRatio, this.height * pixelRatio, pixelRatio);
     this.burst.setScreen(this.height * pixelRatio);
     this.camera.aspect = this.width / this.height;
     this.placeOpen();
@@ -381,7 +412,7 @@ export class Stage {
    */
   crossfade(ms: number): void {
     if (!this.canvas.parentElement) return;
-    this.renderer.render(this.scene, this.camera);
+    this.render();
     fadeFrom(this.canvas, ms);
   }
 
@@ -391,14 +422,22 @@ export class Stage {
    * it, whatever is happening on screen: flat, upright (an arm straight up), yaw and pitch 0,
    * lifted as in Present, at its resting scale, with the look the reveal ends on, centred and
    * sized by `fill` (its reach as a share of half the shorter side); the Present zoom, the framing clear of the card, the falling pieces and
-   * the snow burst play no part. The stage's own canvas is resized to the picture for one
+   * the snow burst play no part. The twin is drawn behind it only when `twin` says so, whatever
+   * the screen shows, and reaches a little past `fill`. Null too while the WebGL context is
+   * lost, when nothing can be drawn. The stage's own canvas is resized to the picture for one
    * render, so the picture has the canvas's own antialiasing, and copied out in the same task;
    * then the canvas's size, pixel ratio, camera and pose are put back and the screen's frame is
    * drawn again, all before the browser shows anything.
    */
-  snapshot(width: number, height: number, fill: number = SNAPSHOT.fill): HTMLCanvasElement | null {
+  snapshot(
+    width: number,
+    height: number,
+    fill: number = SNAPSHOT.fill,
+    twin = false,
+  ): HTMLCanvasElement | null {
     const plan = this.plan;
     if (!plan || width < 1 || height < 1) return null;
+    if (this.renderer.getContext().isContextLost()) return null;
     const out = document.createElement('canvas');
     out.width = width;
     out.height = height;
@@ -417,6 +456,7 @@ export class Stage {
       shift: this.shift,
       burst: this.burst.points.visible,
       scraps: this.scraps.group.visible,
+      twin: this.twinGroup.visible,
       rim: this.rim.intensity,
       key: this.key.intensity,
       shadow: this.shadow.material.opacity,
@@ -440,6 +480,8 @@ export class Stage {
     this.shadow.material.opacity = SHADOW.alpha * rest.shadow;
     this.burst.points.visible = false;
     this.scraps.group.visible = false;
+    if (twin) this.placeTwin(plan);
+    this.twinGroup.visible = twin;
 
     // A camera straight above the sheet's centre, far enough that the flake's reach is
     // `fill` of half the shorter side.
@@ -455,7 +497,8 @@ export class Stage {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
     this.paperMesh.setScreen(width, height, ratio);
-    this.renderer.render(this.scene, this.camera);
+    this.twinMesh.setScreen(width, height, ratio);
+    this.render();
     ctx.drawImage(this.canvas, 0, 0, width, height);
 
     // Back to the screen, in the same task.
@@ -469,18 +512,20 @@ export class Stage {
     this.shadow.material.opacity = saved.shadow;
     this.burst.points.visible = saved.burst;
     this.scraps.group.visible = saved.scraps;
+    this.twinGroup.visible = saved.twin;
     this.renderer.setPixelRatio(saved.pixelRatio);
     this.renderer.setSize(this.width, this.height, false);
-    this.paperMesh.setScreen(
-      this.width * saved.pixelRatio,
-      this.height * saved.pixelRatio,
-      saved.pixelRatio,
-    );
+    for (const mesh of [this.paperMesh, this.twinMesh])
+      mesh.setScreen(
+        this.width * saved.pixelRatio,
+        this.height * saved.pixelRatio,
+        saved.pixelRatio,
+      );
     this.camera.aspect = saved.aspect;
     this.shift = saved.shift;
     this.aim(saved.camera.x, saved.camera.y, saved.camera.z);
     this.camera.updateProjectionMatrix();
-    this.renderer.render(this.scene, this.camera);
+    this.render();
     return out;
   }
 
@@ -507,7 +552,67 @@ export class Stage {
     this.paperGroup.visible = true;
     this.shadow.visible = true;
     this.scraps.clearReturning();
+    this.showTwin();
     this.invalidate();
+  }
+
+  /**
+   * Turns the twin on or off. It shows only while the flake lies fully open, so a reveal or a
+   * fold-back is played with it off. A change that shows is a cross-fade of `fade` milliseconds.
+   */
+  setTwin(on: boolean, fade: number = TWIN.fadeMs): void {
+    if (on === this.twin) return;
+    const shows = this.plan !== null && this.unfold === 1;
+    if (shows && fade > 0) this.crossfade(fade);
+    this.twin = on;
+    this.showTwin();
+    this.invalidate();
+  }
+
+  /** Shows the twin when it is asked for and the flake lies fully open, on the paper shown now. */
+  private showTwin(): void {
+    const plan = this.plan;
+    const shown = this.twin && plan !== null && this.unfold === 1;
+    if (shown) this.placeTwin(plan);
+    this.twinGroup.visible = shown;
+  }
+
+  /** Draws one frame of the scene as it stands. */
+  private render(): void {
+    this.orderSheets();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * The drawing order of the flake and its twin for the frame about to be drawn. Both are flat
+   * and parallel, so the one on the camera's side of the other covers it everywhere: it is
+   * drawn second, over a cleared depth buffer. A cut edge's depth offset grows without limit
+   * as the edge turns edge-on, and under the depth test alone it could reach through the other
+   * sheet. Without the twin the flake is drawn in the usual place.
+   */
+  private orderSheets(): void {
+    if (!this.twinGroup.visible) {
+      this.paperMesh.setOrder(0, false);
+      return;
+    }
+    // The flake's normal (its +z turned by pitch about x after yaw about y) against the camera.
+    const { x: pitch, y: yaw } = this.flakeGroup.rotation;
+    const from = this.flakeGroup.position;
+    const eye = this.camera.position;
+    const facing =
+      Math.sin(yaw) * (eye.x - from.x) -
+      Math.sin(pitch) * Math.cos(yaw) * (eye.y - from.y) +
+      Math.cos(pitch) * Math.cos(yaw) * (eye.z - from.z);
+    const front = facing >= 0;
+    this.twinMesh.setOrder(front ? 1 : 3, !front);
+    this.paperMesh.setOrder(front ? 3 : 1, front);
+  }
+
+  /** Gives the twin the paper's geometry, flat, turned by the wedge's angle. */
+  private placeTwin(plan: FoldPlan): void {
+    this.twinMesh.borrow(this.paperMesh, plan);
+    this.twinMesh.setFold(plan, unfoldThetas(plan, 1));
+    this.twinGroup.rotation.z = plan.omega;
   }
 
   /**
@@ -558,6 +663,7 @@ export class Stage {
     this.unfold = Math.min(1, Math.max(0, p));
     this.thetas = unfoldThetas(this.plan, this.unfold);
     this.paperMesh.setFold(this.plan, this.thetas);
+    this.showTwin();
     this.turnPaper(revealSpin(this.plan, this.unfold));
     this.cameraMode = 'reveal';
     this.placeRevealCamera();
@@ -731,6 +837,7 @@ export class Stage {
       this.unfold = pose.p;
       this.thetas = unfoldThetas(plan, pose.p);
       this.paperMesh.setFold(plan, this.thetas);
+      if (this.twinGroup.visible) this.showTwin();
       const camera = foldBackCamera(plan, path, pose, this.thetas, at);
       this.shift = 1 - pose.home;
       this.aim(camera.cx, camera.cy, camera.distance);
@@ -996,6 +1103,7 @@ export class Stage {
     this.request = 0;
     this.scraps.dispose();
     this.burst.dispose();
+    this.twinMesh.dispose();
     this.paperMesh.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
@@ -1059,7 +1167,7 @@ export class Stage {
     const bursting = this.burst.step(now);
     this.busy = falling || bursting;
     if (this.busy) this.invalidate();
-    this.renderer.render(this.scene, this.camera);
+    this.render();
     this.framesDrawn += 1;
     const { calls, triangles } = this.renderer.info.render;
     this.stats.record(now, performance.now() - started, calls, triangles);

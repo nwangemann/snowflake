@@ -59,6 +59,11 @@ export const SHELF = {
   back: 'Back to your paper',
   deleted: 'Deleted from the shelf.',
   removeFailed: 'The snowflake could not be deleted.',
+  /**
+   * A new flake's picture is drawn this long after its reveal ends, once the card has risen,
+   * so the drawing shares no frame with the reveal's last.
+   */
+  pictureDelayMs: 600,
 } as const;
 
 /** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
@@ -151,8 +156,8 @@ export const CARD = {
   velocityWindowMs: 80,
 } as const;
 
-/** The dimmed items under the card's More disclosure; they arrive with the variations. */
-export const CARD_MORE = ['Twin'] as const;
+/** The twin's switch under the card's More disclosure (S10.2). */
+export const TWIN_LABEL = 'Twin';
 
 /**
  * The points dial under More (S10.1): the open flake's cuts shown at each offered order, under a
