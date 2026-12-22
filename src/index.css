@@ -244,7 +244,14 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 }
 
 @media (max-height: 479px) {
-  .chrome > :is(.menu-button, .mute-button, .unfold-button, .options),
+  .chrome > :is(.menu-button, .mute-button, .unfold-button, .options) {
+    --ring-drawn: var(--ring-inside);
+    --ring-offset: calc(-1 * var(--ring-width));
+  }
+}
+
+/* Undo and Redo reach almost to the top edge wherever they stand in the top row. */
+@media (min-width: 900px), (max-height: 479px) {
   .history {
     --ring-drawn: var(--ring-inside);
     --ring-offset: calc(-1 * var(--ring-width));
@@ -345,9 +352,24 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   position: absolute;
   top: calc(var(--safe-top) + (var(--row) - 44px) / 2);
   left: calc(var(--safe-left) + var(--mute-left));
+  backdrop-filter: blur(14px);
+}
+
+/* The sound switch. On, it takes nothing of the amber "on" look: it is a setting, not what the hand
+   is doing. Its glyph says on or off. */
+.sound-toggle {
   background: var(--panel);
   border: 1px solid var(--hairline);
-  backdrop-filter: blur(14px);
+}
+
+.sound-toggle[aria-pressed='true'] {
+  --veil-hover: inherit;
+  --veil-pressed: inherit;
+  --tint: 0%;
+  --outline: inset 0 0 0 0 transparent;
+  border-color: var(--hairline);
+  background-image: none;
+  color: var(--ink);
 }
 
 .bar {
@@ -419,7 +441,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
 .history .control {
   width: var(--pair-width-in-bar);
-  height: var(--pair-height);
+  height: var(--pair-height-in-bar);
   gap: 0;
   padding: 0;
   border-radius: 14px;
@@ -1193,6 +1215,9 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
   .history {
     --tip-side: below;
+    --pair-width: var(--pair-width-wide);
+    --pair-height: var(--pair-height-wide);
+    --pair-left: var(--pair-left-wide);
 
     position: absolute;
     top: calc(var(--safe-top) + max(0px, (var(--row) - var(--pair-height)) / 2));
@@ -1211,6 +1236,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
   .history .control {
     width: var(--pair-width);
+    height: var(--pair-height);
   }
 
   /* The label sits a little toward the middle line, clear of the pill's round ends. */
@@ -1271,8 +1297,18 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 }
 
-/* Wide screen: labels under the icons, Unfold bottom right. */
+/* Wide screen: labels under the icons, a larger Undo and Redo, Unfold bottom right. */
 @media (min-width: 900px) and (min-height: 480px) {
+  .history .control {
+    font-size: 0.8125rem;
+  }
+
+  .history .icon {
+    width: var(--pair-glyph-wide);
+    height: var(--pair-glyph-wide);
+    stroke-width: var(--pair-stroke-wide);
+  }
+
   .unfold-button {
     --tip-side: above;
 
@@ -1294,7 +1330,9 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 
   .history {
-    left: calc(var(--safe-left) + var(--pair-left-on-side));
+    --pair-width: var(--pair-width-on-side);
+    --pair-height: var(--pair-height-on-side);
+    --pair-left: var(--pair-left-on-side);
   }
 
   .options {

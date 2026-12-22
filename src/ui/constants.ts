@@ -89,6 +89,12 @@ export const PERF_READOUT = {
 } as const;
 
 /**
+ * Icon sizes in CSS pixels: every control's, and the larger ones of the tools and of Undo and Redo
+ * on a wide screen; one line width. All are drawn in a square `box` units a side.
+ */
+export const GLYPHS = { box: 24, size: 24, tool: 26, pairWide: 28, stroke: 1.75 } as const;
+
+/**
  * The bar sizes and the places of Undo and Redo and the sound switch as CSS custom properties, so the style sheet and the
  * paper's fit share one source.
  */
@@ -97,11 +103,16 @@ export const BAR_VARS = {
   '--bar-options': `${BARS.options}px`,
   '--bar-rail': `${BARS.leftRail}px`,
   '--bar-top': `${BARS.top}px`,
-  '--pair-width': `${HISTORY_PAIR.width}px`,
-  '--pair-height': `${HISTORY_PAIR.height}px`,
-  '--pair-left': `${HISTORY_PAIR.left}px`,
-  '--pair-left-on-side': `${HISTORY_PAIR.leftOnSide}px`,
-  '--pair-width-in-bar': `${HISTORY_PAIR.widthInBar}px`,
+  '--pair-width-wide': `${HISTORY_PAIR.wide.width}px`,
+  '--pair-height-wide': `${HISTORY_PAIR.wide.height}px`,
+  '--pair-left-wide': `${HISTORY_PAIR.wide.left}px`,
+  '--pair-width-on-side': `${HISTORY_PAIR.onSide.width}px`,
+  '--pair-height-on-side': `${HISTORY_PAIR.onSide.height}px`,
+  '--pair-left-on-side': `${HISTORY_PAIR.onSide.left}px`,
+  '--pair-width-in-bar': `${HISTORY_PAIR.inBar.width}px`,
+  '--pair-height-in-bar': `${HISTORY_PAIR.inBar.height}px`,
+  '--pair-glyph-wide': `${GLYPHS.pairWide}px`,
+  '--pair-stroke-wide': (GLYPHS.stroke * GLYPHS.box) / GLYPHS.pairWide,
   '--dock-gap': `${DOCK.gap}px`,
   '--dock-line': `${DOCK.line}px`,
   '--mute-left': `${MUTE_PLACE.left}px`,
@@ -168,9 +179,6 @@ export const SCISSORS_MODES = [
 
 /** The single-letter keys that are not a tool's own. */
 export const KEYS = { unfold: 'u', mode: 'e', mute: 'm' } as const;
-
-/** Icon sizes in CSS pixels: every control's, and the larger ones of the tools; one line width. */
-export const GLYPHS = { size: 24, tool: 26, stroke: 1.75 } as const;
 
 /**
  * The one-tap random cut; it sits with the tools but is not a tool. `held` says why it rests

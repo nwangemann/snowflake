@@ -23,16 +23,14 @@ export const BARS = {
 export const MUTE_PLACE = { left: 60, right: 16, rightBesideUnfold: 124 } as const;
 
 /**
- * Undo and Redo, in CSS pixels: a joined pair at the top left, each half `width` × `height`, `left`
- * from the screen's edge on wide screens and `leftOnSide` on a phone on its side (clear of the rail,
- * which starts higher there); in a phone's bottom bar each is `widthInBar` wide.
+ * Undo and Redo, in CSS pixels: each half is `width` × `height`. On a wide screen and on a phone on
+ * its side they are a joined pair at the top, `left` from the screen's edge (on its side that is
+ * clear of the rail, which starts higher there); on an upright phone they stand in the bottom bar.
  */
 export const HISTORY_PAIR = {
-  width: 52,
-  height: 48,
-  left: 60,
-  leftOnSide: 80,
-  widthInBar: 56,
+  wide: { width: 72, height: 52, left: 60 },
+  onSide: { width: 52, height: 48, left: 80 },
+  inBar: { width: 56, height: 48 },
 } as const;
 
 /**

@@ -4,20 +4,17 @@ import { GLYPHS, TWINKLE } from './constants.ts';
 /** The star of Surprise, from its top point round. */
 const STAR = 'M12 3c.8 5.2 3.8 8.2 9 9-5.2.8-8.2 3.8-9 9-.8-5.2-3.8-8.2-9-9 5.2-.8 8.2-3.8 9-9z';
 
-/** The box every icon is drawn in, whatever size it is shown at. */
-const BOX = 24;
-
 /** One inline icon: drawn with the app's own round stroke, as wide on screen at any size, and at most one filled accent. */
 function Icon({ size = GLYPHS.size, children }: { size?: number; children: ReactNode }) {
   return (
     <svg
       className="icon"
-      viewBox={`0 0 ${BOX} ${BOX}`}
+      viewBox={`0 0 ${GLYPHS.box} ${GLYPHS.box}`}
       width={size}
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth={(GLYPHS.stroke * BOX) / size}
+      strokeWidth={(GLYPHS.stroke * GLYPHS.box) / size}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
