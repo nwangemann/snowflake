@@ -1,11 +1,12 @@
+import { EndType, JoinType, inflatePaths } from 'clipper2-ts';
 import { describe, expect, it } from 'vitest';
-import { commit, currentPaper, newHistory, tryCut } from './history.ts';
-import { sheetRim } from './shapes.ts';
-import { OFFERED_ORDERS } from './symmetry.ts';
+import { commit, currentPaper, newHistory, tryCut, type History } from './history.ts';
+import { sheetRim, type StartingShape } from './shapes.ts';
+import { OFFERED_ORDERS, type FoldPlan, type Vec2 } from './symmetry.ts';
 import type { CutSource } from './document.ts';
 import { bridgeWithin } from './calm.ts';
 import { removalOf } from './document.ts';
-import { regionArea, toRings, type Region } from './paper.ts';
+import { GRID, joined, pieces, regionArea, toRings, unfold, type Region } from './paper.ts';
 import {
   SURPRISE,
   chooseSurprise,
@@ -85,7 +86,180 @@ const shares = (from: number, until: number): number[] =>
 
 const mean = (values: number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
 
+// The measures below are the tests' own: they read the paper's outline and the unfolded flake
+// directly, and share nothing with the chooser's guards.
+
+const SHAPES = ['plain', 'round', 'pointed'] as const;
+/** A point this close to a fold edge or the rim is on it (a round rim's chords bow 1.6e-4). */
+const ON = 2e-4;
+const THIRDS = 3;
+/** The narrowest bridge of paper a flake may show, stated here and not read from the table. */
+const BRIDGE = 0.02;
+
+/** Which third of the way from the centre to the sheet's rim a point is in. */
+function thirdOf(plan: FoldPlan, shape: StartingShape, p: Vec2): number {
+  const angle = Math.min(plan.omega, Math.max(0, Math.atan2(p[1], p[0])));
+  const share = Math.hypot(p[0], p[1]) / sheetRim(plan, shape)(angle);
+  return Math.min(THIRDS - 1, Math.max(0, Math.floor(share * THIRDS)));
+}
+
+/** A paper's outline, read segment by segment: its reach, its rim, and where its cut edges lie. */
+function outlineOf(plan: FoldPlan, shape: StartingShape, paper: Region) {
+  const rim = sheetRim(plan, shape);
+  const offRim = (p: Vec2): number =>
+    Math.abs(
+      Math.hypot(p[0], p[1]) - rim(Math.min(plan.omega, Math.max(0, Math.atan2(p[1], p[0])))),
+    );
+  const offFold = (p: Vec2): number =>
+    Math.min(Math.abs(p[1]), Math.abs(p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega)));
+  let reach = 0;
+  let rimKept = 0;
+  const cutIn = Array.from({ length: THIRDS }, () => false);
+  for (const ring of toRings(paper)) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      const mid: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      reach = Math.max(reach, Math.hypot(a[0], a[1]));
+      if (offFold(a) < ON && offFold(b) < ON && offFold(mid) < ON) continue;
+      if (offRim(a) < ON && offRim(b) < ON && offRim(mid) < ON) rimKept += length;
+      else if (length > ON) cutIn[thirdOf(plan, shape, mid)] = true;
+    }
+  }
+  return { reach, rimKept, cutIn };
+}
+
+const grow = (region: Region, by: number): Region =>
+  inflatePaths(region, by * GRID, JoinType.Miter, EndType.Polygon, 2);
+
+/** How many pieces and holes the unfolded flake has, after shrinking its paper by `inset`. */
+function flakeShape(plan: FoldPlan, paper: Region, inset: number): string {
+  // The unfolded copies meet along hairline seams, which are not edges of the paper: close them.
+  let flat = grow(grow(unfold(plan, paper), 5e-4), -5e-4);
+  // Round joins: a mitred star point would reach far past the inset.
+  if (inset > 0)
+    flat = inflatePaths(flat, -inset * GRID, JoinType.Round, EndType.Polygon, 2, 2.5e-4 * GRID);
+  const parts = pieces(plan, flat);
+  return `${parts.length} pieces, ${parts.reduce((sum, part) => sum + part.region.length - 1, 0)} holes`;
+}
+
+/** Three small diamonds along the bisector, all in one third of the way to the rim. */
+function crowdedCuts(plan: FoldPlan, shape: StartingShape, third: number): CutSource[] {
+  const half = plan.omega / 2;
+  const rim = sheetRim(plan, shape)(half);
+  const along: Vec2 = [Math.cos(half), Math.sin(half)];
+  return [-1, 0, 1].map((k): CutSource => {
+    const r = rim * ((third + 0.5) / THIRDS + k * 0.09);
+    const size = Math.min(0.035, r * Math.tan(half) * 0.45);
+    const corners: Vec2[] = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ];
+    const points = corners.map(([u, v]): Vec2 => [
+      r * along[0] + size * (u * along[0] - v * along[1]),
+      r * along[1] + size * (u * along[1] + v * along[0]),
+    ]);
+    return { tool: 'scissors', closed: true, points, keep: 0 };
+  });
+}
+
+/** The middle of a cut as it was made. */
+function middleOf(source: CutSource): Vec2 {
+  if (source.tool === 'stamp') return [source.placement.x, source.placement.y];
+  const points: Vec2[] =
+    source.tool === 'scissors'
+      ? source.points.map((p): Vec2 => [p[0], p[1]])
+      : source.spec.patches.map((p): Vec2 => [p.x, p.y]);
+  return [
+    points.reduce((sum, p) => sum + p[0], 0) / points.length,
+    points.reduce((sum, p) => sum + p[1], 0) / points.length,
+  ];
+}
+
 describe('chooseSurprise', () => {
+  it('keeps every guard on every tap of seeded runs over the orders and starting shapes', () => {
+    const { guards, share, bands } = SURPRISE;
+    expect(bands).toBe(THIRDS);
+    for (const [i, n] of OFFERED_ORDERS.entries()) {
+      for (const [j, shape] of SHAPES.entries()) {
+        const random = seeded((37 + 4 * i + 22 * j) * 1000 + n);
+        let history: History = newHistory(n, shape);
+        const { plan } = history;
+        const start = currentPaper(history);
+        const sheet = { area: regionArea(start), ...outlineOf(plan, shape, start) };
+        const at = `${n} points, ${shape}`;
+        let lastKind: string | null = null;
+        let cuts = 0;
+        for (let tap = 1; tap <= 24; tap++) {
+          const paper = currentPaper(history);
+          const found = chooseSurprise(plan, paper, random, history);
+          // A sheet that is ready has had its cuts.
+          if (typeof found === 'string') {
+            expect(found, at).toBe('ready');
+            break;
+          }
+          const where = `${at}, tap ${tap}, ${found.kind}`;
+          // No two taps running make the same kind of cut.
+          expect(found.kind, where).not.toBe(lastKind);
+          lastKind = found.kind;
+          const tried = tryCut(history, found.source);
+          history = tried.history;
+          cuts++;
+          const after = currentPaper(history);
+          const left = regionArea(after) / sheet.area;
+          const took = regionArea(paper) / sheet.area - left;
+          const fell = tried.fallen.map(regionArea);
+          const open = found.source.tool === 'scissors' && !found.source.closed;
+          const loose = fell.reduce((sum, a) => sum + a, 0) - (open ? Math.max(0, ...fell) : 0);
+          const outline = outlineOf(plan, shape, after);
+          // Never a chunk, never a speck, nothing lopped off.
+          expect(took, where).toBeGreaterThanOrEqual(share[0]);
+          expect(took, where).toBeLessThanOrEqual(share[1]);
+          expect(loose / sheet.area, where).toBeLessThanOrEqual(guards.loose);
+          // The flake stays a flake: half its paper, its size, its silhouette, in one piece.
+          expect(left, where).toBeGreaterThanOrEqual(guards.floor);
+          if (left < guards.finishing.from)
+            expect(took, where).toBeLessThanOrEqual(guards.finishing.share[1]);
+          expect(outline.reach / sheet.reach, where).toBeGreaterThanOrEqual(guards.reach);
+          expect(outline.rimKept / sheet.rimKept, where).toBeGreaterThanOrEqual(guards.rim);
+          expect(joined(plan, after), where).toBe('whole');
+          // By the eighth cut no third of the wedge is left without a cut edge.
+          if (cuts >= 8) expect(outline.cutIn, where).toEqual([true, true, true]);
+        }
+        const end = currentPaper(history);
+        expect(cuts, at).toBeGreaterThanOrEqual(5);
+        expect(outlineOf(plan, shape, end).cutIn, at).toEqual([true, true, true]);
+        // No bridge is hair-thin: shrinking the unfolded flake's paper by just under half the
+        // narrowest bridge neither parts it nor joins two of its openings.
+        const thinned = flakeShape(plan, end, BRIDGE / 2 - 0.0012);
+        expect(thinned, at).toBe(flakeShape(plan, end, 0));
+      }
+    }
+  });
+
+  it('cuts away from three hand cuts crowded in one third of the sheet', () => {
+    for (const [i, n] of OFFERED_ORDERS.entries()) {
+      for (const seed of [3, 8]) {
+        const shape = SHAPES[(i + seed) % SHAPES.length]!;
+        const third = (i + seed) % THIRDS;
+        let history = newHistory(n, shape);
+        for (const cut of crowdedCuts(history.plan, shape, third)) history = commit(history, cut);
+        expect(history.doc.cuts.length).toBe(shape === 'plain' ? 3 : 4);
+        const random = seeded(seed * 1000 + n);
+        for (let tap = 0; tap < 3; tap++) {
+          const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+          const where = `${n} points, ${shape}, third ${third}, seed ${seed}, cut ${tap + 1}`;
+          if (typeof found === 'string') throw new Error(`${where}: ${found}`);
+          expect(thirdOf(history.plan, shape, middleOf(found.source)), where).not.toBe(third);
+          history = commit(history, found.source);
+        }
+      }
+    }
+  });
+
   it('builds a trim on a pointed sheet without leaving its rim', () => {
     // A trim follows the rim by angle; on a narrow pointed sheet the angle once ran past the fold.
     for (const n of OFFERED_ORDERS) {

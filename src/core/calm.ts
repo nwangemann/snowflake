@@ -250,14 +250,20 @@ export function roomAt(map: CalmMap, p: Vec2, numbers: CalmNumbers): number {
 /**
  * A target for the next cut: one of the calmest points (the `calmShare` of the on-paper points
  * with the most room), drawn with a weight of its room squared. Null when no point has room.
+ * `among`, when given, says which points may be drawn at all.
  */
 export function pickTarget(
   map: CalmMap,
   random: () => number,
   numbers: CalmNumbers,
+  among?: (x: number, y: number) => boolean,
 ): { index: number; at: Vec2 } | null {
   const live: number[] = [];
-  for (let k = 0; k < map.on.length; k++) if (map.on[k] && map.room[k]! > EPS) live.push(k);
+  for (let k = 0; k < map.on.length; k++) {
+    if (!map.on[k] || map.room[k]! <= EPS) continue;
+    if (among && !among(map.points[k * 2]!, map.points[k * 2 + 1]!)) continue;
+    live.push(k);
+  }
   if (live.length === 0) return null;
   const calm = live
     .toSorted((a, b) => map.room[b]! - map.room[a]!)
@@ -436,12 +442,23 @@ export function cutSpread(
       const t = (i + 0.5) / pieces;
       const x = ax + vx * t;
       const y = ay + vy * t;
-      const angle = Math.min(omega, Math.max(0, Math.atan2(y, x)));
-      const share = Math.hypot(x, y) / rim(angle);
-      lengths[Math.min(bands - 1, Math.max(0, Math.floor(share * bands)))]! += length / pieces;
+      lengths[bandOf(x, y, rim, omega, bands)]! += length / pieces;
     }
   }
   return lengths;
+}
+
+/** The band a point is in: which of `bands` equal parts of the way from the centre to the rim. */
+export function bandOf(
+  x: number,
+  y: number,
+  rim: (angle: number) => number,
+  omega: number,
+  bands: number,
+): number {
+  const angle = Math.min(omega, Math.max(0, Math.atan2(y, x)));
+  const share = Math.hypot(x, y) / rim(angle);
+  return Math.min(bands - 1, Math.max(0, Math.floor(share * bands)));
 }
 
 /** The squared distance from the point (px, py) to the segment a-b. */
