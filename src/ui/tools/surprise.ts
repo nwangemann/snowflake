@@ -94,6 +94,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     const history = deps.history();
     const found = chooseSurprise(history.plan, currentPaper(history), random, {
       doc: history.doc,
+      papers: history.papers,
       now: clock,
     });
     if (found === 'ready') {

@@ -59,7 +59,7 @@ import {
 } from './calm.ts';
 import { EPS } from './constants.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
-import { QUANT, removalOf } from './document.ts';
+import { QUANT, removalOf, replayDocument } from './document.ts';
 import { fnv1a } from './naming.ts';
 import {
   applyCut,
@@ -239,7 +239,10 @@ export const SURPRISE = {
   /** Notch depth, and its width as a multiple of the depth. */
   notchDepth: [0.04, 0.14],
   notchWidth: [0.9, 1.7],
-  /** A notch the room holds shallower than this is not made. */
+  /**
+   * A notch the room holds shallower than this is not made, and an open stroke that takes a
+   * shorter piece of the rim than this is not read as a cut in the rim.
+   */
   notchFloor: 0.03,
   /** The notch's first end starts this far past the edge, so the line cuts clean through. */
   overshoot: 0.015,
@@ -854,6 +857,11 @@ function cornerNear(
 export interface SurpriseContext {
   readonly doc: FlakeDocument;
   /**
+   * The paper after 0, 1, … of the document's cuts, as a history keeps them. They say what a cut
+   * did to the rim; without them the document is replayed when that has to be known.
+   */
+  readonly papers?: readonly Region[];
+  /**
    * A clock in milliseconds (`performance.now` in the app). With one, a choice that has a
    * candidate stops building more at `SURPRISE.budgetMs` and takes the best it has; without one
    * it builds them all, and the same random source always gives the same cut.
@@ -935,14 +943,29 @@ function cutsRim(
 }
 
 /**
- * The kind of cut a stored source is, as Surprise names them; null for a closed outline.
- * `earlier` holds the stamps cut clear of the edges before it.
+ * True when a cut took a piece of the sheet's rim that reads as one: at least as long as the
+ * smallest notch Surprise makes is deep. A stroke that misses the rim takes none, one that only
+ * touches it a hair, and its clean-up shifts the rim by less than that.
+ */
+function tookRim(plan: FoldPlan, shape: StartingShape, before: Region, after: Region): boolean {
+  if (after === before) return false;
+  const kept = (paper: Region): number =>
+    rimKept(paperOutline(plan, paper, shape, SURPRISE.calm.onSheet));
+  return kept(before) - kept(after) >= SURPRISE.notchFloor;
+}
+
+/**
+ * The kind of cut a stored source is, as Surprise names them; null for one it does not make: a
+ * closed outline, or an open stroke that is no notch and leaves the rim whole (a snip across the
+ * center). `earlier` holds the stamps cut clear of the edges before it; `inRim` says whether the
+ * cut took any of the sheet's rim, and is asked only for a stroke that may be a trim.
  */
 function kindOf(
   plan: FoldPlan,
   shape: StartingShape,
   source: CutSource,
   earlier: readonly StampPlacement[],
+  inRim: () => boolean,
 ): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
   if (source.tool === 'pattern') return 'pattern';
@@ -953,12 +976,14 @@ function kindOf(
     return carriesOn(source.placement, earlier) ? 'row' : 'interior';
   }
   if (source.closed || source.points.length === 0) return null;
-  // A notch starts and ends outside the same fold edge; any other open stroke counts as a trim.
+  // A notch starts and ends outside the same fold edge. Any other open stroke is a trim if it cut
+  // the rim: its shape alone does not say, since a stroke from fold to fold frees either side.
   const first = source.points[0]!;
   const last = source.points[source.points.length - 1]!;
   const out = SURPRISE.overshoot / 2;
   const notch = [pastA, pastB].some((past) => past(first) > out && past(last) > out);
-  return notch ? 'notch' : 'trim';
+  if (notch) return 'notch';
+  return inRim() ? 'trim' : null;
 }
 
 /**
@@ -1009,8 +1034,16 @@ function styleOf(
   let lastKind: SurpriseKind | null = null;
   let lastStamp: StampId | null = null;
   let rimCuts = 0;
-  for (const cut of cuts) {
-    lastKind = kindOf(plan, shape, cut, stamps);
+  // The paper before and after each cut: the history's own, or replayed when there is none.
+  let papers = context?.papers;
+  const tookRimAt = (index: number): boolean => {
+    if (!context) return false;
+    papers ??= replayDocument(context.doc).papers;
+    const at = context.doc.cuts.length - cuts.length + index;
+    return tookRim(plan, shape, papers[at]!, papers[at + 1]!);
+  };
+  for (const [index, cut] of cuts.entries()) {
+    lastKind = kindOf(plan, shape, cut, stamps, () => tookRimAt(index));
     if (lastKind) counts[lastKind]++;
     if (cutsRim(plan, shape, cut, lastKind)) rimCuts++;
     if (cut.tool !== 'stamp') continue;
@@ -1461,7 +1494,8 @@ export function chooseSurprise(
     if (!made) return;
     // The cut is named as the sheet will remember it, so the next tap knows what it follows.
     const { cut } = made;
-    cut.kind = kindOf(plan, shape, cut.source, style.stamps) ?? built;
+    // An open stroke Surprise builds is a notch in a fold edge or a trim, which runs off the rim.
+    cut.kind = kindOf(plan, shape, cut.source, style.stamps, () => true) ?? built;
     if (cut.kind === style.lastKind) return;
     const key = JSON.stringify(cut.source);
     if (spent.has(key)) return;

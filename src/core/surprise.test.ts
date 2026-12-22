@@ -102,6 +102,22 @@ const THIRDS = 3;
 /** The narrowest bridge of paper a flake may show, stated here and not read from the table. */
 const BRIDGE = 0.02;
 
+/** Two points just outside the two fold edges, at radius `r`: a snip from fold to fold. */
+const foldToFold = (plan: FoldPlan, r: number): [Vec2, Vec2] => {
+  const [c, s] = [Math.cos(plan.omega), Math.sin(plan.omega)];
+  return [
+    [r, -0.05],
+    [r * c - 0.05 * s, r * s + 0.05 * c],
+  ];
+};
+
+/** A point `out` beyond a plain sheet's rim, a share `turn` of the way round the wedge. */
+const offRimAt = (plan: FoldPlan, out: number, turn = 0.5): Vec2 => {
+  const angle = plan.omega * turn;
+  const r = sheetRim(plan, 'plain')(angle) + out;
+  return [r * Math.cos(angle), r * Math.sin(angle)];
+};
+
 /** Which third of the way from the centre to the sheet's rim a point is in. */
 function thirdOf(plan: FoldPlan, shape: StartingShape, p: Vec2): number {
   const angle = Math.min(plan.omega, Math.max(0, Math.atan2(p[1], p[0])));
@@ -284,6 +300,49 @@ describe('chooseSurprise', () => {
         const kept = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
         expect(kept / whole, where).toBeLessThan(0.99);
       }
+    }
+  });
+
+  it('counts a hand stroke as the rim cut only when it takes some of the rim', () => {
+    // A snip across the center, fold to fold; a slit in from the rim, which heals; and a stroke
+    // whose tip only touches the rim. Each leaves the rim whole, so Surprise still cuts it. A V in
+    // the rim is the sheet's rim cut: no trim and no stamp on the rim follows it.
+    const strokes: Record<string, (plan: FoldPlan) => Vec2[]> = {
+      snip: (plan) => foldToFold(plan, 0.15),
+      slit: (plan) => [offRimAt(plan, 0.05), offRimAt(plan, -0.2)],
+      touch: (plan) => [
+        offRimAt(plan, 0.0003, 0.499),
+        offRimAt(plan, -0.1),
+        offRimAt(plan, 0.0003, 0.501),
+      ],
+      vee: (plan) => [offRimAt(plan, 0.03, 0.3), offRimAt(plan, -0.12), offRimAt(plan, 0.03, 0.7)],
+    };
+    for (const [name, points] of Object.entries(strokes)) {
+      let followed = 0;
+      for (const n of OFFERED_ORDERS) {
+        for (const seed of [11, 23, 37]) {
+          const random = seeded(seed * 1000 + n);
+          let history = newHistory(n);
+          const { plan } = history;
+          const hand: CutSource = {
+            tool: 'scissors',
+            closed: false,
+            points: points(plan),
+            keep: 0,
+          };
+          history = commit(history, hand);
+          const before = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+          for (let tap = 0; tap < 6; tap++) {
+            const found = chooseSurprise(plan, currentPaper(history), random, history);
+            if (typeof found === 'string') break;
+            history = commit(history, found.source);
+          }
+          const after = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+          if (after < before * 0.99) followed++;
+        }
+      }
+      if (name === 'vee') expect(followed, name).toBe(0);
+      else expect(followed, name).toBeGreaterThan(OFFERED_ORDERS.length);
     }
   });
 
