@@ -495,6 +495,10 @@ async function openPage(live: () => boolean): Promise<void> {
  * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
  * When a shared or shelf flake has folded back, `afterFolding` says what is cut next. A change made
  * just before a shelf flake opened is saved from the work held aside. The shelf is read once too.
+ *
+ * A link set in the address of a page that is already open only fires `hashchange`, so the page is
+ * loaded again and `openPage` reads the link as on arrival, whatever was on show. A damaged link
+ * does not disturb the cutting view: it only gets its message.
  */
 export function connectAutosave(): () => void {
   let live = true;
@@ -502,7 +506,7 @@ export function connectAutosave(): () => void {
   const save = () => {
     const { origin, history, own } = useStore.getState();
     const work = origin === 'work' ? history : origin === 'shelf' ? own : null;
-    if (work) void saveWork({ doc: work.doc, redo: work.redo });
+    return work ? saveWork({ doc: work.doc, redo: work.redo }) : Promise.resolve();
   };
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.origin !== 'work' && state.mode === 'cutting' && prev.mode === 'folding') {
@@ -515,23 +519,41 @@ export function connectAutosave(): () => void {
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
-      save();
+      void save();
     }, AUTOSAVE_MS);
   });
   void openPage(() => live);
   void useStore.getState().refreshShelf();
   // A change made just before the page goes away is saved at once.
-  const flush = () => {
+  const flush = async () => {
     if (timer === undefined) return;
     clearTimeout(timer);
     timer = undefined;
-    save();
+    await save();
+  };
+  const openLink = async () => {
+    const text = linkText();
+    if (text === null) return;
+    const damaged = (await decode(text)) === null;
+    // The address may have changed again meanwhile; that change has its own event.
+    if (!live || linkText() !== text) return;
+    const { mode, origin } = useStore.getState();
+    if (damaged && mode === 'cutting' && origin === 'work') {
+      clearLink();
+      useStore.setState({ linkProblem: 'bad' });
+      return;
+    }
+    // The save is finished before the page goes, so the next one reads it.
+    await flush();
+    window.location.reload();
   };
   window.addEventListener('pagehide', flush);
+  window.addEventListener('hashchange', openLink);
   return () => {
     live = false;
     clearTimeout(timer);
     window.removeEventListener('pagehide', flush);
+    window.removeEventListener('hashchange', openLink);
     unsubscribe();
   };
 }

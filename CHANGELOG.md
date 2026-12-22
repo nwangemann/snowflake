@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A snowflake link pasted into a tab that already has the app open now opens; before, nothing happened until a reload.
 - Your own snowfall: the newest snowflakes on your shelf drift down beside the paper when you arrive, until the first cut, and behind the open snowflake.
 - The shelf (in the menu): every snowflake you unfold is kept on this device with its picture, name and date. Open one to look at it, share it, save its picture, keep cutting it or delete it, with Undo.
 - Print template under More: one page for A4 or Letter with the sheet's numbered fold lines and the folded wedge at full size. Save drawing (SVG) under More downloads the snowflake's outline.
