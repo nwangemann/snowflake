@@ -14,6 +14,7 @@ import {
 } from './icons.tsx';
 import { attachHoldRepeat } from './input/holdRepeat.ts';
 import { PRESS_START } from './input/press.ts';
+import { reducedMotion } from './reducedMotion.ts';
 import { HISTORY_KEYS, letterKey, tip } from './tips.ts';
 import { attachTwinkle } from './twinkle.ts';
 
@@ -77,26 +78,13 @@ function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
     if (!button) return;
     const enabled = () => act().mode === 'cutting' && steps(act()) > 0;
     const onPress = () => {
-      if (enabled() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        sweepArrow(button);
-      }
+      if (enabled() && !reducedMotion()) sweepArrow(button);
     };
     button.addEventListener(PRESS_START, onPress);
-    /** True once the hold under way has taken a step. */
-    let going = false;
     const stop = attachHoldRepeat(button, {
       enabled,
-      step: () => {
-        if (!enabled()) return false;
-        const sheet = act().history.papers[0];
-        step(action, going);
-        going = act().stepping;
-        return act().history.papers[0] === sheet && enabled();
-      },
-      repeating: (on) => {
-        going = false;
-        act().setStepping(on);
-      },
+      step: (again) => enabled() && step(action, again) && enabled(),
+      repeating: (on) => act().setStepping(on),
     });
     return () => {
       button.removeEventListener(PRESS_START, onPress);
@@ -150,8 +138,7 @@ export function Bar() {
   );
   useEffect(() => {
     if (misses === 0) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const shake = surprise.current?.animate(missFrames(reduced), {
+    const shake = surprise.current?.animate(missFrames(reducedMotion()), {
       duration: SURPRISE_MISS.ms,
       easing: 'linear',
     });

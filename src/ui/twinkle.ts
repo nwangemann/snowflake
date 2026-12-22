@@ -3,6 +3,7 @@
 // Never under reduced motion, nor while a panel is open or the page is hidden.
 
 import { TWINKLE } from './constants.ts';
+import { reducedMotion } from './reducedMotion.ts';
 
 export interface TwinkleDeps {
   /** True when the sheet has cuts and Surprise could still add one. */
@@ -18,12 +19,7 @@ export function attachTwinkle({ ready, play, watch }: TwinkleDeps): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const twinkle = (): void => {
-    if (
-      !ready() ||
-      document.hidden ||
-      document.querySelector('dialog[open]') ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
+    if (!ready() || document.hidden || document.querySelector('dialog[open]') || reducedMotion())
       return;
     last = performance.now();
     play();

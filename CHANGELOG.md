@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Undo held with a key straight after New stops at the old sheet and leaves its cuts alone, a held Enter sounds once, and `Cmd/Ctrl+Z` no longer changes the paper behind an open menu.
 - Unfold glows once after the first cut on a sheet, and when Surprise finds the sheet ready. Undo and Redo have quiet sounds of their own, and on Android a cut, Undo, Redo and Unfold give a light tick; the sound switch turns both off. On a phone, the lines at the foot of the paper no longer touch its tip.
 - The tools have larger icons with a touch of paper in each, and keep their names on a phone until the first unfold. With a mouse, every control in the cutting view shows its name and key after a moment, and the scissors have a cursor of their own.
 - Surprise rests dimmed once a sheet has nothing more to cut, and its star glints once when a sheet with cuts is left alone for a while.

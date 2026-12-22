@@ -36,6 +36,7 @@ import { connectGuides } from './ui/guides.ts';
 import { GuideOverlay } from './ui/tools/guideOverlay.ts';
 import { Loupe } from './ui/tools/loupe.ts';
 import type { DragFocus } from './ui/tools/tool.ts';
+import { reducedMotion } from './ui/reducedMotion.ts';
 import { connectShelf } from './ui/shelf.ts';
 import { connectSnowfall } from './ui/snowfall.ts';
 import { Toast } from './ui/Toast.tsx';
@@ -60,10 +61,6 @@ function fixtureOrder(): SymmetryOrder | null {
   const n = Number(new URLSearchParams(window.location.search).get('fixture'));
   return OFFERED_ORDERS.find((order) => order === n) ?? null;
 }
-
-// One query, read live: the stage asks every frame while the open flake turns.
-const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-const reducedMotion = (): boolean => motionQuery.matches;
 
 const store = () => useStore.getState();
 
@@ -267,10 +264,16 @@ export function App() {
         () => (fixture === null ? { undo: () => step('undo'), redo: () => step('redo') } : {}),
       );
       const pointer = input;
+      // The keys that change the sheet: only while it can be seen and cut, so never under a panel.
+      const keysEnabled = () =>
+        fixture === null &&
+        !view.isPlaying() &&
+        view.getUnfold() === 0 &&
+        !document.querySelector('dialog[open]');
       const stopKeys = attachHistoryKeys({
         undo: (repeat) => step('undo', repeat),
         redo: (repeat) => step('redo', repeat),
-        enabled: () => fixture === null && !view.isPlaying() && view.getUnfold() === 0,
+        enabled: keysEnabled,
       });
       const stopToolKeys = attachToolKeys({
         setTool: (tool) => store().setTool(tool),
@@ -280,11 +283,7 @@ export function App() {
           const { tool, scissorsMode, setScissorsMode } = store();
           if (tool === 'scissors') setScissorsMode(scissorsMode === 'smooth' ? 'exact' : 'smooth');
         },
-        enabled: () =>
-          fixture === null &&
-          !view.isPlaying() &&
-          view.getUnfold() === 0 &&
-          !document.querySelector('dialog[open]'),
+        enabled: keysEnabled,
       });
       const stopTurn = attachTurnInput(overlay.current, {
         enabled: () => view.isPresenting() && store().mode === 'present',

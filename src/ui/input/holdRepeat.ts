@@ -11,8 +11,11 @@ import { PRESS_END, PRESS_START } from './press.ts';
 export interface HoldActions {
   /** False when there is nothing to do as the press starts: it then never repeats. */
   enabled: () => boolean;
-  /** Does the action once; false when a hold should stop here. */
-  step: () => boolean;
+  /**
+   * Does the action once; false when a hold should stop here. `again` is true for every step of a
+   * press but its first.
+   */
+  step: (again: boolean) => boolean;
   /** A hold starts (true) or stops (false) repeating. */
   repeating: (on: boolean) => void;
 }
@@ -23,6 +26,9 @@ export function attachHoldRepeat(button: HTMLElement, actions: HoldActions): () 
   let beat: ReturnType<typeof setInterval> | undefined;
   /** The press under way, or the last one, has repeated: its click is not another step. */
   let repeated = false;
+  /** A press is under way, and it has taken a step. */
+  let pressing = false;
+  let stepped = false;
 
   const stop = (): void => {
     clearTimeout(wait);
@@ -32,12 +38,21 @@ export function attachHoldRepeat(button: HTMLElement, actions: HoldActions): () 
     beat = undefined;
     actions.repeating(false);
   };
+  /** One step, and the end of the hold (its wait too) if the action says so. */
   const tick = (): void => {
-    if (!actions.step()) stop();
+    const again = pressing && stepped;
+    stepped = true;
+    if (!actions.step(again)) stop();
+  };
+  const end = (): void => {
+    pressing = false;
+    stop();
   };
   const start = (): void => {
     stop();
     repeated = false;
+    pressing = true;
+    stepped = false;
     if (!actions.enabled()) return;
     wait = setTimeout(() => {
       repeated = true;
@@ -50,18 +65,18 @@ export function attachHoldRepeat(button: HTMLElement, actions: HoldActions): () 
   const listeners = new AbortController();
   const { signal } = listeners;
   button.addEventListener(PRESS_START, start, { signal });
-  button.addEventListener(PRESS_END, stop, { signal });
+  button.addEventListener(PRESS_END, end, { signal });
   button.addEventListener(
     'click',
     (event) => {
       // A click with no pointer behind it (`detail` 0) is a key's or an assistive technology's; a
       // key's is dealt with below.
       if (repeated && event.detail > 0) return;
-      actions.step();
+      tick();
     },
     { signal },
   );
-  // Enter clicks as it goes down, and again for each of the keyboard's own repeats.
+  // Enter clicks as it goes down, which is the first step of its hold, and again for each of the keyboard's own repeats.
   button.addEventListener(
     'keydown',
     (event) => {

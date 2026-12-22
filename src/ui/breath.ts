@@ -4,6 +4,7 @@
 import { hasUserCuts } from '../core/history.ts';
 import type { Region } from '../core/paper.ts';
 import { selectSurpriseReady, useStore } from '../state/store.ts';
+import { reducedMotion } from './reducedMotion.ts';
 
 /** Calls `play` at each breath; returns a function that stops. */
 export function attachBreath(play: () => void): () => void {
@@ -22,6 +23,6 @@ export function attachBreath(play: () => void): () => void {
     // Bringing back a sheet that was ready is not a new answer, so the answer must be new too.
     const ready = selectSurpriseReady(state) && state.surpriseHeld !== prev.surpriseHeld;
     if (!firstCut && !ready) return;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+    if (!reducedMotion()) play();
   });
 }
