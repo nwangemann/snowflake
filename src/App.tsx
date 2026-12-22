@@ -25,7 +25,8 @@ import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, attachSoundPrepare, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
-import { ARRIVAL_LINE, BAR_VARS, NO_WEBGL_LINE } from './ui/constants.ts';
+import { ARRIVAL_LINE, BAR_VARS, NO_WEBGL_LINE, STATE_VARS } from './ui/constants.ts';
+import { attachPress } from './ui/input/press.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
@@ -47,6 +48,8 @@ import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, useStore } from './state/store.ts';
+
+const APP_VARS = { ...BAR_VARS, ...STATE_VARS };
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {
@@ -107,6 +110,8 @@ export function App() {
   const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
   const [notice, setNotice] = useState<Notice | null>(null);
   const clearNotice = useCallback(() => setNotice(null), []);
+
+  useEffect(() => attachPress(), []);
 
   useEffect(() => {
     const canvas = stage.current;
@@ -391,7 +396,7 @@ export function App() {
     );
 
   return (
-    <main className="app" style={BAR_VARS} data-intro={intro}>
+    <main className="app" style={APP_VARS} data-intro={intro}>
       <div ref={safeProbe} className="safe-probe" aria-hidden="true" />
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
       <canvas ref={stage} className="layer stage" aria-hidden="true" />

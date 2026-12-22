@@ -20,3 +20,12 @@ export function contrast(a: string, b: string): number {
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
+
+/** The solid colour seen where `top`, at `alpha` (0 to 1), lies over `under`; both `#rrggbb`. */
+export function over(top: string, alpha: number, under: string): string {
+  const a = Number.parseInt(top.slice(1), 16);
+  const b = Number.parseInt(under.slice(1), 16);
+  const mix = (shift: number): number =>
+    Math.round(((a >> shift) & 255) * alpha + ((b >> shift) & 255) * (1 - alpha));
+  return `#${((mix(16) << 16) | (mix(8) << 8) | mix(0)).toString(16).padStart(6, '0')}`;
+}

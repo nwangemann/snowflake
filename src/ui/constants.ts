@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
+import { controlStates } from '../design/tokens.ts';
 import { BARS, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
@@ -100,6 +101,27 @@ export const BAR_VARS = {
   '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
   '--perf-gap': `${PERF_READOUT.gap}px`,
   '--perf-width': `${PERF_READOUT.width}px`,
+} as CSSProperties;
+
+/** The control states of `src/design/tokens.ts` as CSS custom properties, for the style sheet. */
+export const STATE_VARS = {
+  '--veil-color': controlStates.veil.color,
+  '--veil-rest': `${controlStates.rest.veil * 100}%`,
+  '--veil-hover': `${controlStates.hover.veil * 100}%`,
+  '--veil-pressed': `${controlStates.pressed.veil * 100}%`,
+  '--press-scale': controlStates.pressed.scale,
+  '--press-return': `${controlStates.pressed.returnMs}ms`,
+  '--on-fill': `${controlStates.on.fill * 100}%`,
+  '--on-outline': `${controlStates.on.outlinePx}px`,
+  '--on-mark': `${controlStates.on.markPx}px`,
+  '--on-mark-length': `${controlStates.on.markLengthPx}px`,
+  '--on-veil-hover': `${controlStates.on.hoverVeil * 100}%`,
+  '--on-veil-pressed': `${controlStates.on.pressedVeil * 100}%`,
+  '--on-mark-inset': `${controlStates.on.markInsetPx}px`,
+  '--unavailable': controlStates.unavailable.opacity,
+  '--ring-gap': `${controlStates.focus.gapPx}px`,
+  '--ring-reach': `${controlStates.focus.gapPx + controlStates.focus.widthPx}px`,
+  '--ring-width': `${controlStates.focus.widthPx}px`,
 } as CSSProperties;
 
 /** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */

@@ -119,13 +119,103 @@ body,
   border: 0;
 }
 
-/* Focus ring (S8.1): 2 px amber with a 2 px night gap. The transparent outline keeps it visible
-   in forced-colours mode. */
-button:focus-visible {
-  outline: 2px solid transparent;
+/* Control states: one definition for every button, and for the summary of More. The numbers are
+   `controlStates` in src/design/tokens.ts, set as custom properties on .app.
+   A class sets a control's own fill, border and shape; the states are laid over them as inset
+   shadows, so they never move anything and a filled control brightens as a clear one does. */
+button,
+.card-more summary {
+  --veil: var(--veil-rest);
+  --tint: 0%;
+  --outline: inset 0 0 0 0 transparent;
+  --ring: 0 0 0 0 transparent, 0 0 0 0 transparent;
   box-shadow:
-    0 0 0 2px var(--night),
-    0 0 0 4px var(--amber);
+    var(--ring),
+    var(--outline),
+    inset 0 0 0 100vmax color-mix(in srgb, var(--veil-color) var(--veil), transparent),
+    inset 0 0 0 100vmax color-mix(in srgb, var(--amber) var(--tint), transparent);
+  transition: var(--state-transition);
+  /* No double-tap zoom to wait for, and the pressed look stands in for the browser's flash. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* On: the chosen tool or a switch that is on. The mark sits on the side that faces the paper:
+   containers set `--mark-at` and `--mark-size`. */
+button[aria-pressed='true'] {
+  --veil-hover: var(--on-veil-hover);
+  --veil-pressed: var(--on-veil-pressed);
+  --tint: var(--on-fill);
+  --outline: inset 0 0 0 var(--on-outline) var(--amber);
+  border-color: transparent;
+  background-image: linear-gradient(var(--amber), var(--amber));
+  background-position: var(--mark-at);
+  background-size: var(--mark-size);
+  background-repeat: no-repeat;
+  color: var(--amber);
+}
+
+.app {
+  /* For a class that adds a transition of its own: name this one too. */
+  --state-transition:
+    scale var(--press-return) ease-out, box-shadow var(--press-return) ease-out,
+    color var(--press-return) ease-out;
+  --mark-above: center top var(--on-mark-inset);
+  --mark-below: center bottom var(--on-mark-inset);
+  --mark-left: left var(--on-mark-inset) center;
+  --mark-right: right var(--on-mark-inset) center;
+  --mark-flat: var(--on-mark-length) var(--on-mark);
+  --mark-upright: var(--on-mark) var(--on-mark-length);
+  --mark-at: var(--mark-below);
+  --mark-size: var(--mark-flat);
+}
+
+/* Unavailable: dimmed, no filled accents in the glyph, and no answer to a pointer. It stays
+   focusable. */
+button[aria-disabled='true'] {
+  opacity: var(--unavailable);
+  cursor: default;
+}
+
+button[aria-disabled='true'] .icon * {
+  fill: none;
+}
+
+@media (hover: hover) {
+  :where(:root:not([data-touch]))
+    :is(button, .card-more summary):hover:not([aria-disabled='true']) {
+    --veil: var(--veil-hover);
+  }
+
+  :where(:root:not([data-touch])) .card-more summary:hover {
+    color: var(--ink);
+  }
+}
+
+/* Pressed (`data-pressed`, set by src/ui/input/press.ts from `pointerdown`): there at once, for as
+   long as it is held; the transition above brings it back. */
+:is(button, .card-more summary)[data-pressed]:not([aria-disabled='true']) {
+  --veil: var(--veil-pressed);
+  transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, .card-more summary)[data-pressed]:not([aria-disabled='true']) {
+    scale: var(--press-scale);
+  }
+}
+
+/* Focus ring: 2 px amber with a 2 px night gap. The transparent outline keeps it visible in
+   forced-colors mode. */
+:is(button, .card-more summary):focus-visible {
+  --ring: 0 0 0 var(--ring-gap) var(--night), 0 0 0 var(--ring-reach) var(--amber);
+  outline: var(--ring-width) solid transparent;
+}
+
+/* In a row or grid that scrolls, a ring around the control would be clipped: it goes inside. */
+:is(.stamp-tray, .pattern-options, .shelf-grid) button:focus-visible {
+  --ring: inset 0 0 0 var(--ring-width) var(--amber), inset 0 0 0 var(--ring-reach) var(--night);
+  outline-offset: calc(-1 * var(--ring-width));
 }
 
 /* The control rows. Phone portrait: Menu top left, Unfold top right, the options strip and the
@@ -153,17 +243,6 @@ button:focus-visible {
   font-size: 0.75rem;
   cursor: pointer;
   pointer-events: auto;
-  transition: background-color 160ms ease-out;
-}
-
-.control[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.control[aria-pressed='true'] {
-  background: rgba(242, 165, 65, 0.16);
-  color: var(--amber);
 }
 
 .icon {
@@ -215,6 +294,11 @@ button:focus-visible {
   align-items: center;
 }
 
+.tools,
+.options {
+  --mark-at: var(--mark-above);
+}
+
 .tools {
   flex: 1;
   justify-content: space-around;
@@ -249,14 +333,13 @@ button:focus-visible {
   gap: 12px;
 }
 
-/* A two-position switch: the chosen segment is filled amber. */
+/* A two-position switch. */
 .segmented {
   display: inline-flex;
   flex: none;
   pointer-events: auto;
   border: 1px solid var(--hairline);
   border-radius: 999px;
-  overflow: hidden;
 }
 
 .segment {
@@ -264,16 +347,12 @@ button:focus-visible {
   min-width: 44px;
   padding: 0 16px;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
-}
-
-.segment[aria-pressed='true'] {
-  background: var(--amber);
-  color: var(--amber-ink);
 }
 
 /* Messages stack at the foot of the free area, kept to its left so they clear the wedge's tip,
@@ -383,10 +462,6 @@ button:focus-visible {
   font-size: 1rem;
 }
 
-.menu-item:hover:not([aria-disabled='true']) {
-  background: rgba(255, 244, 230, 0.08);
-}
-
 .menu ul {
   margin-top: 44px;
 }
@@ -413,7 +488,7 @@ button:focus-visible {
 .chrome :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock) {
   transition:
     translate 160ms ease-out,
-    background-color 160ms ease-out;
+    var(--state-transition);
 }
 
 .chrome[data-hidden='true']
@@ -450,6 +525,8 @@ button:focus-visible {
 /* The card with the open flake: a bottom sheet on a phone, a panel at the right on a wide screen.
    It is not modal; the flake behind it still turns. Hidden (swiped down), only its handle stays. */
 .card {
+  --mark-at: var(--mark-above);
+
   position: absolute;
   left: calc(var(--safe-left) + 8px);
   right: calc(var(--safe-right) + 8px);
@@ -573,11 +650,6 @@ button:focus-visible {
   cursor: pointer;
 }
 
-.card-button[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .card-button[data-primary='true'] {
   border-color: transparent;
   background: var(--amber);
@@ -591,6 +663,7 @@ button:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 0 4px;
+  border-radius: 10px;
   color: var(--ink-soft);
   font-size: 0.9rem;
   cursor: pointer;
@@ -614,14 +687,6 @@ button:focus-visible {
 .card-more[open] summary::after {
   rotate: 225deg;
   translate: 0 2px;
-}
-
-.card-more summary:focus-visible {
-  outline: 2px solid transparent;
-  border-radius: 10px;
-  box-shadow:
-    0 0 0 2px var(--night),
-    0 0 0 4px var(--amber);
 }
 
 .card-more ul {
@@ -662,8 +727,6 @@ button:focus-visible {
 
 .card-dial-order[aria-pressed='true'],
 .card-twin[aria-pressed='true'] {
-  border-color: var(--amber);
-  color: var(--amber);
   font-weight: 600;
 }
 
@@ -700,6 +763,9 @@ button:focus-visible {
 
 @media (min-width: 900px), (max-height: 479px) {
   .card {
+    --mark-at: var(--mark-left);
+    --mark-size: var(--mark-upright);
+
     left: auto;
     top: auto;
     width: 320px;
@@ -805,6 +871,9 @@ button:focus-visible {
   }
 
   .tools {
+    --mark-at: var(--mark-right);
+    --mark-size: var(--mark-upright);
+
     position: absolute;
     left: 0;
     top: calc(var(--safe-top) + var(--row));
@@ -828,6 +897,8 @@ button:focus-visible {
   }
 
   .options {
+    --mark-at: var(--mark-below);
+
     left: 50%;
     right: auto;
     bottom: auto;
@@ -881,6 +952,8 @@ button:focus-visible {
   .history .control {
     min-height: 56px;
     min-width: 56px;
+    /* Not a pill: its curve would run through the ends of the label. */
+    border-radius: 14px;
   }
 
   .unfold-button {
@@ -935,15 +1008,6 @@ button:focus-visible {
   color: var(--ink);
   cursor: pointer;
   pointer-events: auto;
-}
-
-.stamp-icon:focus-visible {
-  outline-offset: -3px;
-}
-
-.stamp-icon[aria-pressed='true'] {
-  background: rgba(242, 165, 65, 0.16);
-  color: var(--amber);
 }
 
 /* The handles of a pending stamp: a 14 px disc inside a hit area of up to 44 px, placed by the
@@ -1097,6 +1161,9 @@ button:focus-visible {
 }
 
 .menu-points {
+  /* Over the paper, with no side that faces it: clear of the words under the glyph. */
+  --mark-at: var(--mark-above);
+
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
@@ -1134,11 +1201,6 @@ button:focus-visible {
   color: var(--amber, var(--ink));
 }
 
-.menu-point[aria-pressed='true'] {
-  background: rgba(255, 244, 230, 0.12);
-  outline: 1px solid var(--amber, var(--ink));
-}
-
 /* Menu → Shelf: a wider panel; the grid scrolls inside it, between its heading and Back. */
 .menu[data-view='shelf'] {
   width: min(560px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
@@ -1174,15 +1236,6 @@ button:focus-visible {
   border-radius: 10px;
   font-size: 0.85rem;
   line-height: 1.2;
-}
-
-.shelf-flake:hover {
-  background: rgba(255, 244, 230, 0.08);
-}
-
-.shelf-flake:focus-visible {
-  /* Inside the button: the scrolling grid would clip a ring around it. */
-  box-shadow: inset 0 0 0 2px var(--amber);
 }
 
 .shelf-flake small {

@@ -51,7 +51,7 @@ export const radii = {
 } as const;
 
 export const motion = {
-  /** Control transitions, in milliseconds; nothing bounces. */
+  /** Fades and slides of whole controls, in milliseconds; nothing bounces or overshoots. */
   controlMs: 160,
   /** The controls fade out for the reveal over this long and back in over `controlMs`. */
   fadeOutMs: 200,
@@ -67,3 +67,36 @@ export const PANEL_BLUR_PX = 14;
 
 /** Focus ring: a ring of `amber` with a gap of `night` inside it. */
 export const focusRing = { widthPx: 2, gapPx: 2 } as const;
+
+/**
+ * The six states every control shares; the style sheet's "Control states" section draws them.
+ * A veil is a wash of `veil.color` over whatever fill the control has, so a filled control (Unfold)
+ * and a clear one brighten alike.
+ */
+export const controlStates = {
+  veil: { color: '#FFF4E6' },
+  /** At rest: the control's own fill, no veil. */
+  rest: { veil: 0 },
+  /** A pointer over the control: half a step brighter. Never on touch. */
+  hover: { veil: 0.08 },
+  /** Held down: a full step brighter and sunk to `scale`, at once; back in `returnMs`. */
+  pressed: { veil: 0.16, scale: 0.96, returnMs: 120 },
+  /**
+   * The chosen tool, or a switch that is on: `amber` at `fill`, an `amber` outline, and an `amber`
+   * mark `markPx` thick and `markLengthPx` long, `markInsetPx` in from the side facing the paper.
+   * Its veils are half as strong, so amber text on it keeps 4.5:1 while it is held.
+   */
+  on: {
+    fill: 0.18,
+    outlinePx: 1.5,
+    markPx: 2,
+    markLengthPx: 16,
+    markInsetPx: 4,
+    hoverVeil: 0.04,
+    pressedVeil: 0.08,
+  },
+  /** Nothing to do: dimmed, and the glyph drops its filled accents. It takes no hover or press. */
+  unavailable: { opacity: 0.4 },
+  /** Keyboard focus. */
+  focus: focusRing,
+} as const;
