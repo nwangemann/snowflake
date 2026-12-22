@@ -167,6 +167,12 @@ export interface AppState {
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
+   * The fold-back has ended (the conductor calls it): goes to cutting. After a shared or shelf
+   * flake, what is cut next takes its place in the same update, so `cutting` always means the
+   * visitor's own work.
+   */
+  foldedBack: () => void;
+  /**
    * Make your own: from a shared flake, folds it back and brings the visitor's own work (or an
    * uncut sheet) to be cut. Waits for nothing: does nothing until the saved work is restored.
    */
@@ -271,6 +277,11 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().mode !== 'present' || get().origin !== 'work') return;
     get().startNew();
     set({ mode: 'folding' });
+  },
+  foldedBack: () => {
+    const state = get();
+    if (state.mode !== 'folding') return;
+    set({ ...(state.origin === 'work' ? {} : afterFolding(state)), mode: 'cutting' });
   },
   makeYourOwn: () => {
     const { mode, origin, restored } = get();
@@ -493,8 +504,8 @@ async function openPage(live: () => boolean): Promise<void> {
  * Opens the page (`openPage`) and then saves every change to the visitor's own work, 300 ms after
  * it. Returns a function that stops both. A stored document that fails its check (`loadWork`) or
  * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
- * When a shared or shelf flake has folded back, `afterFolding` says what is cut next. A change made
- * just before a shelf flake opened is saved from the work held aside. The shelf is read once too.
+ * The subscriber only saves; it never changes the store. A change made just before a shelf flake
+ * opened is saved from the work held aside. The shelf is read once too.
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
  * loaded again and `openPage` reads the link as on arrival, whatever was on show. A damaged link
@@ -503,33 +514,30 @@ async function openPage(live: () => boolean): Promise<void> {
 export function connectAutosave(): () => void {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The last save begun. The database writes in order, so when it is done the earlier ones are. */
+  let saving = Promise.resolve();
   const save = () => {
+    timer = undefined;
     const { origin, history, own } = useStore.getState();
     const work = origin === 'work' ? history : origin === 'shelf' ? own : null;
-    return work ? saveWork({ doc: work.doc, redo: work.redo }) : Promise.resolve();
+    if (work) saving = saveWork({ doc: work.doc, redo: work.redo });
   };
   const unsubscribe = useStore.subscribe((state, prev) => {
-    if (state.origin !== 'work' && state.mode === 'cutting' && prev.mode === 'folding') {
-      useStore.setState(afterFolding(state));
-      return;
-    }
     if (!state.restored || state.origin !== 'work') return;
     // A shelf flake that has become the work is saved as a change is.
     if (state.history === prev.history && state.origin === prev.origin) return;
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      void save();
-    }, AUTOSAVE_MS);
+    timer = setTimeout(save, AUTOSAVE_MS);
   });
   void openPage(() => live);
   void useStore.getState().refreshShelf();
-  // A change made just before the page goes away is saved at once.
+  // A change made just before the page goes away is saved at once; a save already begun is waited for.
   const flush = async () => {
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timer = undefined;
-    await save();
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      save();
+    }
+    await saving;
   };
   const openLink = async () => {
     const text = linkText();

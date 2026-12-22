@@ -2,8 +2,8 @@
 // - It shows the store's paper on the stage whenever the history changes: a single cut made lets
 //   its pieces fall, a single cut taken back fades them in first, a new fold order cross-fades.
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
-//   ends in the open flake (`present`), the fold-back in `cutting`. A flake opened from the shelf
-//   (`opening` to `present`) is shown open at once.
+//   ends in the open flake (`present`), the fold-back in `cutting` (the store's `foldedBack`). A
+//   flake opened from the shelf (`opening` to `present`) is shown open at once.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
 //   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
 //   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
@@ -78,13 +78,6 @@ const patternOptionsChanged = (s: AppState, p: AppState): boolean =>
   s.patternShape !== p.patternShape ||
   s.patternAngle !== p.patternAngle;
 
-/** Moves the mode on when what it played has ended, unless the mode changed again meanwhile. */
-const next = (from: Mode, to: Mode, then?: () => void) => (): void => {
-  if (useStore.getState().mode !== from) return;
-  then?.();
-  useStore.setState({ mode: to });
-};
-
 export function createConductor(deps: ConductorDeps): Conductor {
   const { stage, tools, surprise, follow } = deps;
   const all = Object.values(tools);
@@ -147,11 +140,14 @@ export function createConductor(deps: ConductorDeps): Conductor {
 
   const play = (mode: Mode, revealedBefore: boolean): void => {
     if (mode === 'revealing') {
-      void stage
-        .playReveal(revealedBefore ? 'later' : 'first')
-        .then(next('revealing', 'present', () => stage.beginPresent()));
+      void stage.playReveal(revealedBefore ? 'later' : 'first').then(() => {
+        // Unless the mode changed again meanwhile.
+        if (useStore.getState().mode !== 'revealing') return;
+        stage.beginPresent();
+        useStore.setState({ mode: 'present' });
+      });
     } else if (mode === 'folding') {
-      void stage.foldBack().then(next('folding', 'cutting'));
+      void stage.foldBack().then(() => useStore.getState().foldedBack());
     }
   };
 

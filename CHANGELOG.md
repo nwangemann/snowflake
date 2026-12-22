@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A cut made just before a snowflake link is pasted into the same tab is kept even when it was still being saved, and the paper's shadow no longer darkens for a moment when your own paper comes back after looking at another snowflake.
 - A snowflake link pasted into a tab that already has the app open now opens; before, nothing happened until a reload.
 - Your own snowfall: the newest snowflakes on your shelf drift down beside the paper when you arrive, until the first cut, and behind the open snowflake.
 - The shelf (in the menu): every snowflake you unfold is kept on this device with its picture, name and date. Open one to look at it, share it, save its picture, keep cutting it or delete it, with Undo.
