@@ -77,7 +77,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     cancelCue();
     deps.settle();
     const history = deps.history();
-    const found = chooseSurprise(history.plan, currentPaper(history), random);
+    const found = chooseSurprise(history.plan, currentPaper(history), random, history);
     if (!found) return false;
     if (deps.reducedMotion()) {
       deps.commit(found.source);
