@@ -15,6 +15,7 @@
 // Both outlines reach past the sheet and past the fold edges on purpose, so
 // no sliver is left along a fold.
 
+import { EPS } from './constants.ts';
 import { QUANT, quantise, type CutSource, type FlakeDocument } from './document.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
@@ -40,6 +41,8 @@ export const SHAPES = {
   },
   /** The radius of the outline's outer corners: beyond the sheet, whose corners are at 1. */
   outside: 1.1,
+  /** How far past a rim side's ends (as a share of the side) a ray still counts as meeting it. */
+  rimSlack: 1e-6,
 } as const;
 
 const polar = (r: number, angle: number): Vec2 => [r * Math.cos(angle), r * Math.sin(angle)];
@@ -153,6 +156,43 @@ export interface SheetMarks {
   rim: Vec2;
   /** The direction, of length 1, that leaves the paper at `rim`. */
   out: Vec2;
+}
+
+/** The distance from O along the ray at `angle` to the nearest side of the open path `sides`. */
+function rayReach(sides: readonly Vec2[], angle: number): number {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let best = Infinity;
+  for (let i = 0; i + 1 < sides.length; i++) {
+    const a = sides[i]!;
+    const b = sides[i + 1]!;
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const across = dx * ey - dy * ex;
+    if (Math.abs(across) < EPS) continue;
+    const along = (a[0] * ey - a[1] * ex) / across;
+    const share = (a[0] * dy - a[1] * dx) / across;
+    if (along > 0 && share > -SHAPES.rimSlack && share < 1 + SHAPES.rimSlack) {
+      best = Math.min(best, along);
+    }
+  }
+  return best;
+}
+
+/**
+ * The rim of a sheet of this plan that starts as `shape`: the distance from the centre to the
+ * sheet's own outer edge along the ray at an angle within [0, ω]. Plain: the wedge's outer sides.
+ * Round: the arc at the inradius. Pointed: the line from the corner on edge A to the inner corner
+ * on edge B.
+ */
+export function sheetRim(plan: FoldPlan, shape: StartingShape): (angle: number) => number {
+  if (shape === 'round') {
+    const radius = inradius(plan);
+    return () => radius;
+  }
+  // The plain rim is every side of the wedge but the two that meet at O.
+  const sides = shape === 'pointed' ? [plan.wedge[1]!, innerCorner(plan)] : plan.wedge.slice(1);
+  return (angle) => rayReach(sides, angle);
 }
 
 /** The marks of a sheet of this plan that starts as `shape`. */

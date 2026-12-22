@@ -3,11 +3,14 @@
 // multiplied by ω′/ω (the new wedge angle over the old one), so what lay on
 // fold edge A or B still lies on it, and what lay a third of the way across
 // the wedge still does. Its distance from O is kept as a share of the
-// distance to the rim in its direction: the rim is not a circle (the wedge's
-// far corner on edge B is at cos ω from O), and with the bare distance kept a
-// cut across the rim would fall short of it on a narrower wedge, and a hole
-// near the rim would break through it on a wider one. So the old wedge maps
-// exactly onto the new one, rim onto rim.
+// distance to the sheet's rim in its direction: the rim is not a circle (the
+// wedge's far corner on edge B is at cos ω from O), and with the bare distance
+// kept a cut across the rim would fall short of it on a narrower wedge, and a
+// hole near the rim would break through it on a wider one. So the old sheet
+// maps exactly onto the new one, rim onto rim. The rim is the sheet's own
+// (`sheetRim` in `shapes.ts`): a round sheet's is its disc's edge and a
+// pointed one's the slanted side of its star, each at both orders, so a notch
+// in a disc's edge is still a notch in the edge of the other order's disc.
 //
 // - Scissors: a segment longer than `WARP.maxSegment` is divided first, so a
 //   straight line bends smoothly instead of cutting the corner; then every
@@ -30,7 +33,8 @@
 // A starting shape (the first cut of a sheet that began round or pointed, see
 // `shapes.ts`) is not bent: the new order's own outline of that shape takes
 // its place, so a round sheet stays a disc and a pointed one a true star, and
-// the result is still read as a sheet of that shape.
+// the result is still read as a sheet of that shape. Every later cut is bent
+// between those two outlines' rims.
 //
 // The warped document is an ordinary document; replaying it shows what it
 // makes. Holes in a pattern keep their spacing, so a shrunk patch holds fewer.
@@ -43,17 +47,14 @@ import {
   type DocumentLimits,
   type FlakeDocument,
 } from './document.ts';
-import { EPS } from './constants.ts';
 import { PATTERN } from './patterns.ts';
-import { shapeSource, startingShape } from './shapes.ts';
+import { sheetRim, shapeSource, startingShape, type StartingShape } from './shapes.ts';
 import { STAMP_LIMITS } from './stamps.ts';
-import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
+import { foldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
 export const WARP = {
   /** A scissors segment longer than this (paper units) is divided before it is bent. */
   maxSegment: 0.02,
-  /** How far past a rim side's ends (as a share of the side) a ray still counts as meeting it. */
-  rimSlack: 1e-6,
 } as const;
 
 /** Maps a point of the old wedge's plane to the new one's; also gives the angle it was read at. */
@@ -67,31 +68,11 @@ interface Bend {
   shrink: number;
 }
 
-/** The distance from O to the rim of the wedge along the ray at `angle` (within [0, ω]). */
-function rimAt(plan: FoldPlan, angle: number): number {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let best = Infinity;
-  // The rim is every side of the wedge but the two that meet at O.
-  for (let i = 1; i + 1 < plan.wedge.length; i++) {
-    const a = plan.wedge[i]!;
-    const b = plan.wedge[i + 1]!;
-    const ex = b[0] - a[0];
-    const ey = b[1] - a[1];
-    const across = dx * ey - dy * ex;
-    if (Math.abs(across) < EPS) continue;
-    const along = (a[0] * ey - a[1] * ex) / across;
-    const share = (a[0] * dy - a[1] * dx) / across;
-    if (along > 0 && share > -WARP.rimSlack && share < 1 + WARP.rimSlack) {
-      best = Math.min(best, along);
-    }
-  }
-  return best;
-}
-
-function bend(from: SymmetryOrder, to: SymmetryOrder): Bend {
+function bend(from: SymmetryOrder, to: SymmetryOrder, shape: StartingShape): Bend {
   const old = foldPlan(from);
   const next = foldPlan(to);
+  const oldRim = sheetRim(old, shape);
+  const newRim = sheetRim(next, shape);
   const omega = old.omega;
   const ratio = next.omega / omega;
   const angle = (x: number, y: number): number =>
@@ -105,7 +86,7 @@ function bend(from: SymmetryOrder, to: SymmetryOrder): Bend {
     point: ([x, y]) => {
       const t = angle(x, y);
       const within = inside(t);
-      const r = (Math.hypot(x, y) * rimAt(next, within * ratio)) / rimAt(old, within);
+      const r = (Math.hypot(x, y) * newRim(within * ratio)) / oldRim(within);
       return [r * Math.cos(t * ratio), r * Math.sin(t * ratio)];
     },
   };
@@ -165,10 +146,11 @@ export function warpDocument(
   limits: DocumentLimits = NO_LIMITS,
 ): FlakeDocument | null {
   if (n === doc.n) return validateDocument({ version: 1, n, cuts: doc.cuts }, limits);
-  const b = bend(doc.n, n);
-  const shape = shapeSource(n, startingShape(doc));
+  const shape = startingShape(doc);
+  const b = bend(doc.n, n, shape);
+  const outline = shapeSource(n, shape);
   const cuts = doc.cuts.map((source, i) =>
-    i === 0 && shape ? shape : quantise(warpSource(source, b)),
+    i === 0 && outline ? outline : quantise(warpSource(source, b)),
   );
   return validateDocument({ version: 1, n, cuts }, limits);
 }
