@@ -120,13 +120,15 @@ export const DEFAULT_ORDER: SymmetryOrder = 6;
 
 /**
  * The work that "Start a new one", or Keep cutting on a shelf flake, replaced; kept so the
- * toast's Undo can bring it back.
+ * toast's Undo, or the Undo button and its keys, can bring it back.
  */
 export interface Discarded {
   by: 'new' | 'shelf';
   before: History;
   /** The history it was replaced with; Undo applies only while this is still current. */
   after: History;
+  /** What was still on offer when `before` was replaced in its turn; on offer again once it is back. */
+  earlier: Discarded | null;
 }
 
 export interface AppState {
@@ -278,9 +280,12 @@ export interface AppState {
   startNew: (n?: SymmetryOrder, shape?: StartingShape) => void;
   /** Picks the shape new sheets start in; starts nothing. */
   setNextShape: (shape: StartingShape) => void;
-  /** Brings back the sheet "Start a new one" replaced, if it is still the current one. */
+  /**
+   * Brings back the paper last replaced, if nothing has changed since. If that one had itself taken
+   * the place of another, the other is then on offer again.
+   */
   undoNew: () => void;
-  /** Lets go of the replaced sheet (the toast ran out). */
+  /** Lets go of every replaced paper (the toast ran out). */
   dismissNew: () => void;
   setHistory: (history: History) => void;
   setTool: (tool: ToolId) => void;
@@ -541,13 +546,12 @@ export const useStore = create<AppState>()((set, get) => ({
     const { mode, origin } = get();
     if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
     if (mode === 'cutting') get().settle();
-    const { history: before, discarded } = get();
+    const before = get().history;
     const after = newHistory(n ?? before.doc.n, shape ?? startingShape(before.doc));
-    const earlier = discarded?.after === before ? { ...discarded, after } : null;
     set({
       ...dialOff(),
       history: after,
-      discarded: hasWork(before) ? { by: 'new', before, after } : earlier,
+      discarded: replacing('new', before, after, get().discarded),
       revealedThisSession: false,
     });
   },
@@ -555,7 +559,7 @@ export const useStore = create<AppState>()((set, get) => ({
   undoNew: () => {
     const { discarded, history } = get();
     if (get().mode === 'cutting' && discarded && discarded.after === history)
-      set({ history: discarded.before, discarded: null });
+      set({ history: discarded.before, discarded: discarded.earlier });
   },
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),
@@ -586,15 +590,30 @@ export const useStore = create<AppState>()((set, get) => ({
 }));
 
 /**
- * Straight after "Start a new one", with nothing cut since, Undo brings the old sheet back (before
- * it would take a starting shape off the new one).
+ * What there is to bring back once `after` has taken the place of `before`. Work is never dropped:
+ * it goes on top of whatever `before` had itself replaced and still offered; an untouched sheet
+ * only hands that offer on.
  */
-const undoBringsBack = (s: AppState): boolean =>
-  s.discarded?.after === s.history && !hasUserCuts(s.history);
+function replacing(
+  by: Discarded['by'],
+  before: History,
+  after: History,
+  discarded: Discarded | null,
+): Discarded | null {
+  const earlier = discarded?.after === before ? discarded : null;
+  if (hasWork(before)) return { by, before, after, earlier };
+  return earlier && { ...earlier, by, after };
+}
+
+/**
+ * Straight after a new sheet or a shelf flake has taken the paper's place, with nothing changed
+ * since, Undo brings that paper back (before it would take a cut, or a starting shape, off this one).
+ */
+const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.history;
 
 /**
  * How many steps Undo can take on this sheet. A starting shape is a cut, so it is one of them;
- * bringing the old sheet back is one step, whatever that sheet holds.
+ * bringing the old paper back is one step, whatever that sheet holds.
  */
 export const selectUndoSteps = (s: AppState): number =>
   undoBringsBack(s) ? 1 : s.history.doc.cuts.length;
@@ -647,13 +666,10 @@ function afterFolding(state: AppState): Partial<AppState> {
   if (state.origin === 'shared') return { ...back, revealedThisSession: false, firstReveal: false };
   if (!state.keepOpened || sameFlake(own.doc, state.history.doc)) return back;
   const after = state.history;
-  // An untouched new sheet may itself still offer the work it replaced: that offer carries over.
-  const earlier = state.discarded?.after === own ? state.discarded.before : null;
-  const before = hasWork(own) ? own : earlier;
   return {
     ...back,
     history: after,
-    discarded: before ? { by: 'shelf', before, after } : null,
+    discarded: replacing('shelf', own, after, state.discarded),
     // It has been seen open, so its next unfold is the quicker one.
     revealedThisSession: true,
   };

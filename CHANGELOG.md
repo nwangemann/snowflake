@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your paper can no longer be lost by keeping a saved snowflake to cut and then starting a new sheet or keeping another one: each Undo goes back one paper and offers the one before it. The Undo button and `Cmd/Ctrl+Z` also bring back the paper that Keep cutting put away.
 - The menu shows your saved snowflakes: how many there are and the newest four as pictures, each a tap from open, with See all for every one.
 - The sound switch is quieter to look at, no longer amber when sound is on: waves mean on, a cross means off. The same button is the last control in the menu.
 - About is gone from the menu; `?perf` shows the version.
