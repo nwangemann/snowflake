@@ -54,6 +54,29 @@ export function flakePath(
   return regionPath(unfold(plan, paper), placing(spin), decimals);
 }
 
+/**
+ * The same outline as `flakePath`, made without joining the layers: every layer's copy of the
+ * paper side by side in one path, to be filled by the non-zero rule. Several times quicker, and
+ * alike when filled small; its fold edges are still in it, so it is no use to a cutter.
+ */
+export function layersPath(
+  plan: FoldPlan,
+  paper: Region,
+  spin: number,
+  decimals: number = DRAWING.decimals,
+): string {
+  const rings = toRings(paper);
+  const back = rings.map((ring) => ring.map(([x, y]): Vec2 => [x, -y]).toReversed());
+  let out = '';
+  for (let k = 0; k < plan.layers; k++) {
+    // Odd layers are mirrored; turned round, they wind the same way as the even ones.
+    const odd = k % 2 === 1;
+    const place = placing(spin + (odd ? k + 1 : k) * plan.omega);
+    for (const ring of odd ? back : rings) out += pathOf(ring, true, place, decimals);
+  }
+  return out;
+}
+
 /** The open flake as an SVG file: one path on a clear ground, turned by `spin`. */
 export function flakeSvg(plan: FoldPlan, paper: Region, spin: number, fill: string): string {
   const { half, sheetMm } = DRAWING;

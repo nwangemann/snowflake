@@ -322,8 +322,11 @@ export const LABEL = {
     ].join(' · '),
 } as const;
 
-/** The seal beside the name: the flake's outline, its side in pixels and the decimals in its path. */
-export const SEAL = { size: 28, decimals: 3 } as const;
+/** The seal beside the name: the flake's outline, its side in pixels. */
+export const SEAL = { size: 28 } as const;
+
+/** The outline the seal and the copies in the snow share: the decimals in its path (paper units). */
+export const OUTLINE = { decimals: 4 } as const;
 
 /** The twin's switch under the card's More disclosure (S10.2). */
 export const TWIN_LABEL = 'Twin';

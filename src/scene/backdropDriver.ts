@@ -10,7 +10,14 @@
 // (`fade` > 0) is cross-faded over as long.
 
 import type { Vec2 } from '../core/symmetry.ts';
-import { DEFAULT_BACKDROP, paintBackdrop, THUMBS, WINDOW, type BackdropState } from './backdrop.ts';
+import {
+  DEFAULT_BACKDROP,
+  paintBackdrop,
+  THUMBS,
+  WINDOW,
+  type BackdropState,
+  type FlakeCopies,
+} from './backdrop.ts';
 import { fadeFrom } from './crossfade.ts';
 import type { RevealEvent } from './reveal.ts';
 import type { StagePose } from './Stage.ts';
@@ -42,6 +49,8 @@ export interface BackdropDriver {
    * new ones wait until none show.
    */
   setThumbs: (images: readonly ImageBitmap[]) => void;
+  /** The open flake's pictures for its copies in the window's snow (now the driver's); null: none. */
+  setCopies: (copies: FlakeCopies | null) => void;
   /** Whether the thumbnails drift over the table; they fade in and out. */
   setArrival: (on: boolean) => void;
   /** Paints again: the paper on the table has another shape. */
@@ -199,6 +208,14 @@ export function createBackdropDriver(
       waiting = next;
       schedule();
     },
+    setCopies(copies) {
+      const was = state.copies;
+      if (copies === was) return;
+      was?.small.close();
+      was?.large.close();
+      state.copies = copies;
+      if (state.blend > 0) change();
+    },
     setArrival(on) {
       if (on === arriving) return;
       arriving = on;
@@ -208,6 +225,9 @@ export function createBackdropDriver(
     paintAt: draw,
     dispose() {
       disposed = true;
+      state.copies?.small.close();
+      state.copies?.large.close();
+      state.copies = null;
       for (const image of [...images, ...(waiting ?? [])]) image.close();
       if (request !== 0) cancelAnimationFrame(request);
       request = 0;

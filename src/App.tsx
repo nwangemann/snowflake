@@ -337,7 +337,7 @@ export function App() {
       : null;
     const stopRevealFeed = driver ? view.onReveal(driver.onReveal) : () => {};
     const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
-    const stopSnowfall = driver && fixture === null ? connectSnowfall(driver) : () => {};
+    const stopSnowfall = driver && fixture === null ? connectSnowfall(driver, view) : () => {};
     const stopSoundFeed = view.onReveal(sound.cue);
     const stopMuteKey = attachMuteKey();
     const stopSoundPrepare = attachSoundPrepare();

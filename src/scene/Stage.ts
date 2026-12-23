@@ -529,6 +529,11 @@ export class Stage {
     return out;
   }
 
+  /** The picture the snow burst's sprites take, or null for plain round ones (see `Burst`). */
+  setBurstPicture(picture: OffscreenCanvas | null): void {
+    this.renderer.initTexture(this.burst.setPicture(picture));
+  }
+
   /** Shows a new paper for a fold plan, folded. A new order fits the view afresh. */
   setPaper(region: Region, plan: FoldPlan): void {
     const newPlan = this.plan?.n !== plan.n;

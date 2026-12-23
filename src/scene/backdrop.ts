@@ -3,9 +3,11 @@
 // cross-fades the two. Every colour inside the paper zone is held to a relative luminance of at
 // most PAPER_ZONE_MAX_LUMINANCE so the paper always reads at 12:1 or more, and the far lights
 // and the snow never enter the clear disc around the paper at all. The far lights and the snow
-// are data in the state. So are the thumbnails of the visitor's own kept snowflakes: they drift
-// with the window's snow, and over the table until the first cut (`arrival`), in the band outside
-// the clear disc, clear of the paper and inside `area`.
+// are data in the state. Some of the snow is the open flake itself, once its pictures are there
+// (`copies`): small ones in place of some dots, a few large ones among the thumbnails. The
+// thumbnails of the visitor's own kept snowflakes are data there too: they drift with the window's
+// snow, and over the table until the first cut (`arrival`), in the band outside the clear disc,
+// clear of the paper and inside `area`.
 
 import type { Vec2 } from '../core/symmetry.ts';
 import { luminance } from '../design/contrast.ts';
@@ -29,6 +31,8 @@ export interface BackdropState {
   snow: readonly SnowFlake[];
   /** Pictures of kept snowflakes, one per place in THUMBS (null: that place is empty). */
   thumbs: readonly (CanvasImageSource | null)[];
+  /** Pictures of the open flake for its copies in the window's snow; null: plain snow. */
+  copies: FlakeCopies | null;
   /** How far the thumbnails show over the table, 0 to 1; in the window they show with `blend`. */
   arrival: number;
   /** The thumbnails keep inside the canvas less these edges, in CSS pixels. */
@@ -57,6 +61,14 @@ export interface SnowFlake {
   speed: number;
   /** Sway phase in radians. */
   phase: number;
+  /** For a dot that gives its place to a copy of the open flake: the copy's size and its turn. */
+  copy: { size: number; turn: number } | null;
+}
+
+/** The open flake filled small, on a clear ground: for its small copies and its large ones. */
+export interface FlakeCopies {
+  small: ImageBitmap;
+  large: ImageBitmap;
 }
 
 /**
@@ -108,6 +120,21 @@ export const THUMBS = {
   seed: 0x5f1a,
 } as const;
 
+/**
+ * The open flake's copies in the window: `small` of the snow's dots are drawn as copies of it,
+ * and `large` more fall in the thumbnails' lanes, at their speed, each halfway between two of
+ * their places. Sizes are the ranges of their widths in pixels; `alpha` is the large ones' (a
+ * small one keeps its dot's). Both turn as the thumbnails do.
+ */
+export const COPIES = {
+  small: 18,
+  smallSize: [6, 14],
+  large: 5,
+  largeSize: [26, 44],
+  alpha: 0.3,
+  seed: 0x2c0b,
+} as const;
+
 /** A thumbnail's place: its side and lane, and how it moves. */
 interface ThumbPlace {
   side: 0 | 1;
@@ -125,6 +152,14 @@ interface ThumbPlace {
 const lerpRange = (range: readonly [number, number], r: number): number =>
   range[0] + (range[1] - range[0]) * r;
 
+/** A slow turn, either way. */
+const turnRate = (rand: () => number): number =>
+  lerpRange(THUMBS.turn, rand()) * (rand() < 0.5 ? -1 : 1);
+
+/** How many of the thumbnails' places are on a side. */
+const placesOn = (side: 0 | 1): number =>
+  side === 0 ? Math.ceil(THUMBS.count / 2) : Math.floor(THUMBS.count / 2);
+
 /** The window's far lights, placed by a fixed seed. */
 export function makeLights(seed: number = WINDOW.seed): FarLight[] {
   const rand = mulberry32(seed);
@@ -139,13 +174,18 @@ export function makeLights(seed: number = WINDOW.seed): FarLight[] {
 /** The window's snow, placed by a fixed seed. */
 export function makeSnow(seed: number = WINDOW.seed + 1): SnowFlake[] {
   const rand = mulberry32(seed);
-  return Array.from({ length: WINDOW.snow }, () => ({
+  const copies = mulberry32(COPIES.seed);
+  return Array.from({ length: WINDOW.snow }, (_, i) => ({
     u: rand(),
     v: rand(),
     size: lerpRange(WINDOW.snowSize, rand()),
     alpha: lerpRange(WINDOW.snowAlpha, rand()),
     speed: lerpRange(WINDOW.snowSpeed, rand()),
     phase: rand() * 2 * Math.PI,
+    copy:
+      i < COPIES.small
+        ? { size: lerpRange(COPIES.smallSize, copies()), turn: turnRate(copies) }
+        : null,
   }));
 }
 
@@ -154,14 +194,29 @@ const THUMB_PLACES: readonly ThumbPlace[] = (() => {
   const rand = mulberry32(THUMBS.seed);
   return Array.from({ length: THUMBS.count }, (_, i): ThumbPlace => {
     const side = i % 2 === 0 ? 0 : 1;
-    const onSide = side === 0 ? Math.ceil(THUMBS.count / 2) : Math.floor(THUMBS.count / 2);
     return {
       side,
       u: rand(),
-      v: ((i >> 1) + 0.5 * side + 0.25) / onSide,
+      v: ((i >> 1) + 0.5 * side + 0.25) / placesOn(side),
       size: lerpRange(THUMBS.size, rand()),
       phase: rand() * 2 * Math.PI,
-      turn: lerpRange(THUMBS.turn, rand()) * (rand() < 0.5 ? -1 : 1),
+      turn: turnRate(rand),
+    };
+  });
+})();
+
+/** The large copies' places: down the same lanes, each halfway between two thumbnails. */
+const COPY_PLACES: readonly ThumbPlace[] = (() => {
+  const rand = mulberry32(COPIES.seed + 1);
+  return Array.from({ length: COPIES.large }, (_, i): ThumbPlace => {
+    const side = i % 2 === 0 ? 0 : 1;
+    return {
+      side,
+      u: rand(),
+      v: (((i >> 1) + 0.5 * side + 0.75) / placesOn(side)) % 1,
+      size: lerpRange(COPIES.largeSize, rand()),
+      phase: rand() * 2 * Math.PI,
+      turn: turnRate(rand),
     };
   });
 })();
@@ -174,6 +229,7 @@ export const DEFAULT_BACKDROP: BackdropState = {
   lights: makeLights(),
   snow: makeSnow(),
   thumbs: [],
+  copies: null,
   arrival: 0,
   area: { top: 0, right: 0, bottom: 0, left: 0 },
   paper: null,
@@ -306,23 +362,26 @@ export function lightPosition(
   return { x, y, r };
 }
 
-/** Where a flake is drawn at `time` seconds, and its alpha factor from the clear disc (0..1). */
+/**
+ * Where a flake `size` pixels wide is drawn at `time` seconds, and its alpha factor from the clear
+ * disc (0..1).
+ */
 export function snowPosition(
   flake: SnowFlake,
   w: number,
   h: number,
   centre: { x: number; y: number },
   time: number,
+  size: number = flake.size,
 ): { x: number; y: number; fade: number } {
-  const span = h + 8;
-  const y = ((((flake.v * h + flake.speed * time) % span) + span) % span) - 4;
+  // It comes in and goes out whole, out of sight.
+  const edge = Math.max(4, size);
+  const span = h + 2 * edge;
+  const y = ((((flake.v * h + flake.speed * time) % span) + span) % span) - edge;
   const x = flake.u * w + WINDOW.sway * Math.sin(flake.phase + time * WINDOW.swayRate * Math.PI);
   const d = Math.hypot(x - centre.x, y - centre.y);
   const clear = clearRadius(w, h);
-  const fade = Math.min(
-    1,
-    Math.max(0, (d - clear - flake.size) / (WINDOW.fadeShare * Math.min(w, h))),
-  );
+  const fade = Math.min(1, Math.max(0, (d - clear - size) / (WINDOW.fadeShare * Math.min(w, h))));
   return { x, y, fade };
 }
 
@@ -374,8 +433,8 @@ export function paintBackdrop(
 
   // Over the vignette, which would all but hide them in the corners they drift through.
   const shown = Math.max(blend, state.arrival);
-  if (shown > 0 && state.thumbs.length > 0) {
-    paintThumbs(ctx, w, h, state, centre, shown, still ? null : timeSeconds);
+  if (shown > 0 && (state.thumbs.length > 0 || state.copies)) {
+    paintDrifting(ctx, w, h, state, centre, blend, still ? null : timeSeconds);
   }
 
   // Static grain; it also breaks up banding in the dark gradients.
@@ -394,7 +453,7 @@ function thumbPosition(
   state: BackdropState,
   centre: { x: number; y: number },
   time: number,
-): { x: number; y: number; r: number; turn: number; fade: number } {
+): { x: number; y: number; r: number; turn: number; fade: number; path: number } {
   const { area, paper } = state;
   const r = place.size / 2;
   const clear = clearRadius(w, h);
@@ -424,26 +483,28 @@ function thumbPosition(
     gap = Math.min(gap, Math.hypot(near[0] - x, near[1] - y));
   }
   const fade = Math.min(1, Math.max(0, (gap - r - THUMBS.gap) / THUMBS.fade));
-  return { x, y, r, turn: place.phase + place.turn * time, fade };
+  return { x, y, r, turn: place.phase + place.turn * time, fade, path };
 }
 
-/** The kept snowflakes' thumbnails at `time` seconds; null stands them still, each in clear view. */
-function paintThumbs(
+/**
+ * What drifts in the lanes at `time` seconds, null standing it still, each in clear view: the kept
+ * snowflakes' thumbnails and, in the window only (`blend`), the open flake's large copies, but not
+ * on a side too short to hold one between two thumbnails.
+ */
+function paintDrifting(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   state: BackdropState,
   centre: { x: number; y: number },
-  shown: number,
+  blend: number,
   time: number | null,
 ): void {
   const placed: { x: number; y: number; r: number }[] = [];
   const span = Math.max(1, h - state.area.top - state.area.bottom);
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
-  for (const [i, place] of THUMB_PLACES.entries()) {
-    const image = state.thumbs[i];
-    if (!image) continue;
+  const draw = (place: ThumbPlace, image: CanvasImageSource, alpha: number, copy: boolean) => {
     let spot = thumbPosition(place, w, h, state, centre, time ?? 0);
     if (time === null) {
       const step = span / THUMBS.speed[place.side] / THUMBS.stillSteps;
@@ -452,17 +513,38 @@ function paintThumbs(
       for (let k = 1; k < THUMBS.stillSteps && !free(spot); k++) {
         spot = thumbPosition(place, w, h, state, centre, k * step);
       }
-      if (!free(spot)) continue;
+      if (!free(spot)) return;
       placed.push(spot);
-    }
-    if (spot.fade <= 0) continue;
-    ctx.save();
-    ctx.globalAlpha = shown * THUMBS.alpha * spot.fade;
-    ctx.translate(spot.x, spot.y);
-    ctx.rotate(spot.turn);
-    ctx.drawImage(image, -spot.r, -spot.r, 2 * spot.r, 2 * spot.r);
-    ctx.restore();
+    } else if (copy && spot.path / placesOn(place.side) < place.size + THUMBS.size[1]) return;
+    if (spot.fade <= 0) return;
+    ctx.globalAlpha = alpha * spot.fade;
+    drawTurned(ctx, image, spot.x, spot.y, place.size, spot.turn);
+  };
+  const shown = Math.max(blend, state.arrival);
+  for (const [i, place] of THUMB_PLACES.entries()) {
+    const image = state.thumbs[i];
+    if (image) draw(place, image, shown * THUMBS.alpha, false);
   }
+  const { copies } = state;
+  if (copies && blend > 0) {
+    for (const place of COPY_PLACES) draw(place, copies.large, blend * COPIES.alpha, true);
+  }
+  ctx.restore();
+}
+
+/** An image centred on (x, y), `size` wide and turned by `turn`. */
+function drawTurned(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  x: number,
+  y: number,
+  size: number,
+  turn: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(turn);
+  ctx.drawImage(image, -size / 2, -size / 2, size, size);
   ctx.restore();
 }
 
@@ -495,10 +577,16 @@ function paintWindow(
   }
 
   ctx.fillStyle = '#FFFFFF';
+  ctx.imageSmoothingQuality = 'high';
   for (const flake of state.snow) {
-    const { x, y, fade } = snowPosition(flake, w, h, centre, time);
+    const copy = state.copies && flake.copy;
+    const { x, y, fade } = snowPosition(flake, w, h, centre, time, copy?.size);
     if (fade <= 0) continue;
     ctx.globalAlpha = blend * flake.alpha * fade;
+    if (state.copies && copy) {
+      drawTurned(ctx, state.copies.small, x, y, copy.size, flake.phase + copy.turn * time);
+      continue;
+    }
     ctx.beginPath();
     ctx.arc(x, y, flake.size / 2, 0, 2 * Math.PI);
     ctx.fill();

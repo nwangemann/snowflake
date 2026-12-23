@@ -1,12 +1,15 @@
 // The visitor's own snowfall: the newest pictures on the shelf drift down the backdrop when the
-// page opens, and whenever a fresh sheet lies on the table, until the first cut. The backdrop
-// driver draws them; this says which, and when.
+// page opens, and whenever a fresh sheet lies on the table, until the first cut. And each flake's
+// own: while it opens, small pictures of it are made for the snow behind it and for the snow
+// burst. The backdrop driver and the stage draw them; this says which, and when.
 
 import type { BackdropDriver } from '../scene/backdropDriver.ts';
 import { THUMBS } from '../scene/backdrop.ts';
-import { hasWork, type History } from '../core/history.ts';
+import { hasUserCuts, hasWork, type History } from '../core/history.ts';
 import type { ShelfFlake } from '../state/db.ts';
-import { useStore } from '../state/store.ts';
+import { useStore, type AppState } from '../state/store.ts';
+import { makeSprites } from './flakeSprites.ts';
+import { afterFrame, outlineOf } from './outline.ts';
 
 /** A kept picture ready to draw; null when it cannot be read. */
 const decode = (blob: Blob): Promise<ImageBitmap | null> =>
@@ -16,8 +19,16 @@ const decode = (blob: Blob): Promise<ImageBitmap | null> =>
 const newest = (shelf: readonly ShelfFlake[] | null): { id: string; thumb: Blob }[] =>
   (shelf ?? []).flatMap(({ id, thumb }) => (thumb ? [{ id, thumb }] : [])).slice(0, THUMBS.count);
 
-/** Feeds the shelf's newest pictures to the backdrop. Returns the stop function. */
-export function connectSnowfall(driver: BackdropDriver): () => void {
+/** What takes the picture of the flake for the snow burst (the stage). */
+export interface BurstPort {
+  setBurstPicture: (picture: OffscreenCanvas | null) => void;
+}
+
+/**
+ * Feeds the shelf's newest pictures to the backdrop, and the open flake's to the backdrop and the
+ * burst. Returns the stop function.
+ */
+export function connectSnowfall(driver: BackdropDriver, burst: BurstPort): () => void {
   let live = true;
   let shown = '';
   /** The work as the page opened it: until it changes, the visitor has only just arrived. */
@@ -35,6 +46,34 @@ export function connectSnowfall(driver: BackdropDriver): () => void {
     });
   };
 
+  /** The flake whose copies are in the snow, or on their way there. */
+  let copied: History | null = null;
+  const clearCopies = () => {
+    copied = null;
+    driver.setCopies(null);
+    burst.setBurstPicture(null);
+  };
+  /**
+   * Each step waits for a frame, so the reveal's hush stays smooth. Another order of the flake on
+   * show keeps the last copies until its own are ready; a sheet nobody has cut has none.
+   */
+  const showCopies = async (flake: History) => {
+    copied = flake;
+    const outline = await outlineOf(flake);
+    await afterFrame();
+    if (!live || copied !== flake) return;
+    const sprites = makeSprites(outline);
+    driver.setCopies(sprites.copies);
+    burst.setBurstPicture(sprites.burst);
+  };
+  const followOpen = ({ mode, variant, history }: AppState, wasOpen: boolean) => {
+    if (mode !== 'revealing' && mode !== 'present') return;
+    const flake = variant ?? history;
+    if (flake === copied) return;
+    if (!wasOpen || !hasUserCuts(flake)) clearCopies();
+    if (hasUserCuts(flake)) void showCopies(flake);
+  };
+
   const follow = () => {
     const { mode, restored, origin, history, shelf } = useStore.getState();
     if (restored && origin === 'work') arrived ??= history;
@@ -46,6 +85,7 @@ export function connectSnowfall(driver: BackdropDriver): () => void {
   follow();
   const stop = useStore.subscribe((state, prev) => {
     follow();
+    followOpen(state, prev.mode === 'present');
     if (state.history.plan !== prev.history.plan) driver.repaint();
   });
   return () => {

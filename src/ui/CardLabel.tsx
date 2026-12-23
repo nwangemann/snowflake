@@ -1,20 +1,30 @@
-import { memo, useMemo, type AnimationEvent, type CSSProperties } from 'react';
-import { DRAWING, flakePath } from '../core/drawing.ts';
+import { memo, useEffect, useMemo, useState, type AnimationEvent, type CSSProperties } from 'react';
+import { DRAWING } from '../core/drawing.ts';
 import { currentPaper, type History } from '../core/history.ts';
 import { pickOf, type FlakeName } from '../core/naming.ts';
 import { traitsOf } from '../core/traits.ts';
-import { OPEN_SPIN } from '../scene/layout.ts';
 import { LABEL, SEAL } from './constants.ts';
+import { outlineOf } from './outline.ts';
 
 const { half } = DRAWING;
 const SEAL_BOX = `${-half} ${-half} ${2 * half} ${2 * half}`;
 
-/** The flake's own outline, small: the mark on its label. */
+/**
+ * The flake's own outline, small: the mark on its label. It comes a frame or two after the flake
+ * it is for; until then the last one stays.
+ */
 const Seal = memo(function Seal({ history }: { history: History | null }) {
-  const path = useMemo(
-    () => (history ? flakePath(history.plan, currentPaper(history), OPEN_SPIN, SEAL.decimals) : ''),
-    [history],
-  );
+  const [path, setPath] = useState('');
+  useEffect(() => {
+    if (!history) return;
+    let live = true;
+    void outlineOf(history).then((made) => {
+      if (live) setPath(made);
+    });
+    return () => {
+      live = false;
+    };
+  }, [history]);
   return (
     <svg
       className="card-seal"
@@ -23,7 +33,7 @@ const Seal = memo(function Seal({ history }: { history: History | null }) {
       viewBox={SEAL_BOX}
       aria-hidden="true"
     >
-      <path d={path} fillRule="evenodd" />
+      <path d={path} />
     </svg>
   );
 });

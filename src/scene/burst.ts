@@ -1,8 +1,9 @@
-// The snow burst: when the reveal passes its `burst` cue, BURST.count small soft sprites leave
-// from behind the lifted flake, straight out from its centre, and fade. They are one `Points`
+// The snow burst: when the reveal passes its `burst` cue, BURST.count small copies of the flake
+// leave from behind the lifted flake, straight out from its centre, and fade. They are one `Points`
 // object (one draw call) whose sprites are placed once, as a direction, a start radius, a speed,
-// a size and an opacity each; the vertex shader moves and fades them from one uniform, the
-// burst's age. Stepping it changes that uniform and nothing else, so the render loop allocates
+// a size, an opacity and a turn each; the vertex shader moves and fades them from one uniform, the
+// burst's age. Their picture is set ahead of the burst (`setPicture`); without one they are soft
+// round dots. Stepping it changes that uniform and nothing else, so the render loop allocates
 // nothing and uploads no buffers.
 //
 // The sprites sit a little behind the flake's plane, in the flake's own space (the stage adds
@@ -13,10 +14,14 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
+  DataTexture,
+  LinearFilter,
   Points,
   ShaderMaterial,
   type IUniform,
+  type Texture,
 } from 'three';
 import { colors } from '../design/tokens.ts';
 import { mulberry32 } from './backdrop.ts';
@@ -30,6 +35,7 @@ uniform float pixels;
 uniform float reach;
 attribute vec4 motion;
 varying float alpha;
+varying vec2 turn;
 void main() {
   float u = clamp(age / seconds, 0.0, 1.0);
   float r = position.z * reach + motion.x * age;
@@ -37,20 +43,44 @@ void main() {
   gl_Position = projectionMatrix * view;
   gl_PointSize = motion.y * pixels / -view.z;
   alpha = motion.z * smoothstep(0.0, fadeIn, u) * (1.0 - u * u);
+  turn = vec2(cos(motion.w), sin(motion.w));
 }
 `;
 
 const FRAGMENT = /* glsl */ `
 uniform vec3 color;
+uniform sampler2D map;
 varying float alpha;
+varying vec2 turn;
 void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  float a = alpha * (1.0 - smoothstep(0.25, 1.0, d));
+  vec2 p = gl_PointCoord - 0.5;
+  vec2 at = vec2(turn.x * p.x - turn.y * p.y, turn.y * p.x + turn.x * p.y) + 0.5;
+  float a = alpha * texture2D(map, at).a;
   if (a <= 0.0) discard;
   gl_FragColor = vec4(color, a);
   #include <colorspace_fragment>
 }
 `;
+
+/** The share of the round sprite's radius that is solid. */
+const DOT_CORE = 0.25;
+
+/** The round sprite, for a sheet that has no picture of its own: solid within, soft to its rim. */
+function dotTexture(): DataTexture {
+  const side = BURST.pixels;
+  const data = new Uint8Array(side * side * 4);
+  for (let i = 0; i < side * side; i++) {
+    const x = (((i % side) + 0.5) / side) * 2 - 1;
+    const y = ((Math.floor(i / side) + 0.5) / side) * 2 - 1;
+    const u = Math.min(1, Math.max(0, (Math.hypot(x, y) - DOT_CORE) / (1 - DOT_CORE)));
+    data[i * 4 + 3] = Math.round(255 * (1 - u * u * (3 - 2 * u)));
+  }
+  const texture = new DataTexture(data, side, side);
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 export class Burst {
   /** Add this to the scene; it is hidden while no burst runs. */
@@ -62,7 +92,9 @@ export class Burst {
     pixels: IUniform<number>;
     reach: IUniform<number>;
     color: IUniform<Color>;
+    map: IUniform<Texture>;
   };
+  private readonly dot = dotTexture();
   private active = false;
   /** Frame time the burst left at, in milliseconds; negative until its first step. */
   private startedAt = -1;
@@ -72,6 +104,7 @@ export class Burst {
   constructor() {
     const rand = mulberry32(BURST.seed);
     const range = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * rand();
+    const turns = mulberry32(BURST.seed + 1);
     const place = new Float32Array(BURST.count * 3);
     const motion = new Float32Array(BURST.count * 4);
     for (let i = 0; i < BURST.count; i++) {
@@ -83,6 +116,7 @@ export class Burst {
       motion[i * 4] = range(BURST.speed);
       motion[i * 4 + 1] = range(BURST.size);
       motion[i * 4 + 2] = range(BURST.alpha);
+      motion[i * 4 + 3] = turns() * 2 * Math.PI;
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(place, 3));
@@ -94,6 +128,7 @@ export class Burst {
       pixels: { value: 1 },
       reach: { value: 1 },
       color: { value: new Color(colors.paper) },
+      map: { value: this.dot },
     };
     const material = new ShaderMaterial({
       uniforms: this.uniforms,
@@ -114,6 +149,19 @@ export class Burst {
   setScreen(bufferHeight: number): void {
     this.uniforms.pixels.value =
       bufferHeight / (2 * Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180));
+  }
+
+  /**
+   * What the next burst's sprites are: a square picture whose alpha is their shape, or null for
+   * the round dot. Returns the texture, so it can be sent to the graphics card ahead of time.
+   */
+  setPicture(picture: OffscreenCanvas | null): Texture {
+    const { map } = this.uniforms;
+    if (map.value !== this.dot) map.value.dispose();
+    map.value = picture ? new CanvasTexture(picture) : this.dot;
+    // A point sprite's coordinates count down the screen, as a canvas's rows do.
+    map.value.flipY = false;
+    return map.value;
   }
 
   /**
@@ -150,6 +198,8 @@ export class Burst {
   }
 
   dispose(): void {
+    this.setPicture(null);
+    this.dot.dispose();
     this.points.geometry.dispose();
     this.points.material.dispose();
   }
