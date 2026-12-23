@@ -1,6 +1,10 @@
 // IndexedDB: the working document and the shelf. Every call is wrapped: when storage
 // is missing or throws (private browsing, a full disk), the call resolves to null or
 // false and the app carries on without saving.
+//
+// The shelf holds two kinds of record under one shape: a flake that was unfolded, and a paper
+// that was put away before it ever was (`folded`), which is kept so that it can be cut again and
+// is never shown open. The mark is optional, so a record written before it existed is a flake.
 
 import {
   validateCuts,
@@ -8,6 +12,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../core/document.ts';
+import { keeping } from './shelf.ts';
 
 const DB_NAME = 'snowflake';
 const DB_VERSION = 1;
@@ -21,16 +26,23 @@ export interface WorkRecord {
   redo: CutSource[];
 }
 
-/** A flake on the shelf. Its id is its document's (`documentId`), so a document is kept once. */
+/**
+ * A record on the shelf: a flake, or a paper put away folded. Its id is its document's
+ * (`documentId`), so a document is kept once.
+ */
 export interface ShelfFlake {
   id: string;
   doc: FlakeDocument;
   name: string;
   number: number;
-  /** When it was first unfolded, in milliseconds since 1970. */
+  /** When it was first unfolded (a folded paper: when it was put away), in milliseconds since 1970. */
   createdAt: number;
   /** A small PNG of the flake alone on a clear ground; null when none could be drawn. */
   thumb: Blob | null;
+  /** Set on a paper that was put away before it was ever unfolded; absent on a flake. */
+  folded?: true;
+  /** A folded paper's undone cuts, the next one to redo last, so it comes back as it was left. */
+  redo?: CutSource[];
 }
 
 function open(): Promise<IDBDatabase> {
@@ -93,10 +105,22 @@ export async function saveWork(record: WorkRecord): Promise<void> {
   await run(WORK, 'readwrite', (s) => s.put(record, CURRENT));
 }
 
-/** A stored value as a shelf flake, checked field by field; null when anything is off. */
-function toFlake(value: unknown): ShelfFlake | null {
+/**
+ * A stored value as a shelf record, checked field by field; null when anything is off. Only the
+ * fields a record has are kept. A folded paper whose undone cuts cannot be read keeps its cuts.
+ */
+export function toFlake(value: unknown): ShelfFlake | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { id, doc: stored, name, number, createdAt, thumb } = value as Record<string, unknown>;
+  const {
+    id,
+    doc: stored,
+    name,
+    number,
+    createdAt,
+    thumb,
+    folded,
+    redo,
+  } = value as Record<string, unknown>;
   const doc = validateDocument(stored);
   if (!doc || typeof id !== 'string' || typeof name !== 'string') return null;
   if (typeof number !== 'number' || !Number.isFinite(createdAt)) return null;
@@ -107,6 +131,7 @@ function toFlake(value: unknown): ShelfFlake | null {
     number,
     createdAt: createdAt as number,
     thumb: thumb instanceof Blob ? thumb : null,
+    ...(folded === true ? { folded, redo: validateCuts(redo) ?? [] } : {}),
   };
 }
 
@@ -139,9 +164,11 @@ function next<T>(request: IDBRequest<T>, act: (value: T) => void): void {
 }
 
 /**
- * Keeps a flake, in one transaction. One already there stays as it is (it only gains a picture it
- * lacks). With `replaces`, that entry makes way for this one, which takes over its date. Says
- * whether the flake is new on the shelf (`added`) or was there (`known`); null when storage fails.
+ * Keeps a flake or a folded paper, in one transaction. One already there stays as it is (it only
+ * gains a picture it lacks), except that an unfolded flake is written over the folded record of
+ * its own paper (`keeping` in `shelf.ts`). With `replaces`, that entry makes way for this one,
+ * which takes over its date. Says whether the record is new on the shelf (`added`) or was there
+ * (`known`); null when storage fails.
  */
 export async function keepFlake(
   flake: ShelfFlake,
@@ -151,10 +178,10 @@ export async function keepFlake(
   const done = await run(FLAKES, 'readwrite', (s) => {
     const same = s.get(flake.id);
     next(same, (value) => {
-      const known = toFlake(value);
-      if (known) {
-        outcome = 'known';
-        if (!known.thumb && flake.thumb) s.put({ ...known, thumb: flake.thumb });
+      const kept = keeping(toFlake(value), flake);
+      outcome = kept.outcome;
+      if (kept.outcome === 'known') {
+        if (kept.put) s.put(kept.put);
         return;
       }
       if (replaces === null) {
@@ -180,4 +207,19 @@ export async function restoreFlake(flake: ShelfFlake): Promise<boolean> {
 /** Takes a flake off the shelf; false when storage fails. */
 export async function removeFlake(id: string): Promise<boolean> {
   return (await run(FLAKES, 'readwrite', (s) => s.delete(id))) !== null;
+}
+
+/**
+ * Takes a folded paper's record off the shelf, when the record under this id is one: a flake that
+ * was unfolded meanwhile stays. False when storage fails.
+ */
+export async function removeFolded(id: string): Promise<boolean> {
+  const done = await run(FLAKES, 'readwrite', (s) => {
+    const same = s.get(id);
+    next(same, (value) => {
+      if (toFlake(value)?.folded) s.delete(id);
+    });
+    return same;
+  });
+  return done !== null;
 }

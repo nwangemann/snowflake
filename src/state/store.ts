@@ -8,6 +8,10 @@
 // opened from the shelf is shown in the same way as a shared one, the visitor's work held aside:
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
+// A paper with cuts that leaves the table for another without having been unfolded is put on the
+// shelf too, marked `folded` (`shelve`), so the offer to bring it back can run out, or the page
+// close, without losing it. Such a record is never shown open: `openFlake` puts it back on the
+// table to be cut, and it leaves the shelf whenever its paper is on the table again.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
 // is held in `variant`, never in `history`, so nothing dialled is saved or cut. Save this one
 // puts it on the shelf beside the others (`keepBeside`); nothing is replaced, on the shelf or in
@@ -49,13 +53,14 @@ import {
   loadFlakes,
   loadWork,
   removeFlake,
+  removeFolded,
   restoreFlake,
   saveWork,
   type ShelfFlake,
 } from './db.ts';
 import { atOrder } from './dial.ts';
 import { historyInSlices } from './replay.ts';
-import { carriesOn, ordinalOf, sameFlake } from './shelf.ts';
+import { carriesOn, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
 
 /** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
@@ -129,6 +134,11 @@ export interface Discarded {
   after: History;
   /** What was still on offer when `before` was replaced in its turn; on offer again once it is back. */
   earlier: Discarded | null;
+  /**
+   * The folded record `after` was taken from, when it came from the shelf: put back as it was if
+   * that paper leaves the table again unchanged.
+   */
+  from?: ShelfFlake;
 }
 
 export interface AppState {
@@ -256,7 +266,11 @@ export interface AppState {
    * and no later flake takes its own. For an order kept from the dial.
    */
   keepBeside: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
-  /** Shows a shelf flake open at once, holding the visitor's own work aside. */
+  /**
+   * Shows a shelf flake open at once, holding the visitor's own work aside. A paper that was put
+   * away folded is never shown open: it takes the place of the paper on the table, to be cut, and
+   * that paper can be brought back as after a new sheet.
+   */
   openFlake: (id: string) => Promise<void>;
   /** Back to your paper: folds the shelf flake back and brings the visitor's own work. */
   closeFlake: () => void;
@@ -441,11 +455,15 @@ export const useStore = create<AppState>()((set, get) => ({
   foldedBack: () => {
     const state = get();
     if (state.mode !== 'folding') return;
+    const next = state.origin === 'work' ? {} : afterFolding(state);
     set({
-      ...(state.origin === 'work' ? {} : afterFolding(state)),
+      ...next,
       ...(state.origin === 'shared' ? {} : { toolNames: false }),
       mode: 'cutting',
     });
+    // Keep cutting made the shelf flake the work: the paper it displaced is put away.
+    if (state.own && next.history === state.history)
+      shelve(state.own, state.history, state.discarded);
   },
   makeYourOwn: () => {
     const { mode, origin, restored } = get();
@@ -479,7 +497,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ mode: 'opening' });
     let history: History | null = null;
     try {
-      history = await historyInSlices(flake.doc, [], {
+      history = await historyInSlices(flake.doc, flake.redo ?? [], {
         sliceMs: OPEN_REPLAY.sliceMs,
         abandonMs: Infinity,
       });
@@ -488,6 +506,24 @@ export const useStore = create<AppState>()((set, get) => ({
     }
     if (!history) {
       set({ mode: 'cutting', linkProblem: 'shelf' });
+      return;
+    }
+    if (flake.folded) {
+      const before = get().history;
+      const offer = get().discarded;
+      // Its own paper is on the table already: only the record is out of date.
+      const after = sameFlake(before.doc, history.doc) ? before : history;
+      set({
+        mode: 'cutting',
+        ...(after === before
+          ? {}
+          : {
+              history: after,
+              discarded: replacing('shelf', before, after, offer, flake),
+              revealedThisSession: false,
+            }),
+      });
+      shelve(before, after, offer);
       return;
     }
     set({
@@ -542,19 +578,22 @@ export const useStore = create<AppState>()((set, get) => ({
     if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
     if (mode === 'cutting') settleWork();
     const before = get().history;
+    const offer = get().discarded;
     const after = newHistory(n ?? before.doc.n, shape ?? startingShape(before.doc));
     set({
       ...dialOff(),
       history: after,
-      discarded: replacing('new', before, after, get().discarded),
+      discarded: replacing('new', before, after, offer),
       revealedThisSession: false,
     });
+    shelve(before, after, offer);
   },
   setNextShape: (shape) => set({ shapeChoice: { shape, over: get().history.papers[0]! } }),
   undoNew: () => {
     const { discarded, history } = get();
-    if (get().mode === 'cutting' && discarded && discarded.after === history)
-      set({ history: discarded.before, discarded: discarded.earlier });
+    if (get().mode !== 'cutting' || !discarded || discarded.after !== history) return;
+    set({ history: discarded.before, discarded: discarded.earlier });
+    shelve(history, discarded.before, discarded);
   },
   dismissNew: () => set({ discarded: null }),
   setHistory: (history) => set({ history }),
@@ -593,8 +632,67 @@ function settleWork(): void {
   const { history, discarded, settle } = useStore.getState();
   settle();
   const settled = useStore.getState().history;
-  if (settled !== history && discarded?.after === history)
-    useStore.setState({ discarded: { ...discarded, after: settled } });
+  if (settled !== history && discarded?.after === history) {
+    // With the cut it is no longer the paper of the folded record it may have come from.
+    const { by, before, earlier } = discarded;
+    useStore.setState({ discarded: { by, before, after: settled, earlier } });
+  }
+}
+
+/**
+ * The writes begun for replaced papers, one after another, how many are still to be made, and the
+ * shelf as it was read before the first of them.
+ */
+let shelving: Promise<void> = Promise.resolve();
+let shelvingLeft = 0;
+let shelfRead: ShelfFlake[] = [];
+
+/** Resolves once every write begun for a replaced paper has been made and the shelf read again. */
+export const shelved = (): Promise<void> => shelving;
+
+/**
+ * `after` has just taken the place of `before` on the table; `offer` is what was on offer until
+ * then. The paper that left is put away among the saved ones, folded, and the folded record of the
+ * paper that came is taken away (`putAway` and `takenBack` in `shelf.ts` are the rule). A paper
+ * that came from a folded record and leaves unchanged gets that record back as it was.
+ *
+ * `shelf` changes at once, so the next replacement reads it right; the writes follow one after
+ * another without being waited for, and the shelf is read again when the last is made, which
+ * shows what storage really holds if it refused (`write`). A browser that keeps nothing is left
+ * alone.
+ */
+function shelve(before: History, after: History, offer: Discarded | null): void {
+  const { shelf } = useStore.getState();
+  if (!shelf) return;
+  // A folded record of the paper that is on the table already is only out of date.
+  const made = before === after ? null : putAway(before, shelf, Date.now());
+  const was = offer?.after === before && offer.from?.id === made?.id ? offer.from : undefined;
+  const record = made && (was ?? made);
+  const back = takenBack(after, shelf);
+  if (!record && back === null) return;
+  const rest = shelf.filter((flake) => flake.id !== back);
+  const next = record ? [record, ...rest].toSorted((a, b) => b.createdAt - a.createdAt) : rest;
+  write(shelf, next, async () => {
+    if (record) await keepFlake(record, null);
+    if (back !== null) await removeFolded(back);
+  });
+}
+
+/**
+ * Shows the shelf as `next` at once and queues the write that makes it so behind the others.
+ * After the last of them the shelf is read again; when it cannot be read, it is shown as it was
+ * read before the first, so nothing that was not saved is shown as saved.
+ */
+function write(shelf: ShelfFlake[], next: ShelfFlake[], act: () => Promise<void>): void {
+  if (shelvingLeft === 0) shelfRead = shelf;
+  shelvingLeft += 1;
+  useStore.setState({ shelf: next });
+  shelving = shelving.then(act).then(async () => {
+    shelvingLeft -= 1;
+    if (shelvingLeft > 0) return;
+    const read = await loadFlakes();
+    if (shelvingLeft === 0) useStore.setState({ shelf: read ?? shelfRead });
+  });
 }
 
 /**
@@ -607,10 +705,12 @@ function replacing(
   before: History,
   after: History,
   discarded: Discarded | null,
+  from?: ShelfFlake,
 ): Discarded | null {
   const earlier = discarded?.after === before ? discarded : null;
-  if (hasWork(before)) return { by, before, after, earlier };
-  return earlier && { ...earlier, by, after };
+  const source = from ? { from } : {};
+  if (hasWork(before)) return { by, before, after, earlier, ...source };
+  return earlier && { by, before: earlier.before, after, earlier: earlier.earlier, ...source };
 }
 
 /**

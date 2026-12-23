@@ -49,7 +49,8 @@ export function connectShelf(snapshot: Snapshot): () => void {
     const { history } = state;
     if (!hasUserCuts(history)) return;
     const id = documentId(history.doc);
-    if (state.shelf?.some((flake) => flake.id === id && flake.thumb)) return;
+    // A folded record of this paper, left behind, is not the flake: its picture is of the wedge.
+    if (state.shelf?.some((flake) => flake.id === id && flake.thumb && !flake.folded)) return;
     waiting = { history, timer: setTimeout(keep, SHELF.pictureDelayMs) };
   });
   return () => {
