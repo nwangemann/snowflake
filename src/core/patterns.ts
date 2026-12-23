@@ -18,6 +18,7 @@ import {
   type Region,
 } from './paper.ts';
 import type { Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 /**
  * Every motif, in a fixed order. A share link stores a motif as its index here,
@@ -83,7 +84,7 @@ const MOTIF_SCALE: Record<Motif, number> = {
 function inPatch(patch: Patch, p: Vec2, margin: number): boolean {
   const dx = p[0] - patch.x;
   const dy = p[1] - patch.y;
-  if (patch.shape === 'circle') return Math.hypot(dx, dy) <= patch.size - margin;
+  if (patch.shape === 'circle') return hypot(dx, dy) <= patch.size - margin;
   return Math.abs(dx) <= patch.size - margin && Math.abs(dy) <= patch.size - margin;
 }
 

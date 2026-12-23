@@ -23,6 +23,7 @@ import {
   union,
 } from 'clipper2-ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export interface GridPoint {
   x: number;
@@ -142,7 +143,7 @@ function contactLength(ring: Ring, nx: number, ny: number): number {
     const p = ring[i]!;
     const q = ring[(i + 1) % ring.length]!;
     if (Math.abs(p.x * nx + p.y * ny) <= ON_EDGE && Math.abs(q.x * nx + q.y * ny) <= ON_EDGE) {
-      total += Math.hypot(q.x - p.x, q.y - p.y);
+      total += hypot(q.x - p.x, q.y - p.y);
     }
   }
   return total / GRID;
@@ -283,7 +284,7 @@ export function distanceToOutline(region: Region, p: Vec2): number {
       const vy = b.y - a.y;
       const l2 = vx * vx + vy * vy;
       const t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - a.x) * vx + (y - a.y) * vy) / l2));
-      best = Math.min(best, Math.hypot(x - a.x - vx * t, y - a.y - vy * t));
+      best = Math.min(best, hypot(x - a.x - vx * t, y - a.y - vy * t));
     }
   }
   return best / GRID;

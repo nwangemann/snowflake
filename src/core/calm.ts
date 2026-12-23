@@ -16,6 +16,7 @@ import type { CutSource } from './document.ts';
 import { GRID, type Region } from './paper.ts';
 import { sheetRim, type StartingShape } from './shapes.ts';
 import type { FoldPlan, SymmetryOrder, Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 /** The numbers the map is tuned by. */
 export interface CalmNumbers {
@@ -78,7 +79,7 @@ export function samplePoints(plan: FoldPlan, count: number): Float64Array {
     const p = w[i]!;
     const q = w[(i + 1) % w.length]!;
     area += (p[0] * q[1] - q[0] * p[1]) / 2;
-    reach = Math.max(reach, Math.hypot(p[0], p[1]));
+    reach = Math.max(reach, hypot(p[0], p[1]));
   }
   const rowGap = Math.sqrt(3) / 2;
   const step = Math.sqrt(area / (count * rowGap));
@@ -126,7 +127,7 @@ export function paperOutline(
   const rim = sheetRim(plan, shape);
   const onRim = (x: number, y: number): boolean => {
     const angle = Math.min(plan.omega, Math.max(0, Math.atan2(y, x)));
-    return Math.abs(Math.hypot(x, y) - rim(angle)) < onSheet;
+    return Math.abs(hypot(x, y) - rim(angle)) < onSheet;
   };
   let count = 0;
   for (const ring of paper) {
@@ -135,7 +136,7 @@ export function paperOutline(
       const ay = ring[j]!.y / GRID;
       const bx = ring[i]!.x / GRID;
       const by = ring[i]!.y / GRID;
-      if (Math.hypot(bx - ax, by - ay) < EPS) continue;
+      if (hypot(bx - ax, by - ay) < EPS) continue;
       let kind: number = EDGE.cut;
       if (Math.abs(ay) < onSheet && Math.abs(by) < onSheet) kind = EDGE.foldA;
       else if (Math.abs(cb * ay - sb * ax) < onSheet && Math.abs(cb * by - sb * bx) < onSheet)
@@ -187,7 +188,7 @@ export function clearance(outline: Outline, p: Vec2, mask: number): number {
 function recency(x: number, y: number, recent: readonly Vec2[], numbers: CalmNumbers): number {
   let factor = 1;
   for (const c of recent) {
-    const near = Math.min(1, Math.hypot(x - c[0], y - c[1]) / numbers.recentReach);
+    const near = Math.min(1, hypot(x - c[0], y - c[1]) / numbers.recentReach);
     factor *= numbers.recentFloor + (1 - numbers.recentFloor) * near;
   }
   return factor;
@@ -318,7 +319,7 @@ export function rimLength(outline: Outline): number {
   let total = 0;
   for (let k = 0; k < count; k++) {
     if (kinds[k]! & EDGE.rim)
-      total += Math.hypot(s[k * 4 + 2]! - s[k * 4]!, s[k * 4 + 3]! - s[k * 4 + 1]!);
+      total += hypot(s[k * 4 + 2]! - s[k * 4]!, s[k * 4 + 3]! - s[k * 4 + 1]!);
   }
   return total;
 }
@@ -337,8 +338,8 @@ function foldRuns(outline: Outline, fold: number, gap: number): [number, number]
   const parts: [number, number][] = [];
   for (let k = 0; k < count; k++) {
     if (!(kinds[k]! & fold)) continue;
-    const a = Math.hypot(s[k * 4]!, s[k * 4 + 1]!);
-    const b = Math.hypot(s[k * 4 + 2]!, s[k * 4 + 3]!);
+    const a = hypot(s[k * 4]!, s[k * 4 + 1]!);
+    const b = hypot(s[k * 4 + 2]!, s[k * 4 + 3]!);
     parts.push([Math.min(a, b), Math.max(a, b)]);
   }
   parts.sort((p, q) => p[0] - q[0]);
@@ -436,7 +437,7 @@ export function cutSpread(
     const ay = s[k * 4 + 1]!;
     const vx = s[k * 4 + 2]! - ax;
     const vy = s[k * 4 + 3]! - ay;
-    const length = Math.hypot(vx, vy);
+    const length = hypot(vx, vy);
     const pieces = Math.max(1, Math.ceil(length / step));
     for (let i = 0; i < pieces; i++) {
       const t = (i + 0.5) / pieces;
@@ -457,7 +458,7 @@ export function bandOf(
   bands: number,
 ): number {
   const angle = Math.min(omega, Math.max(0, Math.atan2(y, x)));
-  const share = Math.hypot(x, y) / rim(angle);
+  const share = hypot(x, y) / rim(angle);
   return Math.min(bands - 1, Math.max(0, Math.floor(share * bands)));
 }
 

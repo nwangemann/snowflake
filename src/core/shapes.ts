@@ -18,6 +18,7 @@
 import { EPS } from './constants.ts';
 import { QUANT, quantise, type CutSource, type FlakeDocument } from './document.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export type StartingShape = 'plain' | 'round' | 'pointed';
 
@@ -62,7 +63,7 @@ function inradius(plan: FoldPlan): number {
     const ex = b[0] - a[0];
     const ey = b[1] - a[1];
     const t = Math.min(1, Math.max(0, -(a[0] * ex + a[1] * ey) / (ex * ex + ey * ey)));
-    least = Math.min(least, Math.hypot(a[0] + ex * t, a[1] + ey * t));
+    least = Math.min(least, hypot(a[0] + ex * t, a[1] + ey * t));
   }
   return least;
 }
@@ -91,7 +92,7 @@ function pointedOutline(plan: FoldPlan): Vec2[] {
   const p = innerCorner(plan);
   const dx = p[0] - tip[0];
   const dy = p[1] - tip[1];
-  const length = Math.hypot(dx, dy);
+  const length = hypot(dx, dy);
   return [
     tip,
     [tip[0] * SHAPES.outside, tip[1] * SHAPES.outside],
@@ -202,19 +203,19 @@ export function sheetMarks(plan: FoldPlan, shape: StartingShape): SheetMarks {
   if (shape === 'round') {
     const reach = inradius(plan);
     const out = polar(1, plan.omega / 2);
-    const far = Math.hypot(m[0], m[1]);
+    const far = hypot(m[0], m[1]);
     const bEnd: Vec2 = [(m[0] / far) * reach, (m[1] / far) * reach];
     return { aEnd: [reach, 0], bEnd, rim: [out[0] * reach, out[1] * reach], out };
   }
   const bEnd = shape === 'pointed' ? innerCorner(plan) : m;
   const rim: Vec2 = [(tip[0] + bEnd[0]) / 2, (tip[1] + bEnd[1]) / 2];
   if (shape === 'plain') {
-    const far = Math.hypot(rim[0], rim[1]);
+    const far = hypot(rim[0], rim[1]);
     return { aEnd: tip, bEnd, rim, out: [rim[0] / far, rim[1] / far] };
   }
   const dx = bEnd[0] - tip[0];
   const dy = bEnd[1] - tip[1];
-  const length = Math.hypot(dx, dy);
+  const length = hypot(dx, dy);
   // The rim runs counter-clockwise from A to B, so its right-hand side is outside.
   return { aEnd: tip, bEnd, rim, out: [dy / length, -dx / length] };
 }

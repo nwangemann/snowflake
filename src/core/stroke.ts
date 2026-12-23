@@ -11,6 +11,7 @@ import {
   type Region,
 } from './paper.ts';
 import type { Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export type StrokeMode = 'exact' | 'smooth';
 
@@ -34,11 +35,11 @@ function outwardTangent(path: readonly Vec2[], atStart: boolean, span: number): 
   let other = end;
   for (let k = 1; k < path.length; k++) {
     other = atStart ? path[k]! : path[path.length - 1 - k]!;
-    if (Math.hypot(end[0] - other[0], end[1] - other[1]) >= span) break;
+    if (hypot(end[0] - other[0], end[1] - other[1]) >= span) break;
   }
   const dx = end[0] - other[0];
   const dy = end[1] - other[1];
-  const l = Math.hypot(dx, dy) || 1;
+  const l = hypot(dx, dy) || 1;
   return [dx / l, dy / l];
 }
 

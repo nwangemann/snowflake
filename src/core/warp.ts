@@ -51,6 +51,7 @@ import { PATTERN } from './patterns.ts';
 import { sheetRim, shapeSource, startingShape, type StartingShape } from './shapes.ts';
 import { STAMP_LIMITS } from './stamps.ts';
 import { foldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export const WARP = {
   /** A scissors segment longer than this (paper units) is divided before it is bent. */
@@ -86,7 +87,7 @@ function bend(from: SymmetryOrder, to: SymmetryOrder, shape: StartingShape): Ben
     point: ([x, y]) => {
       const t = angle(x, y);
       const within = inside(t);
-      const r = (Math.hypot(x, y) * newRim(within * ratio)) / oldRim(within);
+      const r = (hypot(x, y) * newRim(within * ratio)) / oldRim(within);
       return [r * Math.cos(t * ratio), r * Math.sin(t * ratio)];
     },
   };
@@ -99,7 +100,7 @@ function subdivide(points: readonly Vec2[], closed: boolean): Vec2[] {
   for (let i = 0; i < last; i++) {
     const a = points[i]!;
     const b = points[(i + 1) % points.length]!;
-    const parts = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / WARP.maxSegment));
+    const parts = Math.max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / WARP.maxSegment));
     for (let k = 0; k < parts; k++) {
       const t = k / parts;
       out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);

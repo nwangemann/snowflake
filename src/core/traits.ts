@@ -11,6 +11,7 @@ import type { FlakeDocument } from './document.ts';
 import { GRID, MIN_CONTACT, ON_EDGE, regionArea, sheetRegion } from './paper.ts';
 import type { Region } from './paper.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export interface Traits {
   /** The points of the flake: its fold order. */
@@ -39,8 +40,8 @@ function contact(paper: Region, [nx, ny]: Vec2): { runs: number; centre: boolean
       if (lies[i]) {
         const p = ring[i]!;
         const q = ring[(i + 1) % ring.length]!;
-        length += Math.hypot(q.x - p.x, q.y - p.y);
-        tip ||= Math.min(Math.hypot(p.x, p.y), Math.hypot(q.x, q.y)) <= ON_EDGE;
+        length += hypot(q.x - p.x, q.y - p.y);
+        tip ||= Math.min(hypot(p.x, p.y), hypot(q.x, q.y)) <= ON_EDGE;
         continue;
       }
       if (length >= MIN_CONTACT * GRID) {

@@ -81,6 +81,7 @@ import {
   type StampPlacement,
 } from './stamps.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 /** The kinds of cut Surprise makes. */
 export const SURPRISE_KINDS = ['interior', 'edge', 'notch', 'trim', 'pattern', 'row'] as const;
@@ -417,7 +418,7 @@ function unitReach(id: StampId): number {
   let far = reaches.get(id);
   if (far !== undefined) return far;
   far = 0;
-  for (const p of stampOutline(id)) far = Math.max(far, Math.hypot(p[0], p[1]));
+  for (const p of stampOutline(id)) far = Math.max(far, hypot(p[0], p[1]));
   reaches.set(id, far);
   return far;
 }
@@ -573,7 +574,7 @@ function notchCandidate(aim: Aim, random: Random): Candidate | null {
   const depth = Math.min(between(random, SURPRISE.notchDepth), clear);
   if (depth < SURPRISE.notchFloor) return null;
   const width = Math.min(depth * between(random, SURPRISE.notchWidth), clear * 2);
-  const x0 = Math.hypot(anchor.at[0], anchor.at[1]) - width / 2;
+  const x0 = hypot(anchor.at[0], anchor.at[1]) - width / 2;
   const x1 = x0 + width;
   const out = SURPRISE.overshoot;
   const path: Vec2[] = [[x0, -out]];
@@ -606,8 +607,8 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
   // The stroke stays clear of the cuts round the corner.
   const clear = reachIn(aim.stage, aim.corner.room);
   const { aEnd, bEnd } = sheetMarks(aim.plan, aim.shape);
-  const far = Math.hypot(at[0], at[1]);
-  const rimLength = Math.hypot(aEnd[0] - bEnd[0], aEnd[1] - bEnd[1]);
+  const far = hypot(at[0], at[1]);
+  const rimLength = hypot(aEnd[0] - bEnd[0], aEnd[1] - bEnd[1]);
   const reach = (side: number): number =>
     Math.min(between(random, SURPRISE.trimReach), side * SURPRISE.trimSide, clear);
   const alongFold = reach(far);
@@ -622,7 +623,7 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
   // Carry both ends a little past the paper's edge so the line cuts clean through.
   const dx = q[0] - p[0];
   const dy = q[1] - p[1];
-  const l = Math.hypot(dx, dy);
+  const l = hypot(dx, dy);
   if (l < EPS) return null;
   const e = SURPRISE.overshoot;
   const ux = (dx / l) * e;
@@ -633,7 +634,7 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
     const bulge = l * SURPRISE.trimBulge;
     const mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const toward: Vec2 = sub(at, mid);
-    const tl = Math.hypot(toward[0], toward[1]) || 1;
+    const tl = hypot(toward[0], toward[1]) || 1;
     for (let i = 1; i < SURPRISE.arcPoints; i++) {
       const t = i / SURPRISE.arcPoints;
       const k = Math.sin(t * Math.PI) * bulge;
@@ -758,7 +759,7 @@ function rowSpots(
     if (share < range[0] || share > range[1]) continue;
     const reach = from.size * unitReach(from.stamp) * Math.max(1, from.stretch);
     const step = rowStep(from.stamp, from.size);
-    const radius = Math.hypot(from.x, from.y);
+    const radius = hypot(from.x, from.y);
     const angle = Math.atan2(from.y, from.x);
     // A chord of `step` at this radius; too near the centre there is no such turn.
     const turn = step < radius * 2 ? 2 * Math.asin(step / (radius * 2)) : null;
@@ -844,8 +845,8 @@ function cornerNear(
   target: Vec2,
 ): Aim['corner'] {
   const { aEnd, bEnd } = sheetMarks(plan, shape);
-  const toA = Math.hypot(target[0] - aEnd[0], target[1] - aEnd[1]);
-  const toB = Math.hypot(target[0] - bEnd[0], target[1] - bEnd[1]);
+  const toA = hypot(target[0] - aEnd[0], target[1] - aEnd[1]);
+  const toB = hypot(target[0] - bEnd[0], target[1] - bEnd[1]);
   const atA = toA <= toB;
   const at = atA ? aEnd : bEnd;
   if (Math.min(toA, toB) > SURPRISE.trimReach[1]) return null;
@@ -920,14 +921,14 @@ function carriesOn(placement: StampPlacement, earlier: readonly StampPlacement[]
     (from) =>
       from.stamp === placement.stamp &&
       Math.abs(from.size - placement.size) < same &&
-      Math.abs(Math.hypot(from.x - placement.x, from.y - placement.y) - step) < same,
+      Math.abs(hypot(from.x - placement.x, from.y - placement.y) - step) < same,
   );
 }
 
 /** How far a point lies from the sheet's rim, along its ray from the centre. */
 function offRim(plan: FoldPlan, shape: StartingShape, at: Vec2): number {
   const angle = Math.min(plan.omega, Math.max(0, Math.atan2(at[1], at[0])));
-  return Math.abs(Math.hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
+  return Math.abs(hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
 }
 
 /** True when a cut of this kind is in the sheet's rim: a trim, or a stamp hung on the rim. */

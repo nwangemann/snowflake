@@ -4,6 +4,7 @@
 // current zoom), so the result feels the same at every zoom.
 
 import type { Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export type FitKind =
   'line' | 'arc' | 'curve' | 'corners' | 'circle' | 'ellipse' | 'polygon' | 'freehand';
@@ -55,7 +56,7 @@ export const FIT = {
 // ------------------------------------------------------------ small helpers
 
 const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
-const dist = (a: Vec2, b: Vec2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const dist = (a: Vec2, b: Vec2): number => hypot(a[0] - b[0], a[1] - b[1]);
 
 export function pathLength(pts: readonly Vec2[], closed = false): number {
   let total = 0;
@@ -94,7 +95,7 @@ function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const vy = b[1] - a[1];
   const l2 = vx * vx + vy * vy;
   const t = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2));
-  return Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vy * t);
+  return hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vy * t);
 }
 
 function distToPath(p: Vec2, path: readonly Vec2[], closed: boolean): number {
@@ -175,7 +176,7 @@ function bestArc(stroke: readonly Vec2[], tolerance: number): { points: Vec2[]; 
     const k = s - Math.sign(s) * radius;
     const cx = mx + nx * k;
     const cy = my + ny * k;
-    for (const p of stroke) sum += (Math.hypot(p[0] - cx, p[1] - cy) - radius) ** 2;
+    for (const p of stroke) sum += (hypot(p[0] - cx, p[1] - cy) - radius) ** 2;
     return sum;
   };
   // Coarse scan, then golden-section refinement round the best sample.
@@ -389,7 +390,7 @@ function ellipse(
   syy /= stroke.length;
   const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
   const mean = (sxx + syy) / 2;
-  const diff = Math.hypot((sxx - syy) / 2, sxy);
+  const diff = hypot((sxx - syy) / 2, sxy);
   // Points spread evenly round an ellipse have variance a²/2 along each axis.
   let ra = Math.sqrt(2 * (mean + diff));
   let rb = Math.sqrt(2 * Math.max(mean - diff, 1e-12));

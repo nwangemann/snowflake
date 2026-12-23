@@ -1,7 +1,7 @@
 // Lines and segments.
 import { EPS } from '../constants.ts';
 import type { Line, Vec2 } from './types.ts';
-import { add, cross, dot, normalize, scale, sub } from './vec.ts';
+import { add, cross, dot, hypot, normalize, scale, sub } from './vec.ts';
 
 /** The directed line from `a` toward `b`. */
 export function lineThrough(a: Vec2, b: Vec2): Line {
@@ -51,7 +51,7 @@ export type Segment = readonly [Vec2, Vec2];
 export function segmentOverlap(s1: Segment, s2: Segment): Segment | null {
   const [a, b] = s1;
   const l = sub(b, a);
-  const length = Math.hypot(l[0], l[1]);
+  const length = hypot(l[0], l[1]);
   if (length < EPS) return null;
   const d: Vec2 = [l[0] / length, l[1] / length];
   const base: Line = { p: a, d };

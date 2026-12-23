@@ -4,6 +4,7 @@
 
 import { toRings, unfold, type Region } from './paper.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
+import { hypot } from './geom/vec.ts';
 
 export const DRAWING = {
   /** Half the drawing's side, in paper units: the sheet reaches 1, the rest is margin. */
@@ -103,7 +104,7 @@ export function foldLines(plan: FoldPlan): FoldLine[] {
   const sizes = plan.accordions.map((m) => (size /= m));
   return Array.from({ length: plan.layers }, (_, k) => {
     // Even rays are copies of the wedge's edge A, odd ones of its edge B.
-    const reach = Math.hypot(...plan.wedge[k % 2 === 0 ? 1 : 2]!);
+    const reach = hypot(...plan.wedge[k % 2 === 0 ? 1 : 2]!);
     const angle = k * plan.omega;
     return {
       end: [reach * Math.cos(angle), reach * Math.sin(angle)],
@@ -116,7 +117,7 @@ export function foldLines(plan: FoldPlan): FoldLine[] {
 function onSide(plan: FoldPlan, p: Vec2, q: Vec2): boolean {
   return plan.wedge.some((a, i) => {
     const b = plan.wedge[(i + 1) % plan.wedge.length]!;
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const length = hypot(b[0] - a[0], b[1] - a[1]);
     const off = (r: Vec2): number =>
       Math.abs((b[0] - a[0]) * (r[1] - a[1]) - (b[1] - a[1]) * (r[0] - a[0])) / length;
     return off(p) <= DRAWING.sideTolerance && off(q) <= DRAWING.sideTolerance;
