@@ -1,12 +1,13 @@
 // Save picture (S9.1): the open flake, drawn face-on by the stage, over a freshly painted window
-// backdrop at the picture's size, with the flake's name and number in the lower left, and with
-// its twin behind it when the twin is on show. The PNG
-// goes to the share sheet as a file where the platform can share files, else it is downloaded.
+// backdrop at the picture's size, with the flake's label in the lower left (its name in the
+// display serif and its catalog line in small capitals, as on the card), and with its twin behind
+// it when the twin is on show. The PNG goes to the share sheet as a file where the platform can
+// share files, else it is downloaded.
 
 import { flakeSvg } from '../core/drawing.ts';
 import type { Region } from '../core/paper.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
-import { colors, print } from '../design/tokens.ts';
+import { colors, nameType, print } from '../design/tokens.ts';
 import { DEFAULT_BACKDROP, paintBackdrop, type BackdropState } from '../scene/backdrop.ts';
 import { OPEN_SPIN, REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
 import { PICTURE } from './constants.ts';
@@ -43,10 +44,89 @@ export function flakeFileName(name: string, extension: 'png' | 'svg'): string {
   return `${PICTURE.filePrefix}${kebab || 'flake'}.${extension}`;
 }
 
+/** The interface face, as the page sets it. */
+const INTERFACE_FACE = 'system-ui, sans-serif';
+
+/** The width of `text` with `tracking` pixels after each letter but the last. */
+function trackedWidth(ctx: CanvasRenderingContext2D, text: string, tracking: number): number {
+  return ctx.measureText(text).width + tracking * Math.max(0, text.length - 1);
+}
+
+/** Draws `text` from `x` letter by letter, `tracking` pixels apart (canvas letter spacing is new). */
+function fillTracked(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  tracking: number,
+): void {
+  let at = x;
+  for (const letter of text) {
+    ctx.fillText(letter, at, y);
+    at += ctx.measureText(letter).width + tracking;
+  }
+}
+
+/**
+ * The label in the lower left of a picture: the name in the display serif, in the paper's white,
+ * and the catalog line ("NO. 48,213": capitals, since a canvas has no small capitals everywhere)
+ * in `inkSoft`, under the name or after it as `PICTURE.label` says for the size.
+ */
+function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  size: PictureSize,
+  name: string,
+  label: string,
+): void {
+  const { width, height } = PICTURE[size];
+  const { nameWeight, tracking, leading, gap } = PICTURE.label;
+  const { nameShare, catalogShare, under, lift } = PICTURE.label[size];
+  const inset = Math.round(Math.min(width, height) * PICTURE.insetShare);
+  const catalog = label.toUpperCase();
+  const fonts = (shrink: number) => {
+    const namePx = height * nameShare * shrink;
+    const catalogPx = height * catalogShare * shrink;
+    return {
+      namePx,
+      catalogPx,
+      name: `${nameWeight} ${namePx}px ${nameType.family}`,
+      catalog: `${catalogPx}px ${INTERFACE_FACE}`,
+    };
+  };
+  const measure = (shrink: number) => {
+    const type = fonts(shrink);
+    ctx.font = type.name;
+    const nameWidth = ctx.measureText(name).width;
+    ctx.font = type.catalog;
+    const catalogWidth = trackedWidth(ctx, catalog, type.catalogPx * tracking);
+    const across = under
+      ? Math.max(nameWidth, catalogWidth)
+      : nameWidth + type.namePx * gap + catalogWidth;
+    return { type, nameWidth, across };
+  };
+  const room = width - 2 * inset;
+  const full = measure(1);
+  const { type, nameWidth } = full.across > room ? measure(room / full.across) : full;
+  const base = height - inset - Math.round(height * lift);
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = type.name;
+  ctx.fillStyle = colors.paper;
+  ctx.fillText(name, inset, under ? base - type.catalogPx * leading : base);
+  ctx.font = type.catalog;
+  ctx.fillStyle = colors.inkSoft;
+  fillTracked(
+    ctx,
+    catalog,
+    under ? inset : inset + nameWidth + type.namePx * gap,
+    base,
+    type.catalogPx * tracking,
+  );
+}
+
 /**
  * The picture as a canvas: the backdrop painted as on a screen whose shorter side is
  * SNAPSHOT.shortCss CSS pixels (so its grain and snow keep their size), the flake over it, and
- * "<name> · No. <number>" in `inkSoft`. Null when the stage could not draw.
+ * its label (`drawLabel`). Null when the stage could not draw.
  */
 export function composePicture(
   snapshot: Snapshot,
@@ -70,12 +150,7 @@ export function composePicture(
   paintBackdrop(ctx, width / scale, height / scale, WINDOW_BACKDROP, time);
   ctx.restore();
   ctx.drawImage(flake, 0, 0);
-  const text = Math.round(height * PICTURE.textShare);
-  const inset = Math.round(Math.min(width, height) * PICTURE.insetShare);
-  ctx.font = `${text}px system-ui, sans-serif`;
-  ctx.fillStyle = colors.inkSoft;
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`${name} · ${label}`, inset, height - inset);
+  drawLabel(ctx, size, name, label);
   return canvas;
 }
 

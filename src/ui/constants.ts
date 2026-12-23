@@ -411,16 +411,31 @@ export const PRINT = {
 } as const;
 
 /**
- * Save picture (S9.1): the square picture and the phone wallpaper, in pixels; the name and number
- * in the lower left at `textShare` of the picture's height, `insetShare` of its shorter side in
- * from the left and bottom edges; the file name's start; the menu item for the wallpaper; and what
- * the card says when no picture could be made.
+ * Save picture (S9.1): the square picture and the phone wallpaper, in pixels; the file name's
+ * start; the menu item for the wallpaper; and what the card says when no picture could be made.
+ *
+ * `label` is the snowflake's label in the lower left, `insetShare` of the shorter side in from
+ * the left and bottom edges: the name in the display serif at `nameShare` of the picture's height,
+ * and the catalog line in capitals of the interface face at `catalogShare`, its letters set
+ * `tracking` of their size apart. In the square picture the catalog line stands under the name,
+ * `leading` of its own size from baseline to baseline. In the wallpaper it follows the name on
+ * one baseline, `gap` of the name's size after it, and the baseline is `lift` of the height above
+ * the inset (a serif's tails hang lower than the interface face's), so the label keeps to the low
+ * strip between a phone's home bar and the buttons of its lock screen. A name too long for the picture's width
+ * between the insets is set smaller, with its catalog line.
  */
 export const PICTURE = {
   square: { width: 2048, height: 2048 },
   wallpaper: { width: 1290, height: 2796 },
-  textShare: 0.03,
   insetShare: 0.05,
+  label: {
+    square: { nameShare: 0.032, catalogShare: 0.015, under: true, lift: 0 },
+    wallpaper: { nameShare: 0.03, catalogShare: 0.0125, under: false, lift: 0.002 },
+    nameWeight: 500,
+    tracking: 0.12,
+    leading: 1.9,
+    gap: 0.4,
+  },
   filePrefix: 'snowflake-',
   wallpaperLabel: 'Save wallpaper',
   failed: 'The picture could not be made.',
