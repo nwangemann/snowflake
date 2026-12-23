@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type Ref,
+} from 'react';
 import { flushSync } from 'react-dom';
 import type { Place } from '../core/drawing.ts';
 import type { Area } from '../scene/view.ts';
@@ -122,22 +130,25 @@ export function Menu({
   useEffect(() => {
     if (chromeHidden) dialog.current?.close();
   }, [chromeHidden]);
-  // The panel's box as it is laid out, whatever its fade is doing, at every change of its size.
+  // The panel's box as it is laid out, whatever its fade is doing.
+  const report = useCallback(() => {
+    const panel = dialog.current;
+    if (!panel?.open) return;
+    room({
+      x: panel.offsetLeft,
+      y: panel.offsetTop,
+      width: panel.offsetWidth,
+      height: panel.offsetHeight,
+    });
+  }, [room]);
+  // At every change of its size.
   useEffect(() => {
     const panel = dialog.current;
     if (!panel) return;
-    const observer = new ResizeObserver(() => {
-      if (!panel.open) return;
-      room({
-        x: panel.offsetLeft,
-        y: panel.offsetTop,
-        width: panel.offsetWidth,
-        height: panel.offsetHeight,
-      });
-    });
+    const observer = new ResizeObserver(report);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [room]);
+  }, [report]);
   const close = () => {
     room(null);
     dialog.current?.close();
@@ -154,6 +165,8 @@ export function Menu({
     flushSync(() => setView('home'));
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
+    // Opened again while it was still fading out, its size has not changed: said here.
+    report();
     moveFocus(firstTile.current);
     if (!shown.current && firstTile.current) playFan(firstTile.current);
     shown.current = true;

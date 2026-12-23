@@ -630,8 +630,8 @@ button[data-quiet]:focus-visible {
 /* The menu: a modal panel at the top left, one column that scrolls when the screen is too short for
    it. On a phone held upright it is a sheet across the screen under the top bar; on anything wider
    it widens and rises with the window, with no step at any width (MENU_PANEL in
-   src/scene/layout.ts). Its padding and its border come to 12 px, which leaves five tiles of 64 px
-   across 360, and of 88 px across the 480 of a wide screen. */
+   src/scene/layout.ts). Its padding and its border come to 12 px, which leaves five tiles of 66.8 px
+   across the 374 of a phone 390 wide, and of 88 px across the 480 of a wide screen. */
 .menu {
   --menu-top: calc(var(--safe-top) + 8px);
 

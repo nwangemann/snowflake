@@ -108,12 +108,13 @@ export function createMenuRoom(port: MenuRoomPort): MenuRoom {
         return;
       }
       if (!frame || !view || !port.steady()) return;
-      // Only a view that is at home, or away from it on the panel's account, is moved.
-      if (!aside && !isHome(frame, view)) return;
+      // Only a view that is at home, or away from it on the panel's account, is moved: one on its
+      // way home from a panel just closed is the panel's still, and goes aside from where it is.
+      if (!aside && !move && !isHome(frame, view)) return;
       panel = next;
       const to = viewAside(frame, next);
       const away = !near(frame, frame.home, to);
-      if (away || aside) go(to);
+      if (away || aside || move) go(to);
       aside = away;
     },
     resting: () => (move ? { ...move.to } : null),
