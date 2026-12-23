@@ -194,7 +194,7 @@ function middleOf(source: CutSource): Vec2 {
   const points: Vec2[] =
     source.tool === 'scissors'
       ? source.points.map((p): Vec2 => [p[0], p[1]])
-      : source.spec.patches.map((p): Vec2 => [p.x, p.y]);
+      : (source.spec.patches ?? []).map((p): Vec2 => [p.x, p.y]);
   return [
     points.reduce((sum, p) => sum + p[0], 0) / points.length,
     points.reduce((sum, p) => sum + p[1], 0) / points.length,
@@ -433,7 +433,7 @@ describe('chooseSurprise', () => {
           if (typeof found === 'string') continue;
           if (found.kind === 'pattern') {
             patterns++;
-            const holes = toRings(removalOf(found.source, paper));
+            const holes = toRings(removalOf(found.source, paper, history.plan));
             const { bridge } = SURPRISE.guards;
             expect(bridgeWithin(holes, bridge)).toBeGreaterThanOrEqual(bridge);
           }

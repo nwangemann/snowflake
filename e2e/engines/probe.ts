@@ -2,6 +2,9 @@
 //
 // A paper is replayed from its document, and the replay passes through each engine's own
 // `Math.sin`, `Math.cos`, `Math.atan2` and `Math.acos` before a point is rounded to the grid.
+// A decoration is worked out from the paper before it, so whatever an engine did to that paper
+// (the sheet, every cut, the pieces counted for its guards) decides where its holes go: the
+// decorated papers here are replayed whole, from the sheet to the last decoration.
 // The engines do not agree to the last digit, so a paper could in principle differ between the
 // phone that made a link and the laptop that opens it. `probe` walks every such path and
 // returns one short value for each; `engines.spec.ts` runs it in Node and in the browser and
@@ -12,8 +15,20 @@
 import { LINK_FIXTURES } from '../../src/core/codec.fixtures.ts';
 import { decode, encode } from '../../src/core/codec.ts';
 import {
+  DECOR_LATTICES,
+  DECOR_STYLE,
+  DECOR_STYLES,
+  type DecorStyle,
+} from '../../src/core/decor.ts';
+import {
+  QUANT,
+  SOURCE_LIMITS,
+  depthSteps,
   quantise,
   replayDocument,
+  validateDocument,
+  workOf,
+  workOfCut,
   type CutSource,
   type FlakeDocument,
 } from '../../src/core/document.ts';
@@ -56,6 +71,23 @@ const SWEEP = {
     /** How far out the one patch sits, on the wedge's middle line. */
     reach: 0.5,
     size: { from: 0.08, step: 0.04, count: 4 },
+  },
+  decor: {
+    /**
+     * Amounts in steps of 1/256, odd ones: an odd step puts sizes and places half way between
+     * two grid steps more often than an even one. The fills take every one of them.
+     */
+    amounts: [1, 19, 37, 55, 73, 91, 109, 127, 145, 163, 181, 199, 217, 235, 255],
+    /** A row's amounts walk the list with this stride, and its depths its range in this many parts. */
+    amountStride: 4,
+    depthParts: 5,
+    /** Asks of each place on each starting shape. */
+    asks: 3,
+  },
+  work: {
+    /** A pattern's work at every this many steps of density and of patch size. */
+    densityStride: 7,
+    sizeStride: 53,
   },
   surprise: {
     /** Seeded papers of each order and starting shape. */
@@ -159,6 +191,45 @@ export function surpriseDocuments(): FlakeDocument[] {
   return docs;
 }
 
+/** A decoration of the whole sheet, from an amount in ratio steps and a depth in length steps. */
+function decoration(
+  style: DecorStyle,
+  where: (typeof DECOR_STYLE)[DecorStyle]['places'][number],
+  amountSteps: number,
+  depth: number,
+  lattice?: (typeof DECOR_LATTICES)[number],
+): CutSource {
+  return quantise({
+    tool: 'decor',
+    spec: {
+      style,
+      where,
+      amount: amountSteps / QUANT.ratio,
+      depth: depth / QUANT.length,
+      ...(lattice ? { lattice } : {}),
+    },
+    keep: 0,
+  });
+}
+
+/** The i-th of a style's depths, in length steps: its range walked end to end, both ends included. */
+function depthAt(style: DecorStyle, i: number): number {
+  const [least, greatest] = depthSteps(style);
+  const part = i % (SWEEP.decor.depthParts + 1);
+  return least + Math.floor(((greatest - least) * part) / SWEEP.decor.depthParts);
+}
+
+/** The i-th of the odd amounts, in ratio steps. */
+const amountAt = (i: number): number =>
+  SWEEP.decor.amounts[(i * SWEEP.decor.amountStride) % SWEEP.decor.amounts.length]!;
+
+/** The document with these cuts after its own, checked as a document read from outside is. */
+function wearing(doc: FlakeDocument, more: CutSource[]): FlakeDocument {
+  const valid = validateDocument({ version: 1, n: doc.n, cuts: [...doc.cuts, ...more] });
+  if (!valid) throw new Error('the probe built a document that is not valid');
+  return valid;
+}
+
 /** One value for each thing an engine could get wrong, keyed by what it covers. */
 export async function probe(docs: readonly FlakeDocument[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -259,6 +330,100 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
       out[`pattern:${n}:${motif}`] = fold(hashes);
     }
   }
+
+  // A fill on every starting shape at every order, on each lattice, at every odd amount.
+  for (const n of ALL_ORDERS) {
+    for (const lattice of DECOR_LATTICES) {
+      let hashes = '';
+      for (const shape of STARTING_SHAPES) {
+        const sheet = newHistory(n, shape).doc;
+        for (const amount of SWEEP.decor.amounts)
+          hashes += paperHash(
+            lastPaper(wearing(sheet, [decoration('graded', 'open', amount, 0, lattice)])),
+          );
+      }
+      out[`fill:${n}:${lattice}`] = fold(hashes);
+    }
+  }
+
+  // Every other style on every starting shape at every order: each place it goes, at amounts
+  // and depths walked across their ranges.
+  let rowIndex = 0;
+  for (const n of ALL_ORDERS) {
+    for (const style of DECOR_STYLES) {
+      if (style === 'graded') continue;
+      let hashes = '';
+      for (const shape of STARTING_SHAPES) {
+        const sheet = newHistory(n, shape).doc;
+        for (const where of DECOR_STYLE[style].places) {
+          for (let ask = 0; ask < SWEEP.decor.asks; ask++) {
+            rowIndex++;
+            const source = decoration(style, where, amountAt(rowIndex), depthAt(style, rowIndex));
+            hashes += paperHash(lastPaper(wearing(sheet, [source])));
+          }
+        }
+      }
+      out[`decor:${n}:${style}`] = fold(hashes);
+    }
+  }
+
+  // Papers of many cuts wearing one decoration after another: a border, an edge, a second
+  // border inside the first and a fill, each worked out from the paper the one before left.
+  // Replayed whole, so the sheet, every cut and every guard are this engine's own.
+  docs.forEach((doc, i) => {
+    const border = i % 2 === 0 ? 'beads' : 'echo';
+    const inner = i % 2 === 0 ? 'echo' : 'beads';
+    const places = DECOR_STYLE[border].places;
+    const worn = wearing(doc, [
+      decoration(border, places[i % places.length]!, amountAt(i), depthAt(border, i)),
+      decoration('scallops', 'rim', amountAt(i + 1), depthAt('scallops', i)),
+      decoration(inner, places[(i + 1) % places.length]!, amountAt(i + 2), depthAt(inner, i + 3)),
+      decoration('graded', 'open', amountAt(i + 3), 0, DECOR_LATTICES[i % DECOR_LATTICES.length]),
+    ]);
+    const { plan, papers } = replayDocument(worn);
+    const paper = papers.at(-1)!;
+    out[`worn:${i}`] = [
+      papers
+        .slice(doc.cuts.length + 1)
+        .map(paperHash)
+        .join(','),
+      paperHash(unfold(plan, paper)),
+      documentId(worn),
+      nameOf(worn).name,
+      JSON.stringify(traitsOf(worn, plan, paper)),
+    ].join('|');
+  });
+
+  // The work a link is held to is counted from the document with plain arithmetic: every
+  // engine must count alike, or a link one browser hands out another would refuse.
+  out['work:fixtures'] = LINK_FIXTURES.map((f) => workOf(f.document.cuts)).join(',');
+  out['work:papers'] = docs.map((doc) => workOf(doc.cuts)).join(',');
+  let works = '';
+  for (const motif of MOTIFS) {
+    for (let density = 0; density <= QUANT.ratio; density += SWEEP.work.densityStride) {
+      for (
+        let size = SOURCE_LIMITS.patchSize[0];
+        size <= SOURCE_LIMITS.patchSize[1];
+        size += SWEEP.work.sizeStride
+      ) {
+        works += workOfCut({
+          tool: 'pattern',
+          keep: 0,
+          spec: {
+            motif,
+            density: density / QUANT.ratio,
+            angle: 0,
+            patches: [
+              { shape: 'circle', x: 0, y: 0, size: size / QUANT.length },
+              { shape: 'square', x: 0, y: 0, size: size / QUANT.length },
+            ],
+          },
+        });
+        works += ',';
+      }
+    }
+  }
+  out['work:patterns'] = fold(works);
 
   // Papers of many cuts, made elsewhere: replayed, opened, named and described here.
   docs.forEach((doc, i) => {

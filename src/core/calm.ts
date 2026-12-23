@@ -296,8 +296,12 @@ export function mostRoom(map: CalmMap, count: number): { index: number; at: Vec2
     .map((index) => ({ index, at: [map.points[index * 2]!, map.points[index * 2 + 1]!] }));
 }
 
-/** The middle of a cut as it was made: where its recency is centred. */
-export function cutCentre(source: CutSource): Vec2 {
+/**
+ * The middle of a cut as it was made: where its recency is centered. A decoration goes all round
+ * the sheet and has no middle: null.
+ */
+export function cutCentre(source: CutSource): Vec2 | null {
+  if (source.tool === 'decor') return null;
   if (source.tool === 'stamp') return [source.placement.x, source.placement.y];
   const points: readonly { 0: number; 1: number }[] =
     source.tool === 'scissors' ? source.points : source.spec.patches.map((p): Vec2 => [p.x, p.y]);

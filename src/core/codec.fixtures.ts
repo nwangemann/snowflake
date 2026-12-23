@@ -1,6 +1,7 @@
 // Link fixtures for the tests: share-link texts as the codec wrote them, each beside the
 // document it decodes to. They stand for links already sent and snowflakes already saved, so
-// a fixture is never edited or removed: a new kind of cut gets a new fixture, appended.
+// a fixture is never edited or removed: a new kind of cut gets a new fixture, appended. The
+// first ten were written before decorations existed and hold none; the rest wear them.
 //
 // Every number is written in whole steps of the grid a link stores (a length in 1/16384, an
 // angle in 1/4096 of a turn, a stretch or density in 1/256), spelled out here so the documents
@@ -8,6 +9,7 @@
 // its document is encoded again without compression. The `deflated` text is only ever decoded:
 // a platform's deflate may write the same bytes another way.
 
+import type { DecorStyle, FillLattice, Place } from './decor.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
 import type { Motif, Patch } from './patterns.ts';
 import type { StartingShape } from './shapes.ts';
@@ -62,6 +64,37 @@ function pattern(
       motif,
       density: ratio(density),
       angle: turn(angle),
+      patches: patches.map(([shape, x, y, size]) => ({
+        shape,
+        x: length(x),
+        y: length(y),
+        size: length(size),
+      })),
+    },
+    keep: 0,
+  };
+}
+
+/**
+ * A decoration from its amount in ratio steps, its depth in length steps and the patches it is
+ * kept to as [shape, x, y, size]; a fill names its lattice.
+ */
+function decor(
+  style: DecorStyle,
+  where: Place,
+  amount: number,
+  depth: number,
+  patches: [Patch['shape'], number, number, number][] = [],
+  lattice?: FillLattice,
+): CutSource {
+  return {
+    tool: 'decor',
+    spec: {
+      style,
+      where,
+      amount: ratio(amount),
+      depth: length(depth),
+      ...(lattice ? { lattice } : {}),
       patches: patches.map(([shape, x, y, size]) => ({
         shape,
         x: length(x),
@@ -295,5 +328,152 @@ export const LINK_FIXTURES: readonly LinkFixture[] = [
     raw: 'rAQQIAgCAAQABAIBAzBm-FAIBwAHIAQEBim7MGb4UAgJAkAMBAJScAcwZvhQCA4AC2AQBAZ7KAcwZvhQCBACgBgEApGGQRb4UAgWAAegHAQHmjAGQRb4UAgagAbAJAQCouAGaM64PAgfgAfgKAQGAgAHCa64P',
     deflated:
       'zY2ThYGJoYGRgZGhwOCO5T4SJ8QDjCUZGxq48MI_JYQIzI8OUOYxgHnMD0w0WRsZ5pyBcFoYFbIwMSxInuO4TYWJtYHzBzsj4rIcRzGVbwLiBk5FhxQ7GWcbr-JnYHzD-4GJkbGhgPJS9jh8A',
+  },
+  {
+    // Beads on the plain sheet: a row inside the rim, then a sparser one round the window.
+    key: 'beads',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        scissors(true, 0, [4915, 655, 6881, 819, 6554, 2130, 5407, 1966]),
+        scissors(false, 0, [9011, -492, 9503, 1147, 10486, 1638, 11469, -492]),
+        decor('beads', 'rim', 128, 819),
+        decor('beads', 'windows', 77, 573),
+      ],
+    },
+    raw: 'rAQYECATmTJ4K3B7IAo0FvhT1EccCAATmjAHXB9gHzhmuD9YHrg-jIQMAAIABswYAAwABTb0EAA',
+    deflated: 'zATcAyP8BBgQIBOZMngrcHsgCjQW-FPURxwIABOaMAdcH2AfOGa4P1geuD6MhAwAAgAGzBgADAAFNvQQA',
+  },
+  {
+    // Scallops on the round sheet, then beads round every edge, kept to a round and a square patch.
+    key: 'scallops',
+    shape: 'round',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        scissors(
+          true,
+          0,
+          [
+            14171, -709, 14187, -218, 14186, 274, 14168, 765, 14133, 1255, 14081, 1744, 14013, 2231,
+            13927, 2715, 13824, 3195, 13705, 3672, 13570, 4145, 13418, 4612, 13251, 5074, 13067,
+            5530, 12867, 5980, 12653, 6422, 12423, 6856, 12178, 7282, 11918, 7700, 15138, 9780,
+            18000, -901,
+          ],
+        ),
+        stamp('heart', 8192, 2130, 2294, 256, 0, 0),
+        decor('scallops', 'rim', 128, 573),
+        decor('beads', 'all', 201, 1100, [
+          ['circle', 9830, 2458, 3277],
+          ['square', 12288, 1638, 1638],
+        ]),
+      ],
+    },
+    raw: 'rAQYECBW23QGJCyDWBwHYByPWB0XUB2fSB4cBzgerAcgHzQHAB-0BugeNArIHrwKmB80CnAfvApAHjwOEB6sD9AbLA-QG6QPUBocExAaoMsAg3CzxpgEBBoCAAaQh7COAAgADAQCAAb0EAAMAAskBzAgCAMyZAbQmmjMBgMABzBnMGQ',
+    deflated:
+      'zAYIAff8BBgQIFbbdAYkLINYHAdgHI9YHRdQHZ9IHhwHOB6sByAfNAcAH7QG6B40CsgevAqYHzQKcB-8CkAePA4QHqwP0BssD5AbpA9QGhwTEBqgywCDcLPGmAQEGgIABpCHsI4ACAAMBAIABvQQAAwACyQHMCAIAzJkBtCaaMwGAwAHMGcwZ',
+  },
+  {
+    // Echo at order 5 on the pointed sheet: round every edge at its least depth, inside the rim
+    // at its greatest and fullest, and round the window.
+    key: 'echo',
+    shape: 'pointed',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        scissors(true, 0, [16384, 0, 18022, 0, 13450, 11996, 5140, 4595]),
+        scissors(false, 0, [8192, -328, 8520, 1638, 9830, -328]),
+        stamp('star5', 4915, 1638, 1966, 256, 200, 0),
+        decor('echo', 'all', 179, 492),
+        decor('echo', 'rim', 255, 1474),
+        decor('echo', 'windows', 91, 800),
+      ],
+    },
+    raw: 'rAQUGCASAgAIAzBkAt0e4uwHrgQHRcwADgIABjwWQBdwevBTbHgEE5kzMGdwegALIAQMCArMB7AMAAwIA_wHCCwADAgFboAYA',
+    deflated:
+      'zAUgAt_8BBQYIBICAAgDMGQC3R7i7AeuBAdFzAAOAgAGPBZAF3B68FNseAQTmTMwZ3B6AAsgBAwICswHsAwADAgD_AcILAAMCAVugBgA',
+  },
+  {
+    // Graded fill at order 12 on the round sheet, on the honeycomb.
+    key: 'graded',
+    shape: 'round',
+    document: {
+      version: 1,
+      n: 12,
+      cuts: [
+        scissors(
+          true,
+          0,
+          [
+            15806, -791, 15823, -271, 15824, 250, 15807, 770, 15773, 1289, 15722, 1807, 15654, 2323,
+            15569, 2837, 15468, 3347, 15349, 3854, 15214, 4357, 15063, 4855, 17153, 5529, 18000,
+            -901,
+          ],
+        ),
+        stamp('drop', 9830, 1311, 1638, 256, 1024, 0),
+        decor('graded', 'open', 128, 0, [], 'honeycomb'),
+      ],
+    },
+    raw: 'rAQwDCA789gGtDCKQCAKSCCGQCEOOCGWMCIcBiAipAYQIyQH8B-0B9geNAu4HrQLkB9QgxAqeDbtkAQfMmQG-FMwZgAKACAMDA4ABAAAA',
+    deflated:
+      'zAU4Asf8BDAMIDvz2Aa0MIpAIApIIIZAIQ44IZYwIhwGICKkBhAjJAfwH7QH2B40C7getAuQH1CDECp4Nu2QBB8yZAb4UzBmAAoAIAwMDgAEAAAA',
+  },
+  {
+    // Order 4: a fill on the square lattice kept to two patches, at an odd amount, then beads.
+    key: 'fill4',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 4,
+      cuts: [
+        scissors(false, 0, [4915, -328, 5734, 2458, 3277, 4915]),
+        decor(
+          'graded',
+          'open',
+          91,
+          0,
+          [
+            ['circle', 9830, 4915, 4000],
+            ['square', 6554, 1638, 2000],
+          ],
+          'dots',
+        ),
+        decor('beads', 'rim', 165, 492),
+      ],
+    },
+    raw: 'rAQQDAAPmTI8F5gzEK7EmsiYDAwNbAAECAMyZAeZMwD4BtGbMGaAfAwAApQHsAwA',
+    deflated: 'zY2RhZmB-5tPP-ozniPZGtU1qzMzM0QyMTAxnZjI-8zlgx7gl7YzkAnlmBoaljG-YGQA',
+  },
+  {
+    // Order 8, a paper of several cuts wearing every style, one inside the other.
+    key: 'stack8',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 8,
+      cuts: [
+        scissors(true, 0, [8192, 819, 9830, 983, 9503, 2458, 8356, 2130]),
+        stamp('moon', 5734, 1147, 1311, 256, 700, 0),
+        stamp('diamond', 12780, 3604, 1475, 320, 1500, 0),
+        scissors(false, 0, [11469, -492, 11960, 983, 12943, -492]),
+        pattern('stars', 154, 128, [
+          ['circle', 3604, 655, 1147],
+          ['square', 11141, 2949, 983],
+          ['circle', 6881, 1966, 819],
+        ]),
+        decor('beads', 'rim', 128, 819),
+        decor('echo', 'rim', 128, 1229),
+        decor('scallops', 'rim', 128, 573),
+        decor('beads', 'windows', 201, 573),
+        decor('graded', 'open', 128, 0, [], 'honeycomb'),
+      ],
+    },
+    raw: 'rAQgKCASAgAHmDMwZyAKNBYYX9RGPBQEIzFn2Eb4UgAK8BQEB2McBqDiGF8AC3AsAA5qzAdcH1geGF64PhRcCBZoBgAEDAKg4ngr2EQGKrgGKLq4PAMJr3B7mDAMAAIABswYAAwIAgAHNCQADAQCAAb0EAAMAAckBvQQAAwMDgAEAAAA',
+    deflated:
+      'zY-Tg4mBpaGB8xnNG8gRTL2ub-FfBflZGjjOR3wT3iTQw7WFlZLxxnHGFRZv4AaY73AzMszYzXme_xt4mvo6_VZyJdRZjAyMzwwqLeVzfBBm71jF26a3jZziUfUfuGQ8zA0MD42Y2BmYmhgbGs5wMzIwMDYx7WRiYGRhPgmlm5gZGBgYGAA',
   },
 ];

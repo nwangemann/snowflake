@@ -22,7 +22,9 @@
 // again from the paper by these numbers every time it is opened. A changed number here moves the
 // contours and the units, and with them every decoration on every saved flake and link. Do not
 // edit a number, a curve or the order of the style list once flakes have been shared; add a new
-// number, or a new style at the end of the list, beside the old one.
+// number, or a new style at the end of the list, beside the old one. The lists of places
+// (`DECOR_PLACES`) and lattices (`DECOR_LATTICES`) are format in the same way: a link stores a
+// style, a place and a lattice each as its index.
 //
 // What else shapes the holes, and so is format too:
 // - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,
@@ -57,16 +59,16 @@
 //   takes from the paper, the clean-up after the cut included: an edge treatment is always
 //   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
 // - No seed. None of these styles draws a random number.
+// - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
+//   library works in whole numbers, so every engine places the same units. What is left to the
+//   engine is inside the polygon library: the corners of its round joins, which it rounds to
+//   whole grid units itself.
 //
 // What does not shape the holes: the work kept for a paper (`DECOR_KEPT`). A contour, a grown
 // outline and the paper's own wholeness are each a pure function of the paper and a few numbers,
 // so they are worked out once and kept beside the paper's true edges, for the next easing step,
 // the next depth tried and the next decoration asked of the same paper. What is kept is exactly
 // what would have been worked out again.
-// - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
-//   library works in whole numbers, so every engine places the same units. What is left to the
-//   engine is inside the polygon library: the corners of its round joins, which it rounds to
-//   whole grid units itself.
 
 import {
   ClipType,
@@ -237,7 +239,7 @@ export const DECOR: DecorNumbers = {
   lap: 2,
   depths: [0.0005, 0.25],
   grid: 16384,
-  tie: 2 ** -20,
+  tie: 1 / 1048576,
   terms: 9,
   bridge: 0.01,
   cap: 0.04,
@@ -285,8 +287,13 @@ export const DECOR: DecorNumbers = {
 export const DECOR_STYLES = ['beads', 'scallops', 'echo', 'graded'] as const;
 export type DecorStyle = (typeof DECOR_STYLES)[number];
 
-/** Where a decoration goes: along true edges, or over the open paper away from them. */
-export type Place = Where | 'open';
+/**
+ * Every place a decoration can be asked for, in a fixed order: along true edges, or over the open
+ * paper away from them. A share link stores a place as its index here, so this list is a file
+ * format: append only, never reorder or remove.
+ */
+export const DECOR_PLACES = ['rim', 'windows', 'all', 'open'] as const;
+export type Place = (typeof DECOR_PLACES)[number];
 
 /** What each style may be asked for: where it goes, its depths (least, greatest, usual), its usual amount. */
 export const DECOR_STYLE: Record<
@@ -315,7 +322,7 @@ export const DECOR_STYLE: Record<
 };
 
 /** Which true edges a decoration follows. */
-export type Where = 'rim' | 'windows' | 'all';
+export type Where = Exclude<Place, 'open'>;
 
 /** What is not paper in and around the wedge, split by what it unfolds into. */
 export interface TrueEdges {
@@ -334,6 +341,9 @@ export interface Contour {
   readonly closed: boolean;
   readonly length: number;
 }
+
+/** A number times itself: a product, which every engine works out alike, never a power. */
+const squared = (v: number): number => v * v;
 
 /** The nearest whole number; half way, or within `tie` of it, goes up. `+ 0` turns -0 into 0. */
 const nearest = (v: number, numbers: DecorNumbers): number => Math.floor(v + 0.5 + numbers.tie) + 0;
@@ -444,7 +454,7 @@ export function trueEdges(plan: FoldPlan, paper: Region, numbers: DecorNumbers =
     tree,
     FillRule.NonZero,
   );
-  const beyond = (numbers.beyond * GRID) ** 2;
+  const beyond = squared(numbers.beyond * GRID);
   const outside: Region = [];
   const windows: Region = [];
   const visit = (node: PolyPath64): void => {
@@ -889,7 +899,10 @@ function apart(taken: readonly Unit[], unit: Unit, gap: number): boolean {
     const need2 = need * need;
     for (let i = 0; i < unit.at.length; i += 2)
       for (let j = 0; j < other.at.length; j += 2)
-        if ((unit.at[i]! - other.at[j]!) ** 2 + (unit.at[i + 1]! - other.at[j + 1]!) ** 2 < need2)
+        if (
+          squared(unit.at[i]! - other.at[j]!) + squared(unit.at[i + 1]! - other.at[j + 1]!) <
+          need2
+        )
           return false;
   }
   return true;
@@ -1136,13 +1149,13 @@ function echo(job: Job, where: Where, depth: number, amount: number): Row {
       for (let i = 0; i <= n; i++) at.push(...pointAt(piece, (piece.length * i) / n));
       // A slit that comes back beside itself would all but cut out the paper it bends round.
       const spaced = piece.length / n;
-      const own = (width + numbers.bridge + slack) ** 2;
+      const own = squared(width + numbers.bridge + slack);
       let bent = false;
       for (let i = 0; i <= n && !bent; i++)
         for (let j = i + 1; j <= n && !bent; j++)
           bent =
             (j - i) * spaced > bend * (width + numbers.bridge) &&
-            (at[2 * i]! - at[2 * j]!) ** 2 + (at[2 * i + 1]! - at[2 * j + 1]!) ** 2 < own;
+            squared(at[2 * i]! - at[2 * j]!) + squared(at[2 * i + 1]! - at[2 * j + 1]!) < own;
       if (bent) continue;
       const unit = unitOf(at, half);
       if (!apart(taken, unit, numbers.bridge + slack)) continue;
@@ -1179,7 +1192,7 @@ function bites(job: Job, r: number, amount: number): Row {
   const outside = grownOf(job.edges, 'rim', skin, numbers, reach + skin);
   const windows = grownOf(job.edges, 'windows', reach, numbers);
   const images = Array.from({ length: plan.layers }, (_, k) => image(plan, k, numbers));
-  const clear = (2 * r + numbers.bridge) ** 2;
+  const clear = squared(2 * r + numbers.bridge);
   // Every bite taken, in every wedge of the open sheet: x, y, its stretch, its place in it, and
   // 1 for the bite itself or 0 for one of its mirror images.
   const taken: number[] = [];
@@ -1215,7 +1228,7 @@ function bites(job: Job, r: number, amount: number): Row {
         const [a, b, c, d] = images[k]!;
         const ix = a * x + c * y;
         const iy = b * x + d * y;
-        const apart2 = (ix - x) ** 2 + (iy - y) ** 2;
+        const apart2 = squared(ix - x) + squared(iy - y);
         if (onFold && apart2 < skin * skin) continue;
         free = apart2 >= clear;
         others.push(ix, iy);
@@ -1226,7 +1239,7 @@ function bites(job: Job, r: number, amount: number): Row {
           taken[t + 4]! - 1 === 0 &&
           taken[t + 2]! - l === 0 &&
           (step === 1 || (line.closed && step === middles.length - 1));
-        free = beside || (taken[t]! - x) ** 2 + (taken[t + 1]! - y) ** 2 >= clear;
+        free = beside || squared(taken[t]! - x) + squared(taken[t + 1]! - y) >= clear;
       }
       if (!free) continue;
       taken.push(x, y, l, i, 1);
@@ -1238,8 +1251,15 @@ function bites(job: Job, r: number, amount: number): Row {
   return row;
 }
 
-/** Which lattice a fill's dots stand on. */
-export type FillLattice = 'dots' | 'honeycomb';
+/**
+ * The lattices a fill's dots can stand on, in a fixed order. A share link stores a lattice as its
+ * index here, so this list is a file format: append only, never reorder or remove.
+ */
+export const DECOR_LATTICES = ['honeycomb', 'dots'] as const;
+export type FillLattice = (typeof DECOR_LATTICES)[number];
+
+/** True for a style that stands on a lattice: only such a style's source names one. */
+export const takesLattice = (style: DecorStyle): boolean => DECOR_STYLE[style].shelf === 'fills';
 
 /**
  * Graded fill: dots on a lattice over the open paper, small beside the true edges and full size

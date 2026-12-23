@@ -132,6 +132,19 @@ function warpSource(source: CutSource, b: Bend): CutSource {
           }),
         },
       };
+    case 'decor':
+      // What was asked for goes through as it is and is worked out again on the new paper; only
+      // the patches it is kept to move, as a pattern's do.
+      return {
+        ...source,
+        spec: {
+          ...source.spec,
+          patches: (source.spec.patches ?? []).map((patch) => {
+            const [x, y] = b.point([patch.x, patch.y]);
+            return { ...patch, x, y, size: Math.max(PATTERN.minPatch, patch.size * b.shrink) };
+          }),
+        },
+      };
   }
 }
 

@@ -9,7 +9,7 @@ import {
   turn,
   type DecorSpec,
 } from './decor.ts';
-import { QUANT, quantise, type CutSource } from './document.ts';
+import { QUANT, depthSteps, quantise, validateDocument, type CutSource } from './document.ts';
 import { currentPaper, newHistory, tryCut, type History } from './history.ts';
 import {
   GRID,
@@ -23,6 +23,7 @@ import {
 } from './paper.ts';
 import { PATTERN } from './patterns.ts';
 import { STARTING_SHAPES } from './shapes.ts';
+import { chooseSurprise } from './surprise.ts';
 import {
   flatSymmetry,
   foldPlan,
@@ -61,6 +62,21 @@ function cutByHand(n: SymmetryOrder): { plan: FoldPlan; paper: Region } {
 }
 
 const RANK = { whole: 2, pairs: 1, loose: 0 } as const;
+
+/** The seeded papers take some seconds on a quiet machine and many times that on a busy one. */
+const SEEDED_TIMEOUT_MS = 300_000;
+
+/** A small seeded random source (mulberry32), the same numbers for the same seed. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 const ORDERS = [3, 4, 5, 6, 8, 12] as const;
 
 /** The round sheet with its rim cut into a comb of thin fingers. */
@@ -134,6 +150,73 @@ describe('decorations', () => {
     }
     expect(cut).toBeGreaterThan(40);
   });
+
+  it(
+    'leaves none of 210 seeded papers looser and drops no piece, cut as a document cuts it',
+    () => {
+      // Papers of 2 to 13 cuts by Surprise from fixed seeds. Each wears every style at every
+      // place in turn, as a stored cut; the amounts and depths walk their whole ranges, both
+      // ends and odd steps among them, a different pair for each paper and style.
+      const SEEDED = { seeds: 14, seedScale: 1000, taps: 2, tapSpread: 12, depthParts: 6 };
+      const amounts = [0, 1, 37, 64, 91, 128, 165, 192, 219, 255, 256];
+      const orders = [4, 5, 6, 8, 12] as const;
+      let papers = 0;
+      let asked = 0;
+      let cut = 0;
+      for (const n of orders) {
+        for (const shape of STARTING_SHAPES) {
+          for (let seed = 1; seed <= SEEDED.seeds; seed++) {
+            let history = newHistory(n, shape);
+            const random = seeded(seed * SEEDED.seedScale + n);
+            for (let i = 0; i < SEEDED.taps + (seed % SEEDED.tapSpread); i++) {
+              const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+              if (found === 'ready') break;
+              history = tryCut(history, found.source).history;
+            }
+            papers++;
+            const { plan } = history;
+            const paper = currentPaper(history);
+            const sheet = regionArea(sheetRegion(plan));
+            const before = RANK[joined(plan, paper)];
+            for (const style of DECOR_STYLES) {
+              const [least, greatest] = depthSteps(style);
+              for (const where of DECOR_STYLE[style].places) {
+                asked++;
+                const part = asked % (SEEDED.depthParts + 1);
+                const source: CutSource = {
+                  tool: 'decor',
+                  spec: {
+                    style,
+                    where,
+                    amount: amounts[asked % amounts.length]! / QUANT.ratio,
+                    depth:
+                      (least + Math.floor(((greatest - least) * part) / SEEDED.depthParts)) /
+                      QUANT.length,
+                  },
+                  keep: 0,
+                };
+                const tried = tryCut(history, source);
+                const label = `${n} ${shape} seed ${seed}: ${JSON.stringify(source.spec)}`;
+                expect(validateDocument(tried.history.doc), label).toEqual(tried.history.doc);
+                expect(tried.fallen, label).toHaveLength(0);
+                if (!tried.changed) continue;
+                cut++;
+                const after = currentPaper(tried.history);
+                expect(RANK[joined(plan, after)], label).toBeGreaterThanOrEqual(before);
+                const share = (regionArea(paper) - regionArea(after)) / sheet;
+                const cap = DECOR_STYLE[style].shelf === 'edges' ? DECOR.edgeCap : DECOR.cap;
+                expect(share, label).toBeLessThanOrEqual(cap);
+              }
+            }
+          }
+        }
+      }
+      expect(papers).toBe(210);
+      expect(asked).toBe(210 * 8);
+      expect(cut).toBeGreaterThan(asked / 2);
+    },
+    SEEDED_TIMEOUT_MS,
+  );
 
   it('measures an edge treatment by what cutting it takes, the clean-up included', () => {
     const { plan, paper } = comb(12);

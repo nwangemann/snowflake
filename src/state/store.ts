@@ -22,7 +22,7 @@
 // or is left, so nothing saved, kept or shared carries it.
 
 import { create } from 'zustand';
-import { decode } from '../core/codec.ts';
+import { decodeLink } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import {
   commit,
@@ -626,7 +626,8 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().mode !== 'cutting') return;
     const h = get().history;
     const last = h.doc.cuts[h.doc.cuts.length - 1];
-    if (!last || last.tool === 'pattern') return;
+    // A pattern and a decoration cut holes, not pieces: there is no other piece to keep.
+    if (!last || last.tool === 'pattern' || last.tool === 'decor') return;
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
   startNew: (n, shape) => {
@@ -864,7 +865,8 @@ function afterFolding(state: AppState): Partial<AppState> {
  * Opens the page: a shared link first, read from the address before the saved work is restored,
  * then the saved work. A shared flake that decodes and replays in time is shown with the first
  * reveal and kept out of the saved work; one that does not opens the app normally with
- * `linkProblem` set. Either way the link leaves the address once it has been read.
+ * `linkProblem` set: `bad` for a damaged link, `heavy` for one that holds more work than a link
+ * may (told from the document, before any replay) or that takes too long to rebuild. Either way the link leaves the address once it has been read.
  */
 async function openPage(live: () => boolean): Promise<void> {
   const text = linkText();
@@ -874,9 +876,11 @@ async function openPage(live: () => boolean): Promise<void> {
     useStore.setState(history ? { history, restored: true } : { restored: true });
     return;
   }
-  const doc = await decode(text);
+  // A link that holds too much work is turned away here, before a cut is replayed; one that
+  // passes and still takes too long is given up by the replay. Both are `heavy`.
+  const { doc, refused } = await decodeLink(text);
   let shared: History | null = null;
-  let problem: LinkProblem = doc ? 'heavy' : 'bad';
+  let problem: LinkProblem = refused ?? 'heavy';
   if (doc && live()) {
     try {
       shared = await historyInSlices(doc, [], { ...OPEN_REPLAY, live });
@@ -911,8 +915,8 @@ async function openPage(live: () => boolean): Promise<void> {
  * opened is saved from the work held aside. The shelf is read once too (`openShelf`).
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
- * loaded again and `openPage` reads the link as on arrival, whatever was on show. A damaged link
- * does not disturb the cutting view: it only gets its message.
+ * loaded again and `openPage` reads the link as on arrival, whatever was on show. A link that
+ * is damaged or holds too much does not disturb the cutting view: it only gets its message.
  */
 export function connectAutosave(): () => void {
   let live = true;
@@ -945,13 +949,13 @@ export function connectAutosave(): () => void {
   const openLink = async () => {
     const text = linkText();
     if (text === null) return;
-    const damaged = (await decode(text)) === null;
+    const { refused } = await decodeLink(text);
     // The address may have changed again meanwhile; that change has its own event.
     if (!live || linkText() !== text) return;
     const { mode, origin } = useStore.getState();
-    if (damaged && mode === 'cutting' && origin === 'work') {
+    if (refused && mode === 'cutting' && origin === 'work') {
       clearLink();
-      useStore.setState({ linkProblem: 'bad' });
+      useStore.setState({ linkProblem: refused });
       return;
     }
     // The save is finished before the page goes, so the next one reads it.

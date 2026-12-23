@@ -70,7 +70,7 @@ describe('document', () => {
     expect(papers[0]).toEqual(paper);
     doc.cuts.forEach((source, i) => {
       const q = quantise(source);
-      paper = applyCut(plan, paper, removalOf(q, paper), { keep: q.keep }).paper;
+      paper = applyCut(plan, paper, removalOf(q, paper, plan), { keep: q.keep }).paper;
       expect(papers[i + 1]).toEqual(paper);
     });
     expect(regionArea(papers[doc.cuts.length]!)).toBeLessThan(regionArea(papers[0]!));

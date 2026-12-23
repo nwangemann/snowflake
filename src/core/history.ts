@@ -99,7 +99,7 @@ export interface TriedCut {
 function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
   const q = quantise(source);
   const before = currentPaper(h);
-  const out = applyCut(h.plan, before, removalOf(q, before), { keep: q.keep });
+  const out = applyCut(h.plan, before, removalOf(q, before, h.plan), { keep: q.keep });
   if (out.paper !== before) fallenBy.set(out.paper, out.fallen);
   return {
     from: h,
@@ -155,7 +155,7 @@ export function fallenOfLast(h: History): Region[] {
   // A cut that changed nothing leaves the same paper, whose entry belongs to an earlier cut.
   const known = after === before ? undefined : fallenBy.get(after);
   if (known) return known;
-  return applyCut(h.plan, before, removalOf(last, before), { keep: last.keep }).fallen;
+  return applyCut(h.plan, before, removalOf(last, before, h.plan), { keep: last.keep }).fallen;
 }
 
 /** How one history became another when it was by a single cut: pieces to drop or to bring back. */

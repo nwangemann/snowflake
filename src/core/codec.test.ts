@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LINK_FIXTURES } from './codec.fixtures.ts';
 import {
+  CODEC,
   decode,
   decodeBytes,
+  decodeLink,
   documentBytes,
   encode,
   encodeBytes,
@@ -10,10 +12,24 @@ import {
   toBase64url,
 } from './codec.ts';
 import {
+  DECOR_LATTICES,
+  DECOR_PLACES,
+  DECOR_STYLE,
+  DECOR_STYLES,
+  type DecorSpec,
+  type DecorStyle,
+} from './decor.ts';
+import {
   QUANT,
+  SHARE_LIMITS,
+  SOURCE_LIMITS,
+  WORK,
+  depthSteps,
   replayDocument,
   validateCuts,
   validateDocument,
+  workOf,
+  workOfCut,
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
@@ -84,6 +100,9 @@ const raw = (bytes: number[]): string => 'r' + toBase64url(Uint8Array.from(bytes
  */
 const stampBody = [6, 2, 2, 236, 35, 128, 2, 0];
 
+/** A valid decoration's bytes after its header: beads, rim, amount 128, depth 819 (0.05), no patch. */
+const beadsBody = [0, 0, 128, 1, 179, 6, 0];
+
 /** A document of one cut. */
 const one = (source: CutSource, n: SymmetryOrder = 6): FlakeDocument => ({
   version: 1,
@@ -101,14 +120,110 @@ const patch = (size: number): CutSource => ({
   },
   keep: 0,
 });
+/** Where a six-point star of a size stands. */
+const starPlace = (size: number, stretch = 1) =>
+  ({ stamp: 'star6', x: 0.5, y: 0.1, size, stretch, rotation: 0.3 }) as const;
 /** A six-point star stamp. */
 const starStamp = (size: number, stretch: number): CutSource => ({
   tool: 'stamp',
-  placement: { stamp: 'star6', x: 0.5, y: 0.1, size, stretch, rotation: 0.3 },
+  placement: starPlace(size, stretch),
   keep: 0,
 });
 
+/** The bytes of a document on the grid, whatever its size, and the raw link they make. */
+const bytesOf = (d: FlakeDocument): Uint8Array => documentBytes(validateDocument(d)!);
+const rawLink = (d: FlakeDocument): string => 'r' + toBase64url(bytesOf(d));
+
+/** One tap of the pattern tool: a round patch of a motif at a density. */
+const tap = (motif: (typeof MOTIFS)[number], density: number, size: number): CutSource => ({
+  tool: 'pattern',
+  spec: { motif, density, angle: 0, patches: [{ shape: 'circle', x: 0.5, y: 0.1, size }] },
+  keep: 0,
+});
+/** The tap as the tool makes it when nothing is changed. */
+const usual = (motif: (typeof MOTIFS)[number]): CutSource =>
+  tap(motif, PATTERN.defaultDensity, PATTERN.defaultPatch);
+/** A decoration of the whole sheet at its style's usual numbers, or with what is given instead. */
+const decor = (
+  style: DecorStyle,
+  spec: Partial<DecorSpec> = {},
+): Extract<CutSource, { tool: 'decor' }> => ({
+  tool: 'decor',
+  spec: {
+    style,
+    where: DECOR_STYLE[style].places[0]!,
+    amount: DECOR_STYLE[style].amount,
+    depth: DECOR_STYLE[style].depth[2],
+    ...spec,
+  },
+  keep: 0,
+});
+/** A window and a notch for the decorations to go round. */
+const windowed: CutSource[] = [
+  {
+    tool: 'scissors',
+    closed: true,
+    points: [
+      [0.42, 0.1],
+      [0.6, 0.08],
+      [0.58, 0.22],
+      [0.46, 0.2],
+    ],
+    keep: 0,
+  },
+  { tool: 'stamp', placement: { ...starPlace(0.1), x: 0.78, y: 0.16 }, keep: 0 },
+];
+/** Every style at every place it offers, each at numbers of its own, some kept to patches. */
+function everyStyle(): CutSource[] {
+  const out: CutSource[] = [];
+  let i = 0;
+  for (const style of DECOR_STYLES) {
+    const [least, greatest] = depthSteps(style);
+    for (const where of DECOR_STYLE[style].places) {
+      i++;
+      out.push(
+        decor(style, {
+          where,
+          amount: (37 + 53 * i) / QUANT.ratio / 2,
+          depth: (least + ((greatest - least) * (i % 4)) / 3) / QUANT.length,
+          ...(i % 3 === 0 ? { patches: [{ shape: 'circle', x: 0.6, y: 0.2, size: 0.3 }] } : {}),
+        }),
+      );
+    }
+  }
+  for (const lattice of DECOR_LATTICES) out.push(decor('graded', { lattice, amount: 0.3 }));
+  return out;
+}
+
 describe('codec', () => {
+  it('round-trips a document that wears every style, and replays it to the same paper', async () => {
+    const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle()] };
+    const expected = validateDocument(worn)!;
+    expect(expected).not.toBeNull();
+    expect(
+      new Set(expected.cuts.flatMap((c) => (c.tool === 'decor' ? [c.spec.style] : []))),
+    ).toEqual(new Set(DECOR_STYLES));
+    const { papers } = replayDocument(expected);
+    // every style cut something, so the same paper twice means the same holes twice
+    for (const style of DECOR_STYLES) {
+      const cut = expected.cuts.some(
+        (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
+      );
+      expect(cut, style).toBe(true);
+    }
+    for (const compress of [true, false]) {
+      const text = await encode(worn, { compress });
+      expect(text?.[0]).toBe(compress ? 'z' : 'r');
+      const back = await decode(text!);
+      expect(back).toEqual(expected);
+      expect(replayDocument(back!).papers).toEqual(papers);
+      expect(await encode(back!, { compress })).toBe(text);
+    }
+    expect(decodeBytes(encodeBytes(worn)!)).toEqual(expected);
+    // what is stored is what was asked, on the grid: a second pass changes nothing
+    expect(validateDocument(expected)).toEqual(expected);
+  });
+
   it('round-trips a document with every tool, with and without compression', async () => {
     const expected = validateDocument(doc)!;
     for (const compress of [true, false]) {
@@ -125,6 +240,9 @@ describe('codec', () => {
   it('returns null for malformed input', async () => {
     const good = raw([1, 6, 1, 1, ...stampBody]);
     expect(await decode(good)).not.toBeNull();
+    expect(await decode(raw([1, 6, 1, 3, ...beadsBody]))).toEqual(
+      validateDocument(one(decor('beads'))),
+    );
     const bad = [
       '',
       'r',
@@ -137,7 +255,19 @@ describe('codec', () => {
       raw([1, 6, 2, 1, ...stampBody]), // count says two, one given
       raw([1, 6, 1, 1, ...stampBody, 0]), // trailing byte
       raw([1, 6, 1, 1, 12, ...stampBody.slice(1)]), // stamp index
-      raw([1, 6, 1, 3, ...stampBody]), // tool 3
+      raw([1, 6, 1, 3, ...stampBody]), // a decoration whose style is past the list
+      raw([1, 6, 1, 3 | 4, ...beadsBody]), // decoration kept
+      raw([1, 6, 1, 3 | 8, ...beadsBody]), // closed decoration
+      raw([1, 6, 1, 3, DECOR_STYLES.length, ...beadsBody.slice(1)]), // style index
+      raw([1, 6, 1, 3, 0, DECOR_PLACES.length, ...beadsBody.slice(2)]), // place index
+      raw([1, 6, 1, 3, 0, 3, ...beadsBody.slice(2)]), // a place beads do not go: open
+      raw([1, 6, 1, 3, 1, 1, ...beadsBody.slice(2)]), // a place scallops do not go: windows
+      raw([1, 6, 1, 3, 0, 0, 129, 2, ...beadsBody.slice(4)]), // amount 257
+      raw([1, 6, 1, 3, 3, 3, 64, 0, DECOR_LATTICES.length, 0]), // lattice index
+      raw([1, 6, 1, 3, 3, 3, 64, 0, 0]), // a fill with no patch count after its lattice
+      raw([1, 6, 1, 3, ...beadsBody, 0]), // a lattice byte after a style that has none
+      raw([1, 6, 1, 3, ...beadsBody.slice(0, -1), 17]), // 17 patches, none given
+      raw([1, 6, 1, 3, ...beadsBody.slice(0, -1), 1, 2, 0, 0, 236, 35]), // patch shape
       raw([1, 6, 1, 1 | 16, ...stampBody]), // reserved bit
       raw([1, 6, 1, 1 | 8, ...stampBody]), // closed stamp
       raw([1, 6, 1, 1, ...stampBody.slice(0, -1), 128, 32]), // rotation 4096
@@ -251,6 +381,158 @@ describe('codec', () => {
     }
   });
 
+  it('refuses a decoration one step past each of its limits, saved work and links alike', async () => {
+    const step = 1 / QUANT.length;
+    const ratioStep = 1 / QUANT.ratio;
+    const spot = { shape: 'circle', x: 0.6, y: 0.2, size: 0.1 } as const;
+    const [fewest, most] = SOURCE_LIMITS.decorPatches;
+    expect([fewest, most]).toEqual([0, 16]);
+    const outside: CutSource[] = [
+      decor('beads', { amount: 1 + ratioStep }),
+      decor('beads', { amount: -ratioStep }),
+      decor('beads', { amount: Number.NaN }),
+      decor('beads', { patches: Array.from({ length: most + 1 }, () => spot) }),
+      decor('beads', { patches: [{ ...spot, size: PATTERN.maxPatch + step }] }),
+      decor('beads', { patches: [{ ...spot, size: PATTERN.minPatch - step }] }),
+      decor('beads', { where: 'open' }),
+      decor('scallops', { where: 'windows' }),
+      decor('graded', { where: 'rim' }),
+      decor('beads', { lattice: 'honeycomb' }),
+      decor('graded', { lattice: 'squares' as 'dots' }),
+      { ...decor('beads'), spec: { ...decor('beads').spec, style: 'pinking' as DecorStyle } },
+      { ...decor('beads'), keep: 1 } as unknown as CutSource,
+    ];
+    const inside: CutSource[] = [
+      decor('beads', { amount: 0 }),
+      decor('beads', { amount: 1 }),
+      decor('beads', { patches: Array.from({ length: most }, () => spot) }),
+      decor('graded', { lattice: 'dots' }),
+      decor('graded'),
+    ];
+    for (const style of DECOR_STYLES) {
+      // a depth one grid step under the style's least or over its greatest, and the two ends
+      const [least, greatest] = depthSteps(style);
+      expect(least / QUANT.length).toBeGreaterThanOrEqual(DECOR_STYLE[style].depth[0]);
+      expect(greatest / QUANT.length).toBeLessThanOrEqual(DECOR_STYLE[style].depth[1]);
+      expect((least - 1) / QUANT.length).toBeLessThan(DECOR_STYLE[style].depth[0]);
+      expect((greatest + 1) / QUANT.length).toBeGreaterThan(DECOR_STYLE[style].depth[1]);
+      outside.push(decor(style, { depth: (least - 1) * step }));
+      outside.push(decor(style, { depth: (greatest + 1) * step }));
+      inside.push(decor(style, { depth: least * step }), decor(style, { depth: greatest * step }));
+    }
+    for (const source of outside) {
+      const d = one(source);
+      expect(validateDocument(d), JSON.stringify(source)).toBeNull();
+      expect(validateCuts(d.cuts)).toBeNull();
+      expect(encodeBytes(d)).toBeNull();
+      expect(await encode(d)).toBeNull();
+    }
+    for (const source of inside) {
+      const d = one(source);
+      const expected = validateDocument(d);
+      expect(expected, JSON.stringify(source)).not.toBeNull();
+      const back = await decode((await encode(d, { compress: false }))!);
+      expect(back).toEqual(expected);
+      // what a decoration replays from is what was asked, never refused as not on offer
+      const { papers } = replayDocument({ ...expected!, cuts: [...windowed, ...expected!.cuts] });
+      expect(papers).toHaveLength(windowed.length + 2);
+    }
+    // an asked depth at the very end of a style's range is not on the grid: the nearest step
+    // inside is, and a tool hands that in
+    expect(validateDocument(one(decor('beads', { depth: DECOR_STYLE.beads.depth[1] })))).toBeNull();
+  });
+
+  it('holds a link to 24 decorations and to its work, and saved work to neither', async () => {
+    expect(SHARE_LIMITS.decorations).toBe(24);
+    expect(SHARE_LIMITS.work).toBe(4000);
+    // The weights are part of the link format: a heavier one would refuse links already sent.
+    expect(WORK.cut).toBe(3);
+    expect(WORK.decoration).toBe(100);
+    expect(MOTIFS.map((motif) => workOfCut(usual(motif)))).toEqual([5, 5, 6, 4, 5, 4, 8, 7]);
+    expect(MOTIFS.map((motif) => workOfCut(tap(motif, 1, PATTERN.maxPatch)))).toEqual([
+      53, 60, 83, 38, 53, 38, 168, 130,
+    ]);
+    expect(workOfCut(cuts[0]!)).toBe(3);
+    expect(workOfCut(cuts[2]!)).toBe(3);
+    expect(workOfCut(decor('echo'))).toBe(100);
+    // 400 of the usual tap of any motif fit, as they did before work was counted
+    for (const motif of MOTIFS) {
+      const taps: FlakeDocument = {
+        version: 1,
+        n: 6,
+        cuts: Array.from({ length: SHARE_LIMITS.cuts }, () => usual(motif)),
+      };
+      expect(encodeBytes(taps), motif).not.toBeNull();
+    }
+
+    const beads = decor('beads');
+    const stamp = cuts[2]!;
+    const full: FlakeDocument = {
+      version: 1,
+      n: 6,
+      cuts: [
+        ...Array.from({ length: SHARE_LIMITS.cuts - SHARE_LIMITS.decorations }, () => stamp),
+        ...Array.from({ length: SHARE_LIMITS.decorations }, () => beads),
+      ],
+    };
+    // 400 cuts by hand of which 24 are decorations: inside every limit
+    expect(workOf(full.cuts)).toBe(376 * 3 + 24 * 100);
+    expect(decodeBytes(encodeBytes(full)!)).toEqual(validateDocument(full));
+    const oneMore: FlakeDocument = { ...full, cuts: [...full.cuts.slice(1), beads] };
+    expect(oneMore.cuts).toHaveLength(SHARE_LIMITS.cuts);
+    expect(encodeBytes(oneMore)).toBeNull();
+    expect(await encode(oneMore)).toBeNull();
+    expect(decodeBytes(bytesOf(oneMore))).toBeNull();
+    expect(validateDocument(oneMore)).not.toBeNull();
+    // a sound link with too much in it is told apart from a damaged one, and from one too long
+    expect(await decodeLink(rawLink(oneMore))).toEqual({ doc: null, refused: 'heavy' });
+    expect(await decodeLink(rawLink(full))).toEqual({ doc: validateDocument(full), refused: null });
+    expect(await decodeLink(rawLink(full).slice(0, -3))).toEqual({ doc: null, refused: 'bad' });
+    expect(await decodeLink('zNOT-A-FLAKE')).toEqual({ doc: null, refused: 'bad' });
+    const tooMany: FlakeDocument = { ...full, cuts: [...full.cuts, stamp] };
+    expect(await decodeLink(rawLink(tooMany))).toEqual({ doc: null, refused: 'bad' });
+
+    // work: the heaviest pattern cut a link may hold, as many as fit and then one more
+    const heavy: CutSource = {
+      tool: 'pattern',
+      spec: {
+        motif: 'spirals',
+        density: 1,
+        angle: 0,
+        patches: Array.from({ length: SHARE_LIMITS.patches }, () => ({
+          shape: 'square' as const,
+          x: 0.5,
+          y: 0.1,
+          size: PATTERN.maxPatch,
+        })),
+      },
+      keep: 0,
+    };
+    const each = workOfCut(heavy);
+    expect(each).toBe(721);
+    const fit = Math.floor(SHARE_LIMITS.work / each);
+    const atCap: FlakeDocument = {
+      version: 1,
+      n: 6,
+      cuts: [
+        ...Array.from({ length: fit }, () => heavy),
+        ...Array.from({ length: Math.floor((SHARE_LIMITS.work - fit * each) / 3) }, () => stamp),
+      ],
+    };
+    expect(SHARE_LIMITS.work - workOf(atCap.cuts)).toBeLessThan(3);
+    expect(encodeBytes(atCap)).not.toBeNull();
+    const past: FlakeDocument = { ...atCap, cuts: [...atCap.cuts, stamp] };
+    expect(workOf(past.cuts)).toBeGreaterThan(SHARE_LIMITS.work);
+    expect(past.cuts.length).toBeLessThan(SHARE_LIMITS.cuts);
+    expect(encodeBytes(past)).toBeNull();
+    expect(await encode(past)).toBeNull();
+    // refused from its bytes alone: nothing is replayed to find out
+    expect(decodeBytes(bytesOf(past))).toBeNull();
+    expect(await decode(rawLink(past))).toBeNull();
+    expect(await decodeLink(rawLink(past))).toEqual({ doc: null, refused: 'heavy' });
+    expect(validateDocument(past)).not.toBeNull();
+  });
+
   // Links already sent must open for good: these texts were written by the codec and are never
   // edited. A failure means the format moved under them.
   describe('old links', () => {
@@ -276,7 +558,7 @@ describe('codec', () => {
 
     it('covers every tool, starting shape and kind of cut the format has', () => {
       const all = LINK_FIXTURES.flatMap((f) => f.document.cuts);
-      for (const tool of ['scissors', 'stamp', 'pattern']) {
+      for (const tool of CODEC.tools) {
         expect(
           all.some((s) => s.tool === tool),
           tool,
@@ -313,24 +595,59 @@ describe('codec', () => {
           motif,
         ).toBe(true);
       }
+      // every decoration style, every place one goes and every lattice, and one kept to patches
+      const worn = all.flatMap((s) => (s.tool === 'decor' ? [s.spec] : []));
+      for (const style of DECOR_STYLES) expect(worn.some((d) => d.style === style)).toBe(true);
+      for (const place of DECOR_PLACES) expect(worn.some((d) => d.where === place)).toBe(true);
+      for (const lattice of DECOR_LATTICES)
+        expect(worn.some((d) => d.lattice === lattice)).toBe(true);
+      for (const shape of ['circle', 'square'])
+        expect(worn.some((d) => d.patches?.some((p) => p.shape === shape))).toBe(true);
     });
 
-    it('refuses a header whose tool code it does not know', async () => {
-      // Tool code 3 has no tool: a link from a later version must fail to open, never open as
-      // something else. Byte 3 of a link is its first cut's header.
+    it('cuts something with every decoration in a link fixture', () => {
+      for (const fixture of LINK_FIXTURES) {
+        const { papers } = replayDocument(fixture.document);
+        fixture.document.cuts.forEach((source, i) => {
+          if (source.tool !== 'decor') return;
+          expect(papers[i + 1], `${fixture.key} cut ${i}`).not.toBe(papers[i]);
+        });
+      }
+    });
+
+    it('is refused by a reader that does not know its tool, never opened as something else', async () => {
+      // A page cached from before decorations knows three tools. Tool code 3 is the fourth: a
+      // link that uses it must fail to open there, whatever follows the header.
+      const older = CODEC.tools.slice(0, 3);
+      expect(older).toEqual(['scissors', 'stamp', 'pattern']);
       for (const fixture of LINK_FIXTURES) {
         const bytes = fromBase64url(fixture.raw.slice(1))!;
+        const worn = fixture.document.cuts.some((s) => s.tool === 'decor');
         expect(decodeBytes(bytes), fixture.key).not.toBeNull();
+        // the older reader opens every link it could have made, and no other
+        if (worn) expect(decodeBytes(bytes, older), fixture.key).toBeNull();
+        else expect(decodeBytes(bytes, older), fixture.key).toEqual(fixture.document);
+        // byte 3 of a link is its first cut's header
         for (const flags of [0, 4, 8, 12]) {
           const changed = Uint8Array.from(bytes);
           changed[3] = 3 | flags;
-          expect(decodeBytes(changed), `${fixture.key} ${flags}`).toBeNull();
-          expect(await decode('r' + toBase64url(changed))).toBeNull();
+          expect(decodeBytes(changed, older), `${fixture.key} ${flags}`).toBeNull();
         }
       }
-      // a lone cut of that code, with nothing or with a stamp's fields after it
-      expect(await decode(raw([1, 6, 1, 3]))).toBeNull();
-      expect(await decode(raw([1, 6, 1, 3, ...stampBody]))).toBeNull();
+      expect(decodeBytes(Uint8Array.from([1, 6, 1, 3]), older)).toBeNull();
+      expect(decodeBytes(Uint8Array.from([1, 6, 1, 3, ...beadsBody]), older)).toBeNull();
+      expect(decodeBytes(Uint8Array.from([1, 6, 1, 3, ...stampBody]), older)).toBeNull();
+      // and this reader refuses a style, a place or a lattice from past the end of its lists
+      const later = [DECOR_STYLES.length, DECOR_STYLES.length + 1, 255];
+      for (const index of later) {
+        expect(await decode(raw([1, 6, 1, 3, index, ...beadsBody.slice(1)]))).toBeNull();
+        expect(await decode(raw([1, 6, 1, 3, 0, index, ...beadsBody.slice(2)]))).toBeNull();
+        expect(await decode(raw([1, 6, 1, 3, 3, 3, 64, 0, index, 0]))).toBeNull();
+      }
+      expect(await decode(raw([1, 6, 1, 3, 3, 3, 64, 0, 1, 0]))).not.toBeNull();
+      const beads = decor('beads');
+      const unknown = { ...beads, spec: { ...beads.spec, style: 'style-17' } };
+      expect(validateDocument(one(unknown as unknown as CutSource))).toBeNull();
     });
   });
 });

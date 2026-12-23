@@ -11,7 +11,7 @@ import { probe, surpriseDocuments } from './engines/probe.ts';
 /** The global the bundled probe is published under in the page. */
 const GLOBAL = 'engineProbe';
 /** Thousands of replays: slow on a busy machine or a software-rendered runner. */
-const PROBE_TIMEOUT_MS = 180_000;
+const PROBE_TIMEOUT_MS = 360_000;
 
 /** The probe and the core it imports as one script a page can run. */
 async function bundle(): Promise<string> {

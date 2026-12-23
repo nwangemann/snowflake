@@ -158,6 +158,15 @@ function motifShape(motif: Motif, r: number): { rings?: Vec2[][]; path?: Vec2[];
   }
 }
 
+/** From one row of the lattice to the next, for holes `spacing` apart along a row. */
+function rowGapOf(motif: Motif, spacing: number): number {
+  return motif === 'honeycomb'
+    ? spacing * (Math.sqrt(3) / 2)
+    : motif === 'dashes' || motif === 'ripples'
+      ? spacing * 0.62
+      : spacing;
+}
+
 /** Lattice points covering a disc of `reach` round `centre`, in the lattice's own rotated frame. */
 function lattice(
   motif: Motif,
@@ -173,12 +182,7 @@ function lattice(
   const v0 = -centre[0] * s + centre[1] * c;
   const staggered =
     motif === 'honeycomb' || motif === 'dashes' || motif === 'chevrons' || motif === 'ripples';
-  const rowGap =
-    motif === 'honeycomb'
-      ? spacing * (Math.sqrt(3) / 2)
-      : motif === 'dashes' || motif === 'ripples'
-        ? spacing * 0.62
-        : spacing;
+  const rowGap = rowGapOf(motif, spacing);
   const out: Vec2[] = [];
   const row0 = Math.floor((v0 - reach) / rowGap);
   const row1 = Math.ceil((v0 + reach) / rowGap);
@@ -209,6 +213,21 @@ export function patternMetrics(motif: Motif, density: number): { spacing: number
     (spacing * Math.min(1, tight / 0.62) - PATTERN.bridge) / 2,
   );
   return { spacing, radius };
+}
+
+/**
+ * How many places of its lattice a pattern's patches cover, each patch counted whole and by
+ * itself: what the pattern's work grows with. `whole` is the count for one square patch of the
+ * largest size, about as many as a whole wedge holds: more places than that make few more
+ * holes, though each is still tried. Sums, products and quotients only, so every engine counts alike.
+ */
+export function patternPlaces(spec: PatternSpec): { places: number; whole: number } {
+  const { spacing } = patternMetrics(spec.motif, spec.density);
+  const cell = spacing * rowGapOf(spec.motif, spacing);
+  let area = 0;
+  for (const patch of spec.patches)
+    area += (patch.shape === 'circle' ? Math.PI : 4) * patch.size * patch.size;
+  return { places: area / cell, whole: (4 * PATTERN.maxPatch * PATTERN.maxPatch) / cell };
 }
 
 /** Every hole the pattern makes in this paper, as one region to remove. Empty if nothing fits. */

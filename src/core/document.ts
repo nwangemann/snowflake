@@ -9,18 +9,40 @@
 //
 // A document read from outside (the saved work, a share link) goes through
 // `validateDocument` first, which checks every field and returns it quantised.
-// Patch and stamp sizes and stamp stretch must lie within `SOURCE_LIMITS`, the
-// tools' own ranges, whatever other limits apply.
+// Patch and stamp sizes, stamp stretch and a decoration's depth and patches
+// must lie within `SOURCE_LIMITS`, the tools' own ranges, whatever other limits
+// apply.
+//
+// A decoration is stored as what was asked for (style, where, amount, depth),
+// never as its holes and never as the amount and depth the guards eased it to:
+// the holes are worked out again from the paper before it at every replay.
 
+import {
+  DECOR_LATTICES,
+  DECOR_STYLE,
+  DECOR_STYLES,
+  decorate,
+  takesLattice,
+  type DecorSpec,
+  type DecorStyle,
+} from './decor.ts';
 import { applyCut, kerfRegion, outlineRegion, sheetRegion, type Region } from './paper.ts';
-import { MOTIFS, PATTERN, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
+import {
+  MOTIFS,
+  PATTERN,
+  patternPlaces,
+  patternRegion,
+  type Patch,
+  type PatternSpec,
+} from './patterns.ts';
 import { STAMP_IDS, STAMP_LIMITS, placeStamp, type StampPlacement } from './stamps.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
 export type CutSource =
   | { tool: 'scissors'; closed: boolean; points: Vec2[]; keep: 0 | 1 } // the fitted path, ends already carried
   | { tool: 'stamp'; placement: StampPlacement; keep: 0 | 1 }
-  | { tool: 'pattern'; spec: PatternSpec; keep: 0 };
+  | { tool: 'pattern'; spec: PatternSpec; keep: 0 }
+  | { tool: 'decor'; spec: DecorSpec; keep: 0 }; // what was asked for; the holes come from the paper
 
 export interface FlakeDocument {
   version: 1;
@@ -58,6 +80,13 @@ const quantisePatch = (p: Patch): Patch => ({
   size: length(p.size),
 });
 
+const quantisePattern = (s: PatternSpec): PatternSpec => ({
+  motif: s.motif,
+  density: ratio(s.density),
+  angle: angle(s.angle),
+  patches: s.patches.map(quantisePatch),
+});
+
 /** Round a source to the grid the share link stores. Quantising twice changes nothing. */
 export function quantise(source: CutSource): CutSource {
   switch (source.tool) {
@@ -83,15 +112,20 @@ export function quantise(source: CutSource): CutSource {
         keep: source.keep,
       };
     }
-    case 'pattern': {
+    case 'pattern':
+      return { tool: 'pattern', spec: quantisePattern(source.spec), keep: 0 };
+    case 'decor': {
       const s = source.spec;
       return {
-        tool: 'pattern',
+        tool: 'decor',
         spec: {
-          motif: s.motif,
-          density: ratio(s.density),
-          angle: angle(s.angle),
-          patches: s.patches.map(quantisePatch),
+          style: s.style,
+          where: s.where,
+          amount: ratio(s.amount),
+          depth: length(s.depth),
+          // A style that stands on no lattice keeps none; one that does always names its own.
+          ...(takesLattice(s.style) ? { lattice: s.lattice ?? DECOR_LATTICES[0] } : {}),
+          patches: (s.patches ?? []).map(quantisePatch),
         },
         keep: 0,
       };
@@ -99,8 +133,11 @@ export function quantise(source: CutSource): CutSource {
   }
 }
 
-/** The shape a source takes away from `paperBefore`, computed from the quantised source. */
-export function removalOf(source: CutSource, paperBefore: Region): Region {
+/**
+ * The shape a source takes away from `paperBefore`, computed from the quantised source. A
+ * pattern and a decoration are worked out from the paper; a decoration needs the fold as well.
+ */
+export function removalOf(source: CutSource, paperBefore: Region, plan: FoldPlan): Region {
   const q = quantise(source);
   switch (q.tool) {
     case 'scissors':
@@ -109,6 +146,8 @@ export function removalOf(source: CutSource, paperBefore: Region): Region {
       return outlineRegion([placeStamp(q.placement)]);
     case 'pattern':
       return patternRegion(paperBefore, q.spec);
+    case 'decor':
+      return decorate(plan, paperBefore, q.spec).removal;
   }
 }
 
@@ -139,7 +178,9 @@ export function replaySteps(doc: FlakeDocument): ReplaySteps {
       const source = doc.cuts[papers.length - 1];
       if (!source) return false;
       const before = papers[papers.length - 1]!;
-      const outcome = applyCut(plan, before, removalOf(source, before), { keep: source.keep });
+      const outcome = applyCut(plan, before, removalOf(source, before, plan), {
+        keep: source.keep,
+      });
       papers.push(outcome.paper);
       return true;
     },
@@ -167,6 +208,10 @@ export interface DocumentLimits {
   patches: number;
   /** Largest magnitude of a quantised integer (a length or a stretch in steps). */
   steps: number;
+  /** Decorations in the document. */
+  decorations: number;
+  /** The work of replaying every cut, in the units of `WORK`. */
+  work: number;
 }
 
 /** No limit beyond a well-formed document: the app's own undo is unlimited. */
@@ -175,15 +220,81 @@ export const NO_LIMITS: DocumentLimits = {
   points: Infinity,
   patches: Infinity,
   steps: Infinity,
+  decorations: Infinity,
+  work: Infinity,
 };
 
-/** What a share link may hold (S3.3); `steps` keeps every stored integer within 32 bits. */
+/**
+ * What a share link may hold; `steps` keeps every stored integer within 32 bits. `work` is the
+ * cap on what opening the link costs, counted from the document alone (`workOf`), so a link
+ * that holds too much is refused before anything is replayed. A LIMIT HERE CAN BE RAISED LATER
+ * BUT NEVER LOWERED: a lower one would refuse links already sent.
+ */
 export const SHARE_LIMITS: DocumentLimits = {
   cuts: 400,
   points: 4000,
   patches: 64,
   steps: 2 ** 31 - 1,
+  decorations: 24,
+  work: 4000,
 };
+
+/**
+ * What replaying a cut costs, in units of about a millisecond on a laptop: the weights a link's
+ * `work` limit is counted with. They are measured, not exact, and lean high.
+ * - A scissors or stamp cut costs the same wherever it is.
+ * - A decoration is worked out from the whole paper, whatever was asked.
+ * - A pattern's work grows with the places of its lattice that its patches cover
+ *   (`patternPlaces`): `made` for each place up to as many as cover the whole wedge, where a
+ *   hole is built, tested and cut, and `tried` for every place, since one that makes no hole is
+ *   built and tested all the same. Thin curved motifs cost several times the plain ones.
+ * THE WEIGHTS ARE PART OF THE LINK FORMAT: one raised, or a new one above what it replaces,
+ * would refuse links already sent. Lower them freely.
+ */
+export const WORK = {
+  cut: 3,
+  decoration: 100,
+  pattern: {
+    dots: { made: 0.12, tried: 0.007 },
+    honeycomb: { made: 0.12, tried: 0.007 },
+    dashes: { made: 0.12, tried: 0.007 },
+    chevrons: { made: 0.12, tried: 0.007 },
+    diamonds: { made: 0.12, tried: 0.007 },
+    stars: { made: 0.12, tried: 0.007 },
+    spirals: { made: 1.25, tried: 0.05 },
+    ripples: { made: 0.3, tried: 0.015 },
+  } satisfies Record<PatternSpec['motif'], { made: number; tried: number }>,
+} as const;
+
+/** The work of replaying one cut, a whole number of `WORK`'s units. */
+export function workOfCut(source: CutSource): number {
+  switch (source.tool) {
+    case 'scissors':
+    case 'stamp':
+      return WORK.cut;
+    case 'decor':
+      return WORK.decoration;
+    case 'pattern': {
+      const spec = quantisePattern(source.spec);
+      const { places, whole } = patternPlaces(spec);
+      const { made, tried } = WORK.pattern[spec.motif];
+      return WORK.cut + Math.ceil(made * Math.min(places, whole) + tried * places);
+    }
+  }
+}
+
+/** The work of replaying these cuts: what a link's `work` limit is held against. */
+export function workOf(cuts: readonly CutSource[]): number {
+  let work = 0;
+  for (const source of cuts) work += workOfCut(source);
+  return work;
+}
+
+/** A style's depths on the length grid: the first step at or above its least, the last at or below its greatest. */
+export function depthSteps(style: DecorStyle): readonly [number, number] {
+  const [least, greatest] = DECOR_STYLE[style].depth;
+  return [Math.ceil(least * QUANT.length), Math.floor(greatest * QUANT.length)];
+}
 
 /**
  * Ranges every document must keep, saved work and links alike, in quantised
@@ -208,6 +319,8 @@ export const SOURCE_LIMITS = {
     Math.round(STAMP_LIMITS.minStretch * QUANT.ratio),
     Math.round(STAMP_LIMITS.maxStretch * QUANT.ratio),
   ],
+  /** Patches a decoration is kept to; none means the whole sheet. */
+  decorPatches: [0, 16],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** The orders a document may be folded to. */
@@ -287,6 +400,26 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
         s.patches.every((p) => isPatch(p, limits))
       );
     }
+    case 'decor': {
+      const s = v.spec;
+      if (v.keep !== 0 || !isObject(s)) return false;
+      if (!(DECOR_STYLES as readonly unknown[]).includes(s.style)) return false;
+      const style = s.style as DecorStyle;
+      const patches = s.patches ?? [];
+      return (
+        (DECOR_STYLE[style].places as readonly unknown[]).includes(s.where) &&
+        finite(s.amount) &&
+        s.amount >= 0 &&
+        s.amount <= 1 &&
+        inRange(s.depth, QUANT.length, depthSteps(style)) &&
+        // Only a style that stands on a lattice may name one.
+        (s.lattice === undefined ||
+          (takesLattice(style) && (DECOR_LATTICES as readonly unknown[]).includes(s.lattice))) &&
+        Array.isArray(patches) &&
+        patches.length <= SOURCE_LIMITS.decorPatches[1] &&
+        patches.every((p) => isPatch(p, limits))
+      );
+    }
     default:
       return false;
   }
@@ -303,7 +436,14 @@ export function validateCuts(
 ): CutSource[] | null {
   if (!Array.isArray(value) || value.length > limits.cuts) return null;
   if (!value.every((v) => isSource(v, limits))) return null;
-  return (value as CutSource[]).map(quantise);
+  const cuts = (value as CutSource[]).map(quantise);
+  if (limits.decorations < cuts.length) {
+    let decorations = 0;
+    for (const source of cuts) if (source.tool === 'decor') decorations++;
+    if (decorations > limits.decorations) return null;
+  }
+  if (limits.work < Infinity && workOf(cuts) > limits.work) return null;
+  return cuts;
 }
 
 /**

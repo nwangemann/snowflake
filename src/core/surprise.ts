@@ -58,6 +58,7 @@ import {
   type Outline,
 } from './calm.ts';
 import { EPS } from './constants.ts';
+import { DECOR_PLACES, DECOR_STYLES } from './decor.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
 import { QUANT, removalOf, replayDocument } from './document.ts';
 import { fnv1a } from './naming.ts';
@@ -882,7 +883,11 @@ export function surpriseMap(
 ): { map: CalmMap; shape: StartingShape } {
   const shape = context ? startingShape(context.doc) : 'plain';
   const made = context ? madeOn(context.doc, shape) : [];
-  const recent = made.slice(-SURPRISE.recentCuts).map(cutCentre);
+  // A decoration has no middle to be recent about: the last cuts that have one count.
+  const recent = made
+    .map(cutCentre)
+    .filter((c) => c !== null)
+    .slice(-SURPRISE.recentCuts);
   return { map: calmMap(plan, paper, shape, recent, SURPRISE.calm), shape };
 }
 
@@ -898,14 +903,25 @@ function seeded(seed: number): Random {
   };
 }
 
-/** A seed from a stored cut: a hash of the whole steps its numbers stand for. */
+/**
+ * A seed from a stored cut: a hash of the whole steps its numbers stand for. A decoration is
+ * hashed by its style and place, as their numbers in the lists, and its amount and depth.
+ */
 function seedOf(source: CutSource): number {
   const numbers: number[] =
     source.tool === 'stamp'
       ? [source.placement.x, source.placement.y, source.placement.size, source.placement.rotation]
       : source.tool === 'scissors'
         ? source.points.flat()
-        : source.spec.patches.flatMap((p) => [p.x, p.y, p.size]);
+        : source.tool === 'pattern'
+          ? source.spec.patches.flatMap((p) => [p.x, p.y, p.size])
+          : [
+              DECOR_STYLES.indexOf(source.spec.style),
+              DECOR_PLACES.indexOf(source.spec.where),
+              source.spec.amount,
+              source.spec.depth,
+              ...(source.spec.patches ?? []).flatMap((p) => [p.x, p.y, p.size]),
+            ];
   const steps = Int32Array.from(numbers, (v) => Math.round(v * QUANT.length));
   return fnv1a(new Uint8Array(steps.buffer), SURPRISE.palette.seed);
 }
@@ -969,6 +985,8 @@ function kindOf(
   inRim: () => boolean,
 ): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
+  // A decoration is none of the kinds Surprise cuts.
+  if (source.tool === 'decor') return null;
   if (source.tool === 'pattern') return 'pattern';
   if (source.tool === 'stamp') {
     const at: Vec2 = [source.placement.x, source.placement.y];
@@ -1160,7 +1178,8 @@ function startingSheet(plan: FoldPlan, shape: StartingShape): Sheet {
   if (known) return known;
   let paper = sheetRegion(plan);
   const source = shapeSource(plan.n, shape);
-  if (source) paper = applyCut(plan, paper, removalOf(source, paper), { keep: source.keep }).paper;
+  if (source)
+    paper = applyCut(plan, paper, removalOf(source, paper, plan), { keep: source.keep }).paper;
   const outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet);
   const sheet = { area: regionArea(paper), reach: outlineReach(outline), rim: rimKept(outline) };
   sheets.set(key, sheet);
@@ -1309,7 +1328,7 @@ const refuse = (refused: SurpriseGuard): Verdict => ({ refused });
  */
 function judge(ground: Ground, source: CutSource, onPaper: boolean, quick: boolean): Verdict {
   const { plan, paper, shape, sheet, before, rankBefore, range, adorning } = ground;
-  const removal = removalOf(source, paper);
+  const removal = removalOf(source, paper, plan);
   const { bridge: narrow, touch } = SURPRISE.guards;
   const rings = toRings(removal);
   const bridge = bridgeBeside(ground.outline, rings, touch, narrow);
@@ -1479,9 +1498,16 @@ export function chooseSurprise(
   const inBare = (x: number, y: number): boolean => bare[band(x, y)] === true;
   // The band most of the sheet's cuts have their middles in, if one holds that many.
   const middles = Array.from({ length: SURPRISE.bands }, () => 0);
-  for (const source of cuts) middles[band(...cutCentre(source))]!++;
+  for (const source of cuts) {
+    const middle = cutCentre(source);
+    if (middle) middles[band(...middle)]!++;
+  }
   const crowded = settled ? middles.findIndex((n) => n >= cuts.length * SURPRISE.crowded) : -1;
   const offCrowd = (x: number, y: number): boolean => band(x, y) !== crowded;
+  const crowds = (source: CutSource): boolean => {
+    const middle = cutCentre(source);
+    return middle !== null && !offCrowd(...middle);
+  };
   // While the sheet is being shaped, its silhouette comes first: the rim is cut before the rest.
   const rimFirst = stage.p < SURPRISE.arc.shape.until && style.rimCuts === 0;
   const passed: Passed[] = [];
@@ -1508,7 +1534,7 @@ export function chooseSurprise(
       cut,
       key,
       fills: lengths.some((length, k) => bare[k] === true && length >= EPS),
-      crowds: !offCrowd(...cutCentre(cut.source)),
+      crowds: crowds(cut.source),
       shapes: rimFirst && cutsRim(plan, shape, cut.source, cut.kind),
       share: verdict.share,
       room: Math.min(1, made.use) * (made.calm ?? aim.calm),

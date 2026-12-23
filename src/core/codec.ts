@@ -1,29 +1,44 @@
 // The share codec: a document as a short text for the link's `#f=` part.
 //
 // Bytes: [version 1, n, cut count varint], then per cut a header byte (bits
-// 0–1 the tool: 0 scissors, 1 stamp, 2 pattern; bit 2 keep; bit 3 closed) and
-// the tool's fields as integers on the quantising grid of `document.ts`:
+// 0–1 the tool: 0 scissors, 1 stamp, 2 pattern, 3 decoration; bit 2 keep; bit
+// 3 closed) and the tool's fields as integers on the quantising grid of
+// `document.ts`:
 // - scissors: point count; the first point as two zigzag varints; then zigzag
 //   deltas;
 // - stamp: stamp index byte; x, y, size zigzag; stretch varint (1/256);
 //   rotation varint (0–4095);
 // - pattern: motif index byte; density varint (0–256); angle varint (0–4095);
 //   patch count; per patch a shape byte (0 circle, 1 square) and x, y, size
-//   zigzag.
+//   zigzag;
+// - decoration: style index byte; place index byte; amount varint (0–256);
+//   depth varint (1/16384); for a style that stands on a lattice, a lattice
+//   index byte; patch count; then the patches as a pattern's.
+//
+// THE FORMAT ONLY GROWS. Links already sent must open for good, so the version
+// stays 1, no code or index is renumbered, and no field of an existing kind
+// changes: a new kind of cut takes a free code, a new stamp, motif, style,
+// place or lattice goes at the end of its list, and a new style may carry
+// fields of its own after the depth. A reader that meets a code or an index it
+// does not know refuses the whole link.
+//
 // The bytes are deflated (`deflate-raw`, prefix `z`) where the platform has a
 // CompressionStream, else kept raw (prefix `r`), and written as base64url.
 //
-// Decoding checks every index and count against `SHARE_LIMITS` and returns
-// null on anything malformed; encoding returns null for a document the
-// decoder would refuse.
+// Decoding checks every index and count against `SHARE_LIMITS`, the work of
+// replaying the document among them, and returns null on anything malformed
+// or too heavy before a single cut is replayed; encoding returns null for a
+// document the decoder would refuse.
 
 import {
   QUANT,
   SHARE_LIMITS,
+  SOURCE_LIMITS,
   validateDocument,
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
+import { DECOR_LATTICES, DECOR_PLACES, DECOR_STYLES, takesLattice } from './decor.ts';
 import { MOTIFS, type Patch } from './patterns.ts';
 import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder, Vec2 } from './symmetry.ts';
@@ -33,8 +48,8 @@ export const CODEC = {
   /** Text prefixes: deflated, or raw bytes. */
   deflated: 'z',
   raw: 'r',
-  /** Tool numbers in the header byte's two low bits. */
-  tools: ['scissors', 'stamp', 'pattern'] as const,
+  /** Tool numbers in the header byte's two low bits (a file format: append only; now full). */
+  tools: ['scissors', 'stamp', 'pattern', 'decor'] as const,
   /** Patch shapes by their byte (a file format: append only). */
   shapes: ['circle', 'square'] as const,
   keepBit: 4,
@@ -110,6 +125,31 @@ const fromLength = (steps: number): number => steps / QUANT.length + 0;
 const fromTurn = (steps: number): number => (steps / QUANT.turn) * TAU;
 const fromRatio = (steps: number): number => steps / QUANT.ratio + 0;
 
+function writePatches(w: Writer, patches: readonly Patch[]): void {
+  w.varint(patches.length);
+  for (const patch of patches) {
+    w.byte(CODEC.shapes.indexOf(patch.shape));
+    w.zigzag(lengthSteps(patch.x));
+    w.zigzag(lengthSteps(patch.y));
+    w.zigzag(lengthSteps(patch.size));
+  }
+}
+
+type LoosePatch = { shape: Patch['shape'] | undefined; x: number; y: number; size: number };
+
+/** `count` patches; an unknown shape is left undefined for the validator to refuse. */
+function readPatches(r: Reader, count: number): LoosePatch[] {
+  const patches: LoosePatch[] = [];
+  for (let i = 0; i < count; i++) {
+    const shape = CODEC.shapes[r.byte()];
+    const px = r.zigzag();
+    const py = r.zigzag();
+    const size = r.zigzag();
+    patches.push({ shape, x: fromLength(px), y: fromLength(py), size: fromLength(size) });
+  }
+  return patches;
+}
+
 function writeSource(w: Writer, s: CutSource): void {
   const tool = CODEC.tools.indexOf(s.tool);
   const closed = s.tool === 'scissors' && s.closed ? CODEC.closedBit : 0;
@@ -144,13 +184,18 @@ function writeSource(w: Writer, s: CutSource): void {
       w.byte(MOTIFS.indexOf(spec.motif));
       w.varint(ratioSteps(spec.density));
       w.varint(turnSteps(spec.angle));
-      w.varint(spec.patches.length);
-      for (const patch of spec.patches) {
-        w.byte(CODEC.shapes.indexOf(patch.shape));
-        w.zigzag(lengthSteps(patch.x));
-        w.zigzag(lengthSteps(patch.y));
-        w.zigzag(lengthSteps(patch.size));
-      }
+      writePatches(w, spec.patches);
+      return;
+    }
+    case 'decor': {
+      const spec = s.spec;
+      w.byte(DECOR_STYLES.indexOf(spec.style));
+      w.byte(DECOR_PLACES.indexOf(spec.where));
+      w.varint(ratioSteps(spec.amount));
+      w.varint(lengthSteps(spec.depth));
+      if (takesLattice(spec.style))
+        w.byte(DECOR_LATTICES.indexOf(spec.lattice ?? DECOR_LATTICES[0]));
+      writePatches(w, spec.patches ?? []);
       return;
     }
   }
@@ -175,10 +220,10 @@ export function encodeBytes(doc: FlakeDocument): Uint8Array | null {
   return valid ? documentBytes(valid) : null;
 }
 
-function readSource(r: Reader): unknown {
+function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
   const header = r.byte();
   if (header & ~(3 | CODEC.keepBit | CODEC.closedBit)) return null;
-  const tool = CODEC.tools[header & 3];
+  const tool = tools[header & 3];
   const keep = header & CODEC.keepBit ? 1 : 0;
   const closed = (header & CODEC.closedBit) !== 0;
   if (tool !== 'scissors' && closed) return null;
@@ -224,18 +269,40 @@ function readSource(r: Reader): unknown {
       if (density > QUANT.ratio || angle >= QUANT.turn) return null;
       const count = r.varint();
       if (count > SHARE_LIMITS.patches) return null;
-      const patches: { shape: Patch['shape'] | undefined; x: number; y: number; size: number }[] =
-        [];
-      for (let i = 0; i < count; i++) {
-        const shape = CODEC.shapes[r.byte()];
-        const px = r.zigzag();
-        const py = r.zigzag();
-        const size = r.zigzag();
-        patches.push({ shape, x: fromLength(px), y: fromLength(py), size: fromLength(size) });
-      }
+      const patches = readPatches(r, count);
       return {
         tool,
         spec: { motif, density: fromRatio(density), angle: fromTurn(angle), patches },
+        keep,
+      };
+    }
+    case 'decor': {
+      // A style, place or lattice past the end of its list is one a later version added: the
+      // link is refused here, before the fields that follow are read as something they are not.
+      const style = DECOR_STYLES[r.byte()];
+      const where = DECOR_PLACES[r.byte()];
+      if (style === undefined || where === undefined) return null;
+      const amount = r.varint();
+      const depth = r.varint();
+      if (amount > QUANT.ratio) return null;
+      let lattice: (typeof DECOR_LATTICES)[number] | undefined;
+      if (takesLattice(style)) {
+        lattice = DECOR_LATTICES[r.byte()];
+        if (lattice === undefined) return null;
+      }
+      const count = r.varint();
+      if (count > SOURCE_LIMITS.decorPatches[1]) return null;
+      const patches = readPatches(r, count);
+      return {
+        tool,
+        spec: {
+          style,
+          where,
+          amount: fromRatio(amount),
+          depth: fromLength(depth),
+          ...(lattice === undefined ? {} : { lattice }),
+          patches,
+        },
         keep,
       };
     }
@@ -244,26 +311,56 @@ function readSource(r: Reader): unknown {
   }
 }
 
-/** A document from its codec bytes, or null on anything malformed or past the limits. */
-export function decodeBytes(bytes: Uint8Array): FlakeDocument | null {
-  if (bytes.length > MAX_BYTES) return null;
+/**
+ * What reading a link came to: its document, or why there is none. `bad` is a link that is
+ * malformed or past a limit on its size; `heavy` is a well-formed one that holds more
+ * decorations or more work than a link may (`SHARE_LIMITS.decorations`, `.work`).
+ */
+export type Decoded =
+  { doc: FlakeDocument; refused: null } | { doc: null; refused: 'bad' | 'heavy' };
+
+const BAD: Decoded = { doc: null, refused: 'bad' };
+
+/** The share limits without the two on work: what tells a heavy link from a bad one. */
+const SIZE_LIMITS = { ...SHARE_LIMITS, decorations: Infinity, work: Infinity };
+
+/** `decodeBytes`, saying why when there is no document. */
+function readBytes(bytes: Uint8Array, tools: readonly CutSource['tool'][]): Decoded {
+  if (bytes.length > MAX_BYTES) return BAD;
   try {
     const r = new Reader(bytes);
-    if (r.byte() !== CODEC.version) return null;
+    if (r.byte() !== CODEC.version) return BAD;
     const n = r.byte() as SymmetryOrder;
     const count = r.varint();
-    if (count > SHARE_LIMITS.cuts) return null;
+    if (count > SHARE_LIMITS.cuts) return BAD;
     const cuts: unknown[] = [];
     for (let i = 0; i < count; i++) {
-      const source = readSource(r);
-      if (source === null) return null;
+      const source = readSource(r, tools);
+      if (source === null) return BAD;
       cuts.push(source);
     }
-    if (!r.done) return null;
-    return validateDocument({ version: 1, n, cuts }, SHARE_LIMITS);
+    if (!r.done) return BAD;
+    const doc = validateDocument({ version: 1, n, cuts }, SHARE_LIMITS);
+    if (doc) return { doc, refused: null };
+    // Sound in every other way, so it is the work that is too much. Nothing has been replayed.
+    return validateDocument({ version: 1, n, cuts }, SIZE_LIMITS)
+      ? { doc: null, refused: 'heavy' }
+      : BAD;
   } catch {
-    return null;
+    return BAD;
   }
+}
+
+/**
+ * A document from its codec bytes, or null on anything malformed or past the limits. `tools` is
+ * the list of tools the reader knows, by code: a page from before a tool was added knows a
+ * shorter list, and refuses a link that uses a code past its end.
+ */
+export function decodeBytes(
+  bytes: Uint8Array,
+  tools: readonly CutSource['tool'][] = CODEC.tools,
+): FlakeDocument | null {
+  return readBytes(bytes, tools).doc;
 }
 
 // ---- text ----
@@ -362,14 +459,22 @@ export async function encode(
   return CODEC.raw + toBase64url(bytes);
 }
 
-/** A document from link text, or null when the text is malformed in any way. */
-export async function decode(text: string): Promise<FlakeDocument | null> {
+/**
+ * A document from link text, or why there is none: the text is malformed in some way (`bad`),
+ * or it is sound and holds more work than a link may (`heavy`).
+ */
+export async function decodeLink(text: string): Promise<Decoded> {
   const body = fromBase64url(text.slice(1));
-  if (!body) return null;
-  if (text.startsWith(CODEC.raw)) return decodeBytes(body);
+  if (!body) return BAD;
+  if (text.startsWith(CODEC.raw)) return readBytes(body, CODEC.tools);
   if (text.startsWith(CODEC.deflated) && canCompress()) {
     const bytes = await inflate(body);
-    return bytes ? decodeBytes(bytes) : null;
+    return bytes ? readBytes(bytes, CODEC.tools) : BAD;
   }
-  return null;
+  return BAD;
+}
+
+/** A document from link text, or null when the text is malformed or holds too much. */
+export async function decode(text: string): Promise<FlakeDocument | null> {
+  return (await decodeLink(text)).doc;
 }
