@@ -35,7 +35,11 @@ const toScreen = (page: Page, pts: [number, number][]): Promise<[number, number]
     });
   })(${JSON.stringify(pts)})`);
 
-test('cut across the rim, undo, redo, unfold, and the card appears', async ({ page }) => {
+test('cut across the rim, undo, redo, unfold, and the card appears', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'the finger is driven through the DevTools protocol');
   await page.goto('/?debug');
   await page.waitForFunction('window.__snow?.stage !== undefined');
   const cdp = await page.context().newCDPSession(page);

@@ -7,6 +7,8 @@ Requires Node 24 or newer and npm.
 - `npm run check`: type check, lint (oxlint, warnings fail), format check (Prettier), unit tests (Vitest) and the docs check. Required before every commit.
 - `npm test`: unit tests only. `npm run test:watch` runs them on every change.
 - `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests, including the phone-size core loop (cut, undo, redo, unfold, card), which opens the app with `?debug` to reach the script handle.
+  - They run in Chromium. `E2E_ENGINES` adds the other engines Playwright has installed: a comma-separated list of `chromium`, `webkit` and `firefox`, or `all` (`E2E_ENGINES=all npm run test:e2e`; `npx playwright install webkit firefox` fetches them). The core loop is skipped outside Chromium, because its finger is driven through the DevTools protocol.
+  - `e2e/engines.spec.ts` checks that a paper is the same in the browser as in Node. It bundles `e2e/engines/probe.ts` with the core, runs it in both, and compares one value for each thing an engine's arithmetic could change: every link fixture's paper, id, name, link text, open snowflake, traits and its paper at each other number of points; each starting shape at each order; every stamp at many turns, sizes and stretches; every pattern at many angles and densities; and ninety papers of many cuts. A new step on the path from a document to its paper gets a case there.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
 - `npm run format`: format everything with Prettier.
 
