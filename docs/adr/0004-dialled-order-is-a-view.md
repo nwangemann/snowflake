@@ -28,5 +28,5 @@ The card of an open snowflake offers the same cuts folded to 4, 5, 6, 8 or 12 po
 ## Consequences
 
 - Code that acts on the open flake must choose between `history` (the work) and `variant ?? history` (what is seen). The card and the conductor are the only readers of the second.
-- The four other orders are replayed while More is open, which costs a replay each (the same work as opening the flake) in slices that leave the page responsive.
+- The four other orders are replayed while the card's group, Play with it, is open, which costs a replay each (the same work as opening the flake) in slices that leave the page responsive.
 - After Save this one the card still shows the kept order, but Keep cutting folds up the paper as it was cut, not the kept order.
