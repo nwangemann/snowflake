@@ -5,7 +5,8 @@
 // saved work and saves the working document 300 ms after a change. A flake opened from a link
 // is shown but never saved: the visitor's own work stays where it was until Make your own.
 // Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`), with
-// the number it was given then and keeps (`countOf` says it before the save has landed). One
+// the number it was given then and keeps (`countOf` says it before the save has landed); when the
+// first of a visit is saved, the browser is asked to keep what is saved (`protect` in `db.ts`). One
 // opened from the shelf is shown in the same way as a shared one, the visitor's work held aside:
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
@@ -56,6 +57,7 @@ import {
   loadWork,
   numberFlakes,
   pictureFolded,
+  protect,
   removeFlake,
   removeFolded,
   restoreFlake,
@@ -352,6 +354,9 @@ export interface Orders {
  */
 const session = new Map<string, FlakeDocument>();
 
+/** True once the browser has been asked, since the page opened, to keep what is saved. */
+let protectAsked = false;
+
 /** Orders being worked out for the flake `of`; and the count of dial requests, the last one wins. */
 let making: { of: History; by: Map<SymmetryOrder, Promise<History | null>> } | null = null;
 let dialRequest = 0;
@@ -502,6 +507,10 @@ export const useStore = create<AppState>()((set, get) => ({
     if (outcome === 'added') {
       if (replaces !== null) session.delete(replaces);
       session.set(id, doc);
+      // There is now a snowflake to lose: the browser is asked to keep what is saved, once a
+      // visit. Not waited for, since a browser may put the question to the visitor.
+      if (!protectAsked) void protect();
+      protectAsked = true;
     }
     await get().refreshShelf();
   },

@@ -9,6 +9,9 @@
 // A flake keeps the number it was given when it was first unfolded and saved (`ordinal`). The
 // highest number given is kept beside the working document, under a key of its own in the `work`
 // store, so a number is never given twice, even after its flake was deleted.
+//
+// A browser may clear what a site keeps when the device runs short of room. `protect` asks it not
+// to, and nothing is said whatever it answers.
 
 import {
   validateCuts,
@@ -310,4 +313,21 @@ export async function pictureFolded(id: string, thumb: Blob): Promise<boolean> {
     return same;
   });
   return done !== null && written;
+}
+
+/**
+ * Asks the browser to keep what is saved here when the device runs short of room
+ * (`navigator.storage.persist()`), where it can be asked and does not keep it already. Whatever
+ * the answer, and whether or not the browser can be asked at all, nothing changes and nothing is
+ * said.
+ */
+export async function protect(): Promise<void> {
+  try {
+    const storage = globalThis.navigator?.storage;
+    if (typeof storage?.persist !== 'function') return;
+    if (typeof storage.persisted === 'function' && (await storage.persisted())) return;
+    await storage.persist();
+  } catch {
+    // A browser that refuses, or cannot answer, keeps the snowflakes as it did before.
+  }
 }
