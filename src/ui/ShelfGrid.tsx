@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { userCuts } from '../core/shapes.ts';
 import type { ShelfFlake } from '../state/db.ts';
 import { useStore } from '../state/store.ts';
@@ -29,7 +29,19 @@ function Thumb({ blob }: { blob: Blob | null }) {
 const entryName = (flake: ShelfFlake): string =>
   flake.folded ? SHELF.folded(userCuts(flake.doc)) : flake.name;
 
-function Entry({ flake, onOpen }: { flake: ShelfFlake; onOpen: (id: string) => void }) {
+/**
+ * One saved entry in the view of them all. A folded paper has a Delete of its own under it, a
+ * button beside the one that opens it; a flake is deleted from its card.
+ */
+function Entry({
+  flake,
+  onOpen,
+  onDelete,
+}: {
+  flake: ShelfFlake;
+  onOpen: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
   const date = useMemo(() => dateText(flake.createdAt, 'short'), [flake.createdAt]);
   const folded = flake.folded ?? false;
   return (
@@ -37,6 +49,7 @@ function Entry({ flake, onOpen }: { flake: ShelfFlake; onOpen: (id: string) => v
       <button
         type="button"
         className="control shelf-flake"
+        data-id={flake.id}
         data-folded={folded || undefined}
         aria-label={folded ? entryName(flake) : undefined}
         onClick={() => onOpen(flake.id)}
@@ -45,8 +58,30 @@ function Entry({ flake, onOpen }: { flake: ShelfFlake; onOpen: (id: string) => v
         <span className="shelf-name">{folded ? SHELF.notUnfolded : flake.name}</span>
         <small>{date}</small>
       </button>
+      {folded && (
+        <button
+          type="button"
+          className="control shelf-delete"
+          aria-label={SHELF.removeFolded(userCuts(flake.doc))}
+          onClick={() => onDelete(flake.id)}
+        >
+          {SHELF.remove}
+        </button>
+      )}
     </li>
   );
+}
+
+/** The entries of the view of them all, in order. */
+const entriesOf = (view: Element | null): HTMLElement[] => [
+  ...(view?.querySelectorAll<HTMLElement>('.shelf-flake') ?? []),
+];
+
+/** Focuses the entry at `at` in the view of them all: failing that the last one, or the way back. */
+function focusEntry(view: Element | null, at: number): void {
+  const entries = entriesOf(view);
+  const next = entries[at] ?? entries.at(-1) ?? view?.querySelector('.menu-item');
+  if (next instanceof HTMLElement) next.focus();
 }
 
 /**
@@ -103,16 +138,66 @@ export function ShelfRow() {
 export function ShelfGrid() {
   const shelf = useStore((s) => s.shelf);
   const openFlake = useStore((s) => s.openFlake);
+  const deleteFolded = useStore((s) => s.deleteFolded);
+  const deleted = useStore((s) => s.deleted);
+  const undoDelete = useStore((s) => s.undoDelete);
+  const [failed, setFailed] = useState(false);
+  /** Deletes a folded paper; the focus goes to the entry that takes its place, the next one. */
+  const remove = async (id: string) => {
+    const view = document.querySelector('.menu-shelf');
+    const at = entriesOf(view).findIndex((entry) => entry.dataset.id === id);
+    const done = await deleteFolded(id);
+    setFailed(!done);
+    if (done) requestAnimationFrame(() => focusEntry(view, at));
+  };
+  const restore = async () => {
+    const view = document.querySelector('.menu-shelf');
+    const id = deleted?.id;
+    await undoDelete();
+    requestAnimationFrame(() =>
+      focusEntry(
+        view,
+        entriesOf(view).findIndex((entry) => entry.dataset.id === id),
+      ),
+    );
+  };
+  // The page's own message is under the panel, where it cannot be pressed: the panel has its own.
+  const note = (
+    <div className="shelf-note" role="status">
+      {deleted && (
+        <>
+          <span>{SHELF.deleted}</span>
+          <button type="button" className="control shelf-undo" onClick={() => void restore()}>
+            {SHELF.undo}
+          </button>
+        </>
+      )}
+      {failed && !deleted && <span>{SHELF.foldedRemoveFailed}</span>}
+    </div>
+  );
   if (!shelf || shelf.length === 0)
-    return <p className="shelf-empty">{shelf ? SHELF.empty : SHELF.noStorage}</p>;
+    return (
+      <>
+        <p className="shelf-empty">{shelf ? SHELF.empty : SHELF.noStorage}</p>
+        {note}
+      </>
+    );
   return (
-    <ul
-      className="shelf-grid"
-      onKeyDown={(event) => arrowFocus(event.currentTarget, event.nativeEvent)}
-    >
-      {shelf.map((flake) => (
-        <Entry key={flake.id} flake={flake} onOpen={(id) => void openFlake(id)} />
-      ))}
-    </ul>
+    <>
+      <ul
+        className="shelf-grid"
+        onKeyDown={(event) => arrowFocus(event.currentTarget, event.nativeEvent)}
+      >
+        {shelf.map((flake) => (
+          <Entry
+            key={flake.id}
+            flake={flake}
+            onOpen={(id) => void openFlake(id)}
+            onDelete={(id) => void remove(id)}
+          />
+        ))}
+      </ul>
+      {note}
+    </>
   );
 }

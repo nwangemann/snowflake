@@ -83,6 +83,11 @@ export const SHELF = {
     `Folded paper, ${cutCount(cuts)}, not unfolded yet. Keep cutting it.`,
   /** Where a flake's name stands in the view of them all: a folded paper has none yet. */
   notUnfolded: 'Not unfolded yet',
+  /** The name of a folded paper's Delete, which shows as `remove`. */
+  removeFolded: (cuts: number): string => `Delete folded paper, ${cutCount(cuts)}`,
+  foldedRemoveFailed: 'The paper could not be deleted.',
+  /** Beside `deleted`, in the view of them all. */
+  undo: 'Undo',
   /**
    * A folded paper's picture: how much of the picture's side the uncut wedge takes, by its longer
    * side, and the decimals in its path (pixels).

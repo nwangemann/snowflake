@@ -200,7 +200,7 @@ export interface AppState {
   keepOpened: boolean;
   /** The shelf, newest first, as last read; null when this browser keeps nothing. */
   shelf: ShelfFlake[] | null;
-  /** The flake just deleted from the shelf, while its toast offers Undo. */
+  /** The flake, or folded paper, just deleted from the shelf, while its toast offers Undo. */
   deleted: ShelfFlake | null;
   /** Set when a flake could not be opened; the interface says so and clears it. */
   linkProblem: LinkProblem | null;
@@ -280,9 +280,14 @@ export interface AppState {
    * back while the toast shows. False when storage refused, and nothing has changed.
    */
   deleteFlake: () => Promise<boolean>;
+  /**
+   * Deletes a paper that was put away folded, from among the saved ones; it can be brought back
+   * while the toast shows, as a flake can. False when storage refused, and nothing has changed.
+   */
+  deleteFolded: (id: string) => Promise<boolean>;
   /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
   pictureFolded: (id: string, thumb: Blob) => Promise<void>;
-  /** Puts the deleted flake back on the shelf, as it was. */
+  /** Puts the deleted flake, or folded paper, back on the shelf as it was. */
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
   clearLinkProblem: () => void;
@@ -547,6 +552,16 @@ export const useStore = create<AppState>()((set, get) => ({
     if (!(await removeFlake(opened.id))) return false;
     set({ deleted: opened });
     get().closeFlake();
+    await get().refreshShelf();
+    return true;
+  },
+  deleteFolded: async (id) => {
+    // After the writes under way, so the record read is the one storage holds.
+    await shelved();
+    const paper = get().shelf?.find((flake) => flake.id === id && flake.folded);
+    if (!paper) return true;
+    if (!(await removeFolded(id))) return false;
+    set({ deleted: paper });
     await get().refreshShelf();
     return true;
   },

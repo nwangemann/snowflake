@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A paper with cuts that is replaced before it was unfolded, by a new sheet or by Keep cutting on a saved snowflake, is no longer gone once the eight seconds of Undo are over: it is put with your saved snowflakes at once, folded, and a tap brings it back to the table to go on cutting. It survives a reload. Among the saved snowflakes it is drawn as its folded wedge, without a name, and is not counted as a snowflake.
+- A paper with cuts that is replaced before it was unfolded, by a new sheet or by Keep cutting on a saved snowflake, is no longer gone once the eight seconds of Undo are over: it is put with your saved snowflakes at once, folded, and a tap brings it back to the table to go on cutting. It survives a reload. Among the saved snowflakes it is drawn as its folded wedge, without a name, and is not counted as a snowflake. In See all it has a Delete of its own, with Undo.
 - Starting a new sheet, unfolding or opening a saved snowflake with a stamp or pattern still waiting no longer drops the offer to bring an older paper back.
 - Your snowflake falls in its own snow: small copies of it drift behind the open snowflake, and the burst of snow as it lifts is made of them. With reduced motion the copies stand still.
 - The open snowflake's card is a proper label: which of your snowflakes it is, its name set large beside a small seal of its own outline, its number and date, how many points, cuts and windows it has, and a line of its own that it always keeps. The name sets in letter by letter with the bell.

@@ -1824,6 +1824,46 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   line-height: 1.2;
 }
 
+/* A folded paper is two buttons, one over the other: the paper, and its Delete. */
+.shelf-grid li {
+  display: flex;
+  flex-direction: column;
+}
+
+.shelf-grid .shelf-flake {
+  flex: 1;
+  height: auto;
+}
+
+.shelf-delete {
+  width: 100%;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+/* What was deleted can be brought back from inside the panel, which covers the page's own message. */
+.shelf-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.shelf-undo {
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.app:has(.menu[data-view='shelf'][open]) .dock .toast {
+  visibility: hidden;
+}
+
 .shelf-flake small {
   color: var(--ink-soft);
   font-size: 0.7rem;
