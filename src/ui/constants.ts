@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
 import type { Traits } from '../core/traits.ts';
 import { colors, controlStates, halo, motion, nameType } from '../design/tokens.ts';
-import { BARS, DOCK, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
+import { BARS, DOCK, HISTORY_PAIR, MENU_PANEL, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
 import { SCISSORS_CURSOR } from './cursor.ts';
@@ -318,12 +318,30 @@ export const POINTS_TILE = {
 } as const;
 
 /**
- * The two sizes of a points tile's picture as CSS custom properties: the style sheet picks one by
- * the screen for every tile that is not given a size of its own.
+ * The two sizes of a points tile's picture as CSS custom properties: in the menu the style sheet
+ * goes from one to the other as the panel widens, for every tile that is not given a size of its
+ * own.
  */
 export const TILE_VARS = {
   '--tile-picture': `${POINTS_TILE.picture}px`,
   '--tile-picture-wide': `${POINTS_TILE.pictureWide}px`,
+} as CSSProperties;
+
+/**
+ * The menu's panel (`MENU_PANEL` in scene/layout.ts) as CSS custom properties: its lengths, and as
+ * plain numbers how fast it widens and rises as the window widens, and how fast a tile's picture
+ * grows as the panel does.
+ */
+export const MENU_VARS = {
+  '--menu-margin': `${MENU_PANEL.margin}px`,
+  '--menu-sheet-to': `${MENU_PANEL.sheetTo}px`,
+  '--menu-narrow': `${MENU_PANEL.narrow}px`,
+  '--menu-wide': `${MENU_PANEL.wide}px`,
+  '--menu-widen': (MENU_PANEL.wide - MENU_PANEL.narrow) / (MENU_PANEL.wideAt - MENU_PANEL.sheetTo),
+  '--menu-raise': (BARS.top - MENU_PANEL.margin) / (MENU_PANEL.raisedAt - MENU_PANEL.sheetTo),
+  '--menu-picture-from': `${MENU_PANEL.pictureFrom}px`,
+  '--menu-picture-grow':
+    (POINTS_TILE.pictureWide - POINTS_TILE.picture) / (MENU_PANEL.wide - MENU_PANEL.pictureFrom),
 } as CSSProperties;
 
 /** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */

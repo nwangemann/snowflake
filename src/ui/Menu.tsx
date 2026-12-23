@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import type { Place } from '../core/drawing.ts';
+import type { Area } from '../scene/view.ts';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { selectNextShape, useStore } from '../state/store.ts';
 import { ShapeThumb } from './ShapeThumb.tsx';
@@ -94,9 +95,16 @@ function NewSheet({
  * the starting shape and a tile for each number of points, drawn as the sheet unfolds, where one
  * tap starts it and closes the panel. Under them, the newest of the snowflakes saved on this device,
  * and See all, which shows every one in the same panel (opening one closes it); last, the page's own
- * sound switch. `table` says where the stage shows the paper now.
+ * sound switch. `table` says where the stage shows the paper now; `room` is told the open panel's
+ * box, and null as it closes, so the paper can stand aside of it.
  */
-export function Menu({ table }: { table: () => Place | null }) {
+export function Menu({
+  table,
+  room,
+}: {
+  table: () => Place | null;
+  room: (panel: Area | null) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const firstTile = useRef<HTMLButtonElement>(null);
@@ -114,7 +122,26 @@ export function Menu({ table }: { table: () => Place | null }) {
   useEffect(() => {
     if (chromeHidden) dialog.current?.close();
   }, [chromeHidden]);
-  const close = () => dialog.current?.close();
+  // The panel's box as it is laid out, whatever its fade is doing, at every change of its size.
+  useEffect(() => {
+    const panel = dialog.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(() => {
+      if (!panel.open) return;
+      room({
+        x: panel.offsetLeft,
+        y: panel.offsetTop,
+        width: panel.offsetWidth,
+        height: panel.offsetHeight,
+      });
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [room]);
+  const close = () => {
+    room(null);
+    dialog.current?.close();
+  };
   const moveFocus = (element: HTMLElement | null) => {
     if (byPointer.current && element) focusQuietly(element);
     else element?.focus({ preventScroll: true });
@@ -165,6 +192,7 @@ export function Menu({ table }: { table: () => Place | null }) {
         }}
         // Where the browser did not hand the focus back (the button was pressed, not focused).
         onClose={() => {
+          room(null);
           const active = document.activeElement;
           if (active === document.body || dialog.current?.contains(active))
             moveFocus(button.current);

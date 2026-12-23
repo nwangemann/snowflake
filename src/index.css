@@ -628,9 +628,10 @@ button[data-quiet]:focus-visible {
 }
 
 /* The menu: a modal panel at the top left, one column that scrolls when the screen is too short for
-   it. On a phone held upright it is a sheet across the screen under the top bar. Its padding and its
-   border come to 12 px, which leaves five tiles of 64 px across 360, and of 88 px across the 480 of
-   a wide screen. */
+   it. On a phone held upright it is a sheet across the screen under the top bar; on anything wider
+   it widens and rises with the window, with no step at any width (MENU_PANEL in
+   src/scene/layout.ts). Its padding and its border come to 12 px, which leaves five tiles of 64 px
+   across 360, and of 88 px across the 480 of a wide screen. */
 .menu {
   --menu-top: calc(var(--safe-top) + 8px);
 
@@ -689,17 +690,39 @@ button[data-quiet]:focus-visible {
   }
 }
 
-@media (min-width: 900px) and (min-height: 480px) {
+/* Not a phone on its side. As wide as the window lets it be up to a width that itself grows with
+   the window, so a phone's sheet spans the screen and a desktop's panel is the widest. It starts
+   under the top bar on a phone and has risen to the corner by a small tablet's width. `--menu-far`
+   is how much wider the window is than the widest phone. */
+@media (min-height: 480px) {
   .menu {
-    width: min(480px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
-  }
-}
+    --menu-far: calc(100vw - var(--menu-sheet-to));
+    --menu-width: min(
+      clamp(
+        var(--menu-narrow),
+        calc(var(--menu-narrow) + var(--menu-far) * var(--menu-widen)),
+        var(--menu-wide)
+      ),
+      calc(100vw - 2 * var(--menu-margin) - var(--safe-left) - var(--safe-right))
+    );
+    --menu-picture: clamp(
+      var(--tile-picture),
+      calc(
+        var(--tile-picture) + (var(--menu-width) - var(--menu-picture-from)) *
+          var(--menu-picture-grow)
+      ),
+      var(--tile-picture-wide)
+    );
+    --menu-top: calc(
+      var(--safe-top) +
+        clamp(
+          var(--menu-margin),
+          calc(var(--bar-top) - var(--menu-far) * var(--menu-raise)),
+          var(--bar-top)
+        )
+    );
 
-@media (max-width: 899px) and (min-height: 480px) {
-  .menu {
-    --menu-top: calc(var(--safe-top) + var(--bar-top));
-
-    width: calc(100% - 16px - var(--safe-left) - var(--safe-right));
+    width: var(--menu-width);
   }
 }
 
@@ -786,21 +809,14 @@ button[data-quiet]:focus-visible {
   line-height: 1.2;
 }
 
-/* The picture is as large as its tile was told, or else as the screen has room for: larger in the
-   wide panel. */
+/* The picture is as large as its tile was told, or else as the menu's panel has room for: it grows
+   with the panel. */
 .points-tile-sheet {
   display: block;
-  width: var(--tile-size, var(--tile-picture));
-  height: var(--tile-size, var(--tile-picture));
+  width: var(--tile-size, var(--menu-picture, var(--tile-picture)));
+  height: var(--tile-size, var(--menu-picture, var(--tile-picture)));
   overflow: visible;
   color: var(--paper);
-}
-
-@media (min-width: 900px) and (min-height: 480px) {
-  .points-tile-sheet {
-    width: var(--tile-size, var(--tile-picture-wide));
-    height: var(--tile-size, var(--tile-picture-wide));
-  }
 }
 
 .points-tile-sheet path {

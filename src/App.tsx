@@ -14,6 +14,7 @@ import {
   freeCentre,
   paperToScreen,
   snowfallInsets,
+  type Area,
   type Insets,
 } from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
@@ -24,6 +25,7 @@ import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
+import { createMenuRoom, type MenuRoom } from './ui/menuRoom.ts';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, attachSoundPrepare, BELL_CHIMES, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
@@ -33,6 +35,7 @@ import {
   NAME_VARS,
   NO_WEBGL_LINE,
   STATE_VARS,
+  MENU_VARS,
   TILE_VARS,
 } from './ui/constants.ts';
 import { attachPress } from './ui/input/press.ts';
@@ -62,7 +65,7 @@ import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, selectSurpriseReady, useStore } from './state/store.ts';
 
-const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS, ...TILE_VARS };
+const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS, ...TILE_VARS, ...MENU_VARS };
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {
@@ -112,12 +115,17 @@ export function App() {
       stageHandle.current?.snapshot(width, height, fill, twin) ?? null,
     [],
   );
+  // What moves the wedge on the table aside of the open menu; set while the stage is alive.
+  const roomHandle = useRef<MenuRoom | null>(null);
   // Where the paper lies on the screen now, for a picture that is to land on it.
   const table = useCallback((): Place | null => {
     const frame = stageHandle.current?.getFrame();
-    const view = stageHandle.current?.getView();
+    // A wedge on its way home from beside the menu is landed on where it will lie.
+    const view = roomHandle.current?.resting() ?? stageHandle.current?.getView();
     return frame && view ? (p) => paperToScreen(frame, view, p) : null;
   }, []);
+  // The open menu's box, so the wedge on the table can stand aside of it.
+  const room = useCallback((panel: Area | null) => roomHandle.current?.set(panel), []);
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
@@ -133,6 +141,15 @@ export function App() {
     const canvas = stage.current;
     if (!canvas) return;
     const view = new Stage(canvas, { reducedMotion });
+    const menuRoom = createMenuRoom({
+      getFrame: () => view.getFrame(),
+      getView: () => view.getView(),
+      setView: (next) => view.setView(next),
+      onViewChange: (listener) => view.onViewChange(listener),
+      steady: () => store().mode === 'cutting' && !view.isPlaying() && view.getUnfold() === 0,
+      reducedMotion,
+    });
+    roomHandle.current = menuRoom;
     stageHandle.current = view;
     let live = true;
     const fixture = fixtureOrder();
@@ -399,6 +416,8 @@ export function App() {
       stopShelf();
       window.removeEventListener('resize', paint);
       window.removeEventListener('keydown', onKey);
+      roomHandle.current = null;
+      menuRoom.dispose();
       stageHandle.current = null;
       view.dispose();
     };
@@ -424,7 +443,7 @@ export function App() {
         <h1 className="visually-hidden">Snowflake</h1>
         {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
-          <Menu table={table} />
+          <Menu table={table} room={room} />
           <MuteButton />
           <Bar />
           <OptionsStrip stamp={stampTool} />

@@ -73,6 +73,8 @@ export const motion = {
   /** The menu fades in over `controlMs` as it rises this many pixels, and fades out over `menuCloseMs`. */
   menuRisePx: 8,
   menuCloseMs: 120,
+  /** The wedge on the table stands aside for the open menu, and goes back, over this long. */
+  menuAsideMs: 240,
   /** The card rises from the bottom over this long. */
   cardMs: 400,
   /**

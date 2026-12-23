@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A link is now held to the work it takes to open, not only to its number of cuts. A snowflake with too much in it for a link gets "Too detailed to fit in a link." from Share, and a link that holds too much is turned away at once with "That snowflake was too detailed to open.", leaving your own paper as it was. Nothing made by hand comes near the limit.
+- The menu's width follows the window: it grows smoothly from a phone's sheet to the desktop's panel, pictures included, instead of changing size at one width. On a tablet or a desktop the paper on the table steps aside while the menu is open, so the menu no longer covers it in a small window.
 - In Safari the menu's first tile no longer looks chosen after a tap or click, and closing the menu puts the focus back on its button.
 - The picture that lands on the table when you start a new snowflake no longer stutters on its way, which showed most at 12 points.
 - When your first snowflake of a visit is saved, the browser is asked to keep your saved snowflakes even when the device runs short of room.

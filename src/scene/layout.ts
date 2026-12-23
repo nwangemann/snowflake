@@ -40,6 +40,29 @@ export const HISTORY_PAIR = {
  */
 export const DOCK = { gap: 8, line: 30 } as const;
 
+/**
+ * The menu's panel, in CSS pixels. Up to a window `sheetTo` wide it is a sheet across the screen,
+ * `margin` from each edge and under the top bar. From there it stands in the top left corner and
+ * grows with the window, from `narrow` to `wide` at a window `wideAt` wide, and rises from under
+ * the top bar to `margin` from the top by a window `raisedAt` wide. A points tile's picture grows
+ * with the panel, from its small size in a panel `pictureFrom` wide to its large one at `wide`.
+ */
+export const MENU_PANEL = {
+  margin: 8,
+  sheetTo: 440,
+  narrow: 424,
+  wide: 480,
+  wideAt: 1280,
+  raisedAt: 600,
+  pictureFrom: 374,
+} as const;
+
+/**
+ * Room for the open menu: the wedge on the table keeps `gap` CSS pixels from the panel and `edge`
+ * from the bars and the screen's sides while it stands aside, and at least `least` of its size.
+ */
+export const MENU_ROOM = { gap: 8, edge: 12, least: 0.3 } as const;
+
 /** Smallest supported viewport, in CSS pixels. */
 export const MIN_VIEWPORT = { width: 320, height: 480 } as const;
 

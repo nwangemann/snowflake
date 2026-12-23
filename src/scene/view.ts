@@ -19,6 +19,8 @@ import {
   FIT_MARGIN_SHARE,
   HOME_TOLERANCE,
   LANDSCAPE_PHONE_MAX_HEIGHT,
+  MENU_PANEL,
+  MENU_ROOM,
   ZOOM,
 } from './layout.ts';
 
@@ -202,6 +204,72 @@ export interface Area {
   y: number;
   width: number;
   height: number;
+}
+
+/** The fitted wedge's box on the screen at the home view. */
+function homeBox(frame: ViewFrame): Area {
+  const { bounds, home } = frame;
+  const unit = unitPerPixel(frame, home);
+  const width = (bounds.maxX - bounds.minX) / unit;
+  const height = (bounds.maxY - bounds.minY) / unit;
+  return {
+    x: frame.width / 2 + (bounds.minX - home.cx) / unit,
+    y: frame.height / 2 - (bounds.maxY - home.cy) / unit,
+    width,
+    height,
+  };
+}
+
+/**
+ * The view that stands the fitted wedge aside for a panel laid over the screen's top left (the
+ * open menu): in the room beside the panel or the room under it, whichever shows the wedge larger,
+ * and at equal size whichever moves it less. The wedge moves no further than it must to be clear
+ * by `MENU_ROOM.gap`, so one already clear stays at home, and it shrinks only where the room is
+ * smaller than it is, and never under `MENU_ROOM.least` of its size. On a window as narrow as a phone, where the panel is a sheet across the
+ * screen, and on a phone on its side the wedge stays where it is; between a phone's width and
+ * `MENU_PANEL.raisedAt` the move comes in by degrees, so no width changes it at a stroke.
+ */
+export function viewAside(frame: ViewFrame, panel: Area): View {
+  const { width, height, insets, bounds, home } = frame;
+  const { sheetTo, raisedAt } = MENU_PANEL;
+  const share = Math.max(0, Math.min(1, (width - sheetTo) / (raisedAt - sheetTo)));
+  if (height < LANDSCAPE_PHONE_MAX_HEIGHT || share === 0) return { ...home };
+  const box = homeBox(frame);
+  const left = insets.left + MENU_ROOM.edge;
+  const top = insets.top + MENU_ROOM.edge;
+  const right = width - insets.right - MENU_ROOM.edge;
+  const bottom = height - insets.bottom - MENU_ROOM.edge;
+  const rooms: Area[] = [
+    { x: Math.max(left, panel.x + panel.width + MENU_ROOM.gap), y: top, width: 0, height: 0 },
+    { x: left, y: Math.max(top, panel.y + panel.height + MENU_ROOM.gap), width: 0, height: 0 },
+  ];
+  let best = { fit: -Infinity, scale: 1, travel: Infinity, x: 0, y: 0 };
+  for (const room of rooms) {
+    room.width = right - room.x;
+    room.height = bottom - room.y;
+    // How much of its size the wedge keeps in this room; never under the least, where it then
+    // reaches back under the panel rather than off the screen.
+    const fit = Math.min(1, room.width / box.width, room.height / box.height);
+    const scale = Math.max(MENU_ROOM.least, fit);
+    const halfW = (box.width * scale) / 2;
+    const halfH = (box.height * scale) / 2;
+    // The box's middle, as near home as the room lets it be.
+    const x = Math.min(right - halfW, Math.max(room.x + halfW, box.x + box.width / 2));
+    const y = Math.min(bottom - halfH, Math.max(room.y + halfH, box.y + box.height / 2));
+    const travel = Math.hypot(x - box.x - box.width / 2, y - box.y - box.height / 2);
+    const larger = fit > best.fit + HOME_TOLERANCE.zoom;
+    const same = Math.abs(fit - best.fit) <= HOME_TOLERANCE.zoom;
+    if (larger || (same && travel < best.travel)) best = { fit, scale, travel, x, y };
+  }
+  const zoom = home.zoom * (1 + (best.scale - 1) * share);
+  const x = box.x + box.width / 2 + (best.x - box.x - box.width / 2) * share;
+  const y = box.y + box.height / 2 + (best.y - box.y - box.height / 2) * share;
+  const unit = unitPerPixel(frame, { ...home, zoom });
+  return {
+    cx: (bounds.minX + bounds.maxX) / 2 - (x - width / 2) * unit,
+    cy: (bounds.minY + bounds.maxY) / 2 + (y - height / 2) * unit,
+    zoom,
+  };
 }
 
 /**
