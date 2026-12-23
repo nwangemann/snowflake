@@ -343,6 +343,19 @@ describe('decorations', () => {
       expect(decorate(plan, paper, ask).removal).toEqual(decorate(plan, paper, ask).removal);
   });
 
+  it('cuts the same holes from work kept for a paper as from none', () => {
+    for (const n of [5, 12] as const) {
+      const { plan, paper } = cutByHand(n);
+      const edges = trueEdges(plan, paper);
+      const asks = everyAsk();
+      const cold = asks.map((ask) => decorate(plan, paper, ask));
+      // Twice through on one paper's edges, the second time backwards: every answer is the cold one.
+      for (const order of [asks.keys(), [...asks.keys()].toReversed()])
+        for (const i of order)
+          expect(decorate(plan, paper, asks[i]!, DECOR, edges)).toEqual(cold[i]);
+    }
+  });
+
   it('has no contour at a depth that is nothing, next to nothing, negative or not a number', () => {
     const { plan, paper } = cutByHand(6);
     const edges = trueEdges(plan, paper);

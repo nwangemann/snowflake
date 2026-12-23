@@ -57,6 +57,12 @@
 //   takes from the paper, the clean-up after the cut included: an edge treatment is always
 //   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
 // - No seed. None of these styles draws a random number.
+//
+// What does not shape the holes: the work kept for a paper (`DECOR_KEPT`). A contour, a grown
+// outline and the paper's own wholeness are each a pure function of the paper and a few numbers,
+// so they are worked out once and kept beside the paper's true edges, for the next easing step,
+// the next depth tried and the next decoration asked of the same paper. What is kept is exactly
+// what would have been worked out again.
 // - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
 //   library works in whole numbers, so every engine places the same units. What is left to the
 //   engine is inside the polygon library: the corners of its round joins, which it rounds to
@@ -539,6 +545,49 @@ function grown(
   );
 }
 
+/**
+ * How much is kept for one paper: this many sets of contours and this many grown outlines, the
+ * oldest dropped first. Not part of the file format: it changes how long a decoration takes and
+ * never which holes it cuts.
+ */
+export const DECOR_KEPT = { most: 16 } as const;
+
+/** The work kept for one paper, beside its true edges. */
+interface Kept {
+  readonly numbers: DecorNumbers;
+  /** Contours by where and depth. */
+  readonly lines: Map<string, Line[]>;
+  /** Grown voids by which voids, depth and reach. */
+  readonly outlines: Map<string, Region>;
+  /** How whole the paper is before a cut, and the paper that was measured. */
+  whole?: { readonly paper: Region; readonly hold: number; readonly thin: number[] };
+}
+
+const KEPT = new WeakMap<TrueEdges, Kept>();
+
+/** What is kept for these edges, started afresh when the numbers are not the ones it was made by. */
+function keptFor(edges: TrueEdges, numbers: DecorNumbers): Kept {
+  const had = KEPT.get(edges);
+  if (had && had.numbers === numbers) return had;
+  const made: Kept = { numbers, lines: new Map(), outlines: new Map() };
+  KEPT.set(edges, made);
+  return made;
+}
+
+/** The value kept under a key, worked out and kept when it is not there yet. */
+function keep<T>(kept: Map<string, T>, key: string, make: () => T): T {
+  const had = kept.get(key);
+  if (had !== undefined) return had;
+  const made = make();
+  if (kept.size >= DECOR_KEPT.most)
+    for (const oldest of kept.keys()) {
+      kept.delete(oldest);
+      break;
+    }
+  kept.set(key, made);
+  return made;
+}
+
 const voidsOf = (edges: TrueEdges, where: Where): Region =>
   where === 'rim'
     ? edges.outside
@@ -630,11 +679,32 @@ function measured(ring: Ring, closed: boolean): Line {
   return { ring, closed, along, length: walked };
 }
 
-/** The contours of `contours`, on the grid and in their settled order. */
+/**
+ * The voids named by `where` grown by `depth`, kept for the paper. `reach` is as in `grown`.
+ */
+function grownOf(
+  edges: TrueEdges,
+  where: Where,
+  depth: number,
+  numbers: DecorNumbers,
+  reach: number = depth,
+): Region {
+  return keep(keptFor(edges, numbers).outlines, `${where} ${depth} ${reach}`, () =>
+    grown(edges.plan, voidsOf(edges, where), depth, numbers, reach),
+  );
+}
+
+/** The contours of `contours`, on the grid and in their settled order, kept for the paper. */
 function stretches(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
   // Under the least depth the outline is the fold lines themselves; over the greatest it passes
   // the far side of the surroundings. Anything that is not a number fails both tests.
   if (!(depth >= numbers.depths[0] && depth <= numbers.depths[1])) return [];
+  return keep(keptFor(edges, numbers).lines, `${where} ${depth}`, () =>
+    contoursAt(edges, where, depth, numbers),
+  );
+}
+
+function contoursAt(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
   const voids = voidsOf(edges, where);
   if (voids.length === 0) return [];
   const { plan } = edges;
@@ -831,7 +901,7 @@ interface Job {
   readonly paper: Region;
   readonly edges: TrueEdges;
   readonly numbers: DecorNumbers;
-  /** Every void, the outside and the windows. */
+  /** Every void, the outside and the windows: what a fill is graded by. */
   readonly voids: Region;
   /** Fold B's direction, cosine and sine: fold A is the x axis. */
   readonly cos: number;
@@ -971,10 +1041,16 @@ function shrunk(job: Job, region: Region): Region {
 function holds(job: Job, cut: { paper: Region; fallen: Region[] }): boolean {
   const { plan, paper } = job;
   if (cut.fallen.length > 0) return false;
-  if (hold(pieces(plan, cut.paper)[0]) < hold(pieces(plan, paper)[0])) return false;
-  const thinWas = pieces(plan, shrunk(job, paper));
+  // The uncut paper is measured once, however many rows are tried on it.
+  const kept = keptFor(job.edges, job.numbers);
+  if (kept.whole?.paper !== paper) {
+    const thin = pieces(plan, shrunk(job, paper));
+    kept.whole = { paper, hold: hold(pieces(plan, paper)[0]), thin: [thin.length, hold(thin[0])] };
+  }
+  const was = kept.whole;
+  if (hold(pieces(plan, cut.paper)[0]) < was.hold) return false;
   const thinNow = pieces(plan, shrunk(job, cut.paper));
-  return thinNow.length <= thinWas.length && hold(thinNow[0]) >= hold(thinWas[0]);
+  return thinNow.length <= was.thin[0]! && hold(thinNow[0]) >= was.thin[1]!;
 }
 
 // ------------------------------------------------------------------ the styles
@@ -990,7 +1066,7 @@ function beads(job: Job, where: Where, depth: number, amount: number): Row {
   const r = curve(numbers.beads.radius, amount, numbers);
   const pitch = 2 * r + curve(numbers.beads.gap, amount, numbers);
   // Where a bead's centre may not sit: nearer than its radius and a bridge to any true edge.
-  const guard = grown(job.plan, job.voids, r + numbers.bridge, numbers);
+  const guard = grownOf(job.edges, 'all', r + numbers.bridge, numbers);
   const taken: Unit[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
   for (const line of stretches(job.edges, where, depth, numbers)) {
@@ -1025,7 +1101,7 @@ function echo(job: Job, where: Where, depth: number, amount: number): Row {
   const half = width / 2;
   const count = Math.min(numbers.echo.lines, 1 + Math.floor(amount * numbers.echo.lines));
   const guard = [
-    ...grown(job.plan, job.voids, half + numbers.bridge, numbers),
+    ...grownOf(job.edges, 'all', half + numbers.bridge, numbers),
     ...foldStrips(job, half + numbers.bridge / 2),
   ];
   const taken: Unit[] = [];
@@ -1100,8 +1176,8 @@ function bites(job: Job, r: number, amount: number): Row {
   const { sides, skin, chord, facing } = numbers.scallops;
   const pitch = 2 * r + curve(numbers.scallops.land, amount, numbers);
   const reach = r + numbers.bridge;
-  const outside = grown(plan, job.edges.outside, skin, numbers, reach + skin);
-  const windows = grown(plan, job.edges.windows, reach, numbers);
+  const outside = grownOf(job.edges, 'rim', skin, numbers, reach + skin);
+  const windows = grownOf(job.edges, 'windows', reach, numbers);
   const images = Array.from({ length: plan.layers }, (_, k) => image(plan, k, numbers));
   const clear = (2 * r + numbers.bridge) ** 2;
   // Every bite taken, in every wedge of the open sheet: x, y, its stretch, its place in it, and
@@ -1311,8 +1387,10 @@ function inPatches(patches: readonly Patch[], x: number, y: number): boolean {
 
 /**
  * Work a decoration out on a paper. Nothing is cut here: the holes come back as a region for
- * `applyCut`, and they never leave the flake looser than it was. `edges` may be handed in when
- * the same paper is decorated more than once.
+ * `applyCut`, and they never leave the flake looser than it was. Hand `edges` in when the same
+ * paper is decorated more than once (a preview that follows a slider): the contours and grown
+ * outlines worked out for one request are kept beside them for the next, and the holes are the
+ * same either way.
  */
 export function decorate(
   plan: FoldPlan,
