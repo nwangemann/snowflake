@@ -17,6 +17,7 @@ import {
   DECOR_STYLE,
   DECOR_STYLES,
   type DecorSpec,
+  takesStamp,
   type DecorStyle,
 } from './decor.ts';
 import {
@@ -103,6 +104,9 @@ const stampBody = [6, 2, 2, 236, 35, 128, 2, 0];
 /** A valid decoration's bytes after its header: beads, rim, amount 128, depth 819 (0.05), no patch. */
 const beadsBody = [0, 0, 128, 1, 179, 6, 0];
 
+/** The row of a stamp's place in the style list: the byte a link stores for it. */
+const STAMPS = DECOR_STYLES.indexOf('stamps');
+
 /** A document of one cut. */
 const one = (source: CutSource, n: SymmetryOrder = 6): FlakeDocument => ({
   version: 1,
@@ -177,12 +181,41 @@ const windowed: CutSource[] = [
  * The styles whose numbers are still free to change: no link fixture wears one, so no paper of
  * theirs is held fast. Every other style is worn by a fixture.
  */
-const FREE_STYLES: readonly string[] = ['pinking', 'waves', 'fringe', 'picots', 'deckle'];
+const FREE_STYLES: readonly string[] = [
+  'pinking',
+  'waves',
+  'fringe',
+  'picots',
+  'deckle',
+  'eyelets',
+  'stitches',
+  'teardrops',
+  'diamonds',
+  'leaves',
+  'ladder',
+  'chevrons',
+  'stamps',
+];
 /** The edge treatments: each reshapes the rim, so one paper wears one of them at a time. */
 const EDGES = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
-/** The styles one paper wears together: every border and fill, and the one edge treatment. */
+/** The borders: rows set in from an edge, which take one another's room on one paper. */
+const BORDERS = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'borders');
+/**
+ * The styles one paper wears together: one edge treatment, the borders that fall to it when they
+ * are dealt round the edge treatments, and every fill. Between them the papers wear every style.
+ */
 const wornWith = (edge: DecorStyle): DecorStyle[] =>
-  DECOR_STYLES.filter((style) => !EDGES.includes(style) || style === edge);
+  DECOR_STYLES.filter((style) =>
+    EDGES.includes(style)
+      ? style === edge
+      : !BORDERS.includes(style) || BORDERS.indexOf(style) % EDGES.length === EDGES.indexOf(edge),
+  );
+/**
+ * Of two borders on one paper the later of the list is cut first: Beads and Echo, the first of it,
+ * find room beside a row that is there, and a row of larger units might not.
+ */
+const placeOf = (source: CutSource): number =>
+  source.tool === 'decor' ? -BORDERS.indexOf(source.spec.style) : 0;
 /**
  * Every style at every place it offers, each at numbers of its own, some kept to patches; of the
  * edge treatments only the one named.
@@ -201,16 +234,28 @@ function everyStyle(edge: DecorStyle): CutSource[] {
           amount: ((37 + 53 * i) % (2 * QUANT.ratio)) / QUANT.ratio / 2,
           depth: (least + Math.floor(((greatest - least) * (i % 4)) / 3)) / QUANT.length,
           ...(i % 3 === 0 ? { patches: [{ shape: 'circle', x: 0.6, y: 0.2, size: 0.3 }] } : {}),
+          ...(takesStamp(style) ? { stamp: STAMP_IDS[i % STAMP_IDS.length]! } : {}),
         }),
       );
     }
   }
   for (const lattice of DECOR_LATTICES) out.push(decor('graded', { lattice, amount: 0.3 }));
+  // the paper that wears a row of a stamp is asked for one of every stamp, after all the rest
+  const last: CutSource[] = [];
+  if (wornWith(edge).includes('stamps'))
+    STAMP_IDS.forEach((stamp, k) => {
+      const places = DECOR_STYLE.stamps.places;
+      last.push(decor('stamps', { stamp, where: places[k % places.length]!, amount: 0.3 }));
+    });
   // The rim is reshaped first: an edge treatment needs a plain rim, and the borders then follow
   // the new one.
   const first = (source: CutSource): boolean =>
     source.tool === 'decor' && source.spec.style === edge;
-  return [...out.filter(first), ...out.filter((source) => !first(source))];
+  return [
+    ...out.filter(first),
+    ...out.filter((source) => !first(source)).toSorted((a, b) => placeOf(a) - placeOf(b)),
+    ...last,
+  ];
 }
 
 /** A seeded run of many cuts: a second or more on a quiet machine, several on a busy one. */
@@ -220,6 +265,8 @@ describe('codec', () => {
   it(
     'round-trips a document that wears every style, and replays it to the same paper',
     async () => {
+      expect(new Set(EDGES.flatMap(wornWith))).toEqual(new Set(DECOR_STYLES));
+      const named = new Set<string>();
       for (const edge of EDGES) {
         const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle(edge)] };
         const expected = validateDocument(worn)!;
@@ -235,6 +282,8 @@ describe('codec', () => {
           );
           expect(cut, style).toBe(true);
         }
+        for (const c of expected.cuts)
+          if (c.tool === 'decor' && c.spec.stamp !== undefined) named.add(c.spec.stamp);
         for (const compress of [true, false]) {
           const text = await encode(worn, { compress });
           expect(text?.[0]).toBe(compress ? 'z' : 'r');
@@ -247,6 +296,8 @@ describe('codec', () => {
         // what is stored is what was asked, on the grid: a second pass changes nothing
         expect(validateDocument(expected)).toEqual(expected);
       }
+      // every stamp went through a link as the unit of a row
+      expect(named).toEqual(new Set(STAMP_IDS));
     },
     HEAVY_TIMEOUT_MS,
   );
@@ -293,6 +344,8 @@ describe('codec', () => {
       raw([1, 6, 1, 3, 3, 3, 64, 0, DECOR_LATTICES.length, 0]), // lattice index
       raw([1, 6, 1, 3, 3, 3, 64, 0, 0]), // a fill with no patch count after its lattice
       raw([1, 6, 1, 3, ...beadsBody, 0]), // a lattice byte after a style that has none
+      raw([1, 6, 1, 3, STAMPS, ...beadsBody.slice(1, -1), STAMP_IDS.length, 0]), // stamp index
+      raw([1, 6, 1, 3, STAMPS, ...beadsBody.slice(1, -1), 0]), // a row of a stamp with no patch count
       raw([1, 6, 1, 3, ...beadsBody.slice(0, -1), 17]), // 17 patches, none given
       raw([1, 6, 1, 3, ...beadsBody.slice(0, -1), 1, 2, 0, 0, 236, 35]), // patch shape
       raw([1, 6, 1, 1 | 16, ...stampBody]), // reserved bit
@@ -426,6 +479,9 @@ describe('codec', () => {
       decor('graded', { where: 'rim' }),
       decor('beads', { lattice: 'honeycomb' }),
       decor('graded', { lattice: 'squares' as 'dots' }),
+      decor('beads', { stamp: 'heart' }),
+      decor('graded', { stamp: 'heart' }),
+      decor('stamps', { stamp: 'rocket' as 'heart' }),
       { ...decor('beads'), spec: { ...decor('beads').spec, style: 'lace' as DecorStyle } },
       { ...decor('beads'), keep: 1 } as unknown as CutSource,
     ];
@@ -435,6 +491,9 @@ describe('codec', () => {
       decor('beads', { patches: Array.from({ length: most }, () => spot) }),
       decor('graded', { lattice: 'dots' }),
       decor('graded'),
+      decor('stamps'),
+      decor('stamps', { stamp: STAMP_IDS[0] }),
+      decor('stamps', { stamp: STAMP_IDS.at(-1)! }),
     ];
     for (const style of DECOR_STYLES) {
       // a depth one grid step under the style's least or over its greatest, and the two ends
@@ -464,6 +523,9 @@ describe('codec', () => {
       const { papers } = replayDocument({ ...expected!, cuts: [...windowed, ...expected!.cuts] });
       expect(papers).toHaveLength(windowed.length + 2);
     }
+    // a row of a stamp always names its stamp once stored: the first of the list when none was
+    const stored = validateDocument(one(decor('stamps')))!.cuts[0]!;
+    expect(stored.tool === 'decor' && stored.spec.stamp).toBe(STAMP_IDS[0]);
     // an asked depth at the very end of a style's range is not on the grid: the nearest step
     // inside is, and a tool hands that in
     expect(validateDocument(one(decor('beads', { depth: DECOR_STYLE.beads.depth[1] })))).toBeNull();

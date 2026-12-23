@@ -13,7 +13,8 @@
 //   zigzag;
 // - decoration: style index byte; place index byte; amount varint (0–256);
 //   depth varint (1/16384); for a style that stands on a lattice, a lattice
-//   index byte; patch count; then the patches as a pattern's.
+//   index byte; for a row of a stamp, the stamp's index byte, as in a stamp
+//   cut; patch count; then the patches as a pattern's.
 //
 // THE FORMAT ONLY GROWS. Links already sent must open for good, so the version
 // stays 1, no code or index is renumbered, and no field of an existing kind
@@ -38,7 +39,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
-import { DECOR_LATTICES, DECOR_PLACES, DECOR_STYLES, takesLattice } from './decor.ts';
+import { DECOR_LATTICES, DECOR_PLACES, DECOR_STYLES, takesLattice, takesStamp } from './decor.ts';
 import { MOTIFS, type Patch } from './patterns.ts';
 import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder, Vec2 } from './symmetry.ts';
@@ -195,6 +196,7 @@ function writeSource(w: Writer, s: CutSource): void {
       w.varint(lengthSteps(spec.depth));
       if (takesLattice(spec.style))
         w.byte(DECOR_LATTICES.indexOf(spec.lattice ?? DECOR_LATTICES[0]));
+      if (takesStamp(spec.style)) w.byte(STAMP_IDS.indexOf(spec.stamp ?? STAMP_IDS[0]));
       writePatches(w, spec.patches ?? []);
       return;
     }
@@ -290,6 +292,12 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
         lattice = DECOR_LATTICES[r.byte()];
         if (lattice === undefined) return null;
       }
+      // A stamp past the end of the list is one a later version added: refused, as above.
+      let unit: (typeof STAMP_IDS)[number] | undefined;
+      if (takesStamp(style)) {
+        unit = STAMP_IDS[r.byte()];
+        if (unit === undefined) return null;
+      }
       const count = r.varint();
       if (count > SOURCE_LIMITS.decorPatches[1]) return null;
       const patches = readPatches(r, count);
@@ -301,6 +309,7 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
           amount: fromRatio(amount),
           depth: fromLength(depth),
           ...(lattice === undefined ? {} : { lattice }),
+          ...(unit === undefined ? {} : { stamp: unit }),
           patches,
         },
         keep,

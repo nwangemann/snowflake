@@ -198,6 +198,7 @@ function decoration(
   amountSteps: number,
   depth: number,
   lattice?: (typeof DECOR_LATTICES)[number],
+  stamp?: (typeof STAMP_IDS)[number],
 ): CutSource {
   return quantise({
     tool: 'decor',
@@ -207,6 +208,7 @@ function decoration(
       amount: amountSteps / QUANT.ratio,
       depth: depth / QUANT.length,
       ...(lattice ? { lattice } : {}),
+      ...(stamp ? { stamp } : {}),
     },
     keep: 0,
   });
@@ -358,7 +360,15 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
         for (const where of DECOR_STYLE[style].places) {
           for (let ask = 0; ask < SWEEP.decor.asks; ask++) {
             rowIndex++;
-            const source = decoration(style, where, amountAt(rowIndex), depthAt(style, rowIndex));
+            const source = decoration(
+              style,
+              where,
+              amountAt(rowIndex),
+              depthAt(style, rowIndex),
+              undefined,
+              // A row of a stamp walks the stamp list as it goes.
+              style === 'stamps' ? STAMP_IDS[rowIndex % STAMP_IDS.length] : undefined,
+            );
             hashes += paperHash(lastPaper(wearing(sheet, [source])));
           }
         }
@@ -409,6 +419,41 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
     ]);
     const { papers } = replayDocument(worn);
     out[`edged:${i}`] = papers
+      .slice(doc.cuts.length + 1)
+      .map(paperHash)
+      .join(',');
+  });
+
+  // The same papers wearing the borders of small outlines, two to a paper, one inside the other:
+  // every stamp takes its turn as a row's unit.
+  const strung = DECOR_STYLES.filter(
+    (style) => DECOR_STYLE[style].shelf === 'borders' && style !== 'beads' && style !== 'echo',
+  );
+  docs.forEach((doc, i) => {
+    const outer = strung[i % strung.length]!;
+    const inner = strung[(i + 3) % strung.length]!;
+    const places = DECOR_STYLE[outer].places;
+    const stamp = STAMP_IDS[i % STAMP_IDS.length];
+    const worn = wearing(doc, [
+      decoration(
+        outer,
+        places[i % places.length]!,
+        amountAt(i),
+        depthAt(outer, i),
+        undefined,
+        outer === 'stamps' ? stamp : undefined,
+      ),
+      decoration(
+        inner,
+        places[(i + 1) % places.length]!,
+        amountAt(i + 4),
+        depthAt(inner, i + 3),
+        undefined,
+        inner === 'stamps' ? stamp : undefined,
+      ),
+    ]);
+    const { papers } = replayDocument(worn);
+    out[`strung:${i}`] = papers
       .slice(doc.cuts.length + 1)
       .map(paperHash)
       .join(',');

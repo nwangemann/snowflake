@@ -51,6 +51,8 @@ const doc = validateDocument({
 
 /** One paper for each edge treatment, each replayed at every order: longer than the usual limit. */
 const WORN_TIMEOUT_MS = 60_000;
+/** A second border on one paper stands this much deeper in than the first. */
+const INNER_STEP = 0.035;
 
 describe('warp', () => {
   it('warping to the same order is the identity', () => {
@@ -77,9 +79,29 @@ describe('warp', () => {
       // An edge treatment needs a plain rim, so one paper wears one of them, under every border
       // and fill.
       const edges = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
+      // Borders take one another's room, so they are dealt round the papers.
+      const borders = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'borders');
+      const carried = new Set<string>();
       for (const edge of edges) {
         // The rim is reshaped first, and the borders then follow the new one.
-        const styles = [edge, ...DECOR_STYLES.filter((style) => !edges.includes(style))];
+        // Of the borders that fall to this paper the later of the list is cut first, at its
+        // usual depth, and each one after it deeper in.
+        const dealt = borders
+          .filter((style) => borders.indexOf(style) % edges.length === edges.indexOf(edge))
+          .toReversed();
+        const styles = [
+          edge,
+          ...dealt,
+          ...DECOR_STYLES.filter((style) => !edges.includes(style) && !borders.includes(style)),
+        ];
+        const depthOf = (style: (typeof DECOR_STYLES)[number]): number => {
+          const [, greatest, usual] = DECOR_STYLE[style].depth;
+          const turn = dealt.indexOf(style);
+          return turn <= 0
+            ? usual
+            : Math.min(usual + turn * INNER_STEP, greatest - INNER_STEP / 10);
+        };
+        for (const style of styles) carried.add(style);
         const worn = validateDocument({
           version: 1,
           n: 6,
@@ -92,8 +114,9 @@ describe('warp', () => {
                   style,
                   where: where ?? DECOR_STYLE[style].places[0]!,
                   amount: DECOR_STYLE[style].amount,
-                  depth: DECOR_STYLE[style].depth[2],
+                  depth: depthOf(style),
                   ...(where === null ? { patches: [patch] } : {}),
+                  ...(style === 'stamps' ? { stamp: 'heart' as const } : {}),
                 },
                 keep: 0 as const,
               })),
@@ -132,6 +155,7 @@ describe('warp', () => {
           expect(replayDocument(warped!).papers).toEqual(papers);
         }
       }
+      expect(carried).toEqual(new Set(DECOR_STYLES));
     },
     WORN_TIMEOUT_MS,
   );

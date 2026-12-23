@@ -67,6 +67,19 @@
 //   place in the list and the unit's place in the stretch. The seed is stirred from the paper's
 //   own grid points, whatever order they come in, so the paper a decoration is asked of decides
 //   it and a replay draws the same edge. No other style draws a number.
+// - Borders of small outlines (every border after Beads and Echo). A unit is a fixed outline,
+//   u along the line and v toward the edge the line follows, laid at its place on the contour
+//   by the direction from the contour's point half the unit's length before the place to the one
+//   half its length after, both on the rounding grid. Which side the edge lies is the side whose
+//   point `DECOR.row.probe` off the line is nearer a true edge, the left between equals. A unit
+//   is cut where its outline, on the grid, keeps a bridge and `DECOR.row.spare` from every true
+//   edge and every unit before it, and half of that from both fold lines. Eyelets come in
+//   threes: a row of three or more holds a whole number of threes, the large one first in a
+//   closed row and second from each fold in a row from fold to fold, so the threes run on
+//   across a fold. Leaves stand to the edge's side and away from it in turn.
+// - A row of a stamp takes its unit from the stamp's own outline (`stamps.ts`), first rounded to
+//   `DECOR.stamps.fine` steps of its unit square, its top toward the edge. Nothing else is kept
+//   for a stamp here, so a stamp added to the end of the stamp list has its row at once.
 // - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
 //   library works in whole numbers, so every engine places the same units. What is left to the
 //   engine is inside the polygon library: the corners of its round joins, which it rounds to
@@ -107,6 +120,7 @@ import {
   type Ring,
 } from './paper.ts';
 import type { Patch } from './patterns.ts';
+import { STAMP_IDS, stampOutline, type StampId } from './stamps.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
 
 /** A size that follows the amount: its value at amount 0 and at amount 1, straight between. */
@@ -241,6 +255,80 @@ export interface DecorNumbers {
     readonly seed: number;
     readonly stir: readonly [number, number, number];
   };
+  /** What the borders made of small outlines share. */
+  readonly row: {
+    /** Paper a unit keeps beyond the bridge, so that rounding to the grid cannot bring it under. */
+    readonly spare: number;
+    /** Which side of the line the edge lies is asked this far to either side of it. */
+    readonly probe: number;
+  };
+  /** Eyelets: round holes, one in every `every` larger. */
+  readonly eyelets: {
+    readonly sides: number;
+    readonly small: Curve;
+    readonly large: Curve;
+    readonly every: number;
+    /** Paper between a small hole and a large one, along the line. */
+    readonly gap: Curve;
+  };
+  /** Stitches: short straight dashes end to end. */
+  readonly stitches: {
+    readonly width: number;
+    readonly dash: Curve;
+    readonly gap: Curve;
+  };
+  /** Teardrops: drops with their points toward the edge. */
+  readonly teardrops: {
+    /** Corners of a drop. */
+    readonly sides: number;
+    /** From the point to the round end. */
+    readonly long: Curve;
+    /** How far a drop swells to either side, as a share of its length. */
+    readonly wide: number;
+    readonly gap: Curve;
+  };
+  /** Diamonds: lozenges point to point along the line. */
+  readonly diamonds: {
+    readonly long: Curve;
+    /** A lozenge's width as a share of its length. */
+    readonly wide: number;
+    readonly gap: Curve;
+  };
+  /** Leaves: pointed leaves leaning along the line, to its two sides in turn. */
+  readonly leaves: {
+    /** Corners along each side of a leaf. */
+    readonly sides: number;
+    readonly long: Curve;
+    /** How far each side swells, as a share of the length. */
+    readonly bulge: number;
+    /** The lean off the line: this many parts of a whole turn cut in that many. */
+    readonly lean: readonly [number, number];
+    readonly gap: Curve;
+  };
+  /** Ladder: thin slits square to the line, rungs of paper between. */
+  readonly ladder: {
+    readonly width: number;
+    /** A slit's length, across the line. */
+    readonly long: Curve;
+    readonly rung: Curve;
+  };
+  /** Chevrons: small V's pointing along the line. */
+  readonly chevrons: {
+    /** From one arm's end to the other's, across the line. */
+    readonly wide: Curve;
+    /** How far the point runs ahead of the arms' ends, and the stroke along the line, as shares of the width. */
+    readonly run: number;
+    readonly thick: number;
+    readonly gap: Curve;
+  };
+  /** A row of a stamp: any stamp's outline as the unit. */
+  readonly stamps: {
+    /** The stamp's unit square on the paper. */
+    readonly size: Curve;
+    readonly gap: Curve;
+    /** A stamp's outline is rounded to this many steps of its unit square before it is sized. */
+    readonly fine: number;
+  };
   /** Echo: broken lines of slits parallel to the edge. */
   readonly echo: {
     readonly width: number;
@@ -330,6 +418,21 @@ export const DECOR: DecorNumbers = {
     seed: 0x5eed1e,
     stir: [0x9e3779b1, 0x85ebca6b, 0x6d2b79f5],
   },
+  row: { spare: 0.0001, probe: 0.004 },
+  eyelets: {
+    sides: 14,
+    small: [0.005, 0.009],
+    large: [0.008, 0.015],
+    every: 3,
+    gap: [0.03, 0.013],
+  },
+  stitches: { width: 0.007, dash: [0.018, 0.034], gap: [0.026, 0.013] },
+  teardrops: { sides: 20, long: [0.02, 0.035], wide: 0.38, gap: [0.03, 0.013] },
+  diamonds: { long: [0.022, 0.036], wide: 0.6, gap: [0.024, 0.013] },
+  leaves: { sides: 8, long: [0.022, 0.034], bulge: 0.24, lean: [1, 16], gap: [0.016, 0.012] },
+  ladder: { width: 0.006, long: [0.016, 0.028], rung: [0.022, 0.013] },
+  chevrons: { wide: [0.018, 0.032], run: 0.5, thick: 0.3, gap: [0.022, 0.013] },
+  stamps: { size: [0.02, 0.035], gap: [0.026, 0.013], fine: 65536 },
   echo: {
     width: 0.006,
     dash: [0.03, 0.06],
@@ -369,6 +472,14 @@ export const DECOR_STYLES = [
   'fringe',
   'picots',
   'deckle',
+  'eyelets',
+  'stitches',
+  'teardrops',
+  'diamonds',
+  'leaves',
+  'ladder',
+  'chevrons',
+  'stamps',
 ] as const;
 export type DecorStyle = (typeof DECOR_STYLES)[number];
 
@@ -379,6 +490,14 @@ export type DecorStyle = (typeof DECOR_STYLES)[number];
  */
 export const DECOR_PLACES = ['rim', 'windows', 'all', 'open'] as const;
 export type Place = (typeof DECOR_PLACES)[number];
+
+/** What a border of small outlines may be asked for: any true edge, at the depths Beads has. */
+const BORDER = {
+  shelf: 'borders',
+  places: ['rim', 'windows', 'all'],
+  depth: [0.03, 0.09, 0.05],
+  amount: 0.5,
+} as const;
 
 /** What each style may be asked for: where it goes, its depths (least, greatest, usual), its usual amount. */
 export const DECOR_STYLE: Record<
@@ -409,7 +528,18 @@ export const DECOR_STYLE: Record<
   fringe: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.04], amount: 0.5 },
   picots: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
   deckle: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
+  eyelets: BORDER,
+  stitches: BORDER,
+  teardrops: BORDER,
+  diamonds: BORDER,
+  leaves: BORDER,
+  ladder: BORDER,
+  chevrons: BORDER,
+  stamps: BORDER,
 };
+
+/** True for the style whose unit is a stamp: only such a style's source names one. */
+export const takesStamp = (style: DecorStyle): boolean => style === 'stamps';
 
 /** Which true edges a decoration follows. */
 export type Where = Exclude<Place, 'open'>;
@@ -883,11 +1013,20 @@ function pointAt(line: Line, s: number): Vec2 {
 
 /**
  * How many units a stretch holds and where their middles are, as lengths along it: evenly, the
- * count fitted so the row closes. The units stand at `pitch` or wider, never closer.
+ * count fitted so the row closes. The units stand at `pitch` or wider, never closer. With `every`,
+ * a row long enough for that many holds a whole multiple of it.
  */
-function placesAlong(line: Line, pitch: number, numbers: DecorNumbers, onFolds = false): number[] {
-  const count = Math.floor(steps(line.length, numbers) / steps(pitch, numbers));
-  if (!(count >= 1)) return [];
+function placesAlong(
+  line: Line,
+  pitch: number,
+  numbers: DecorNumbers,
+  onFolds = false,
+  every = 1,
+): number[] {
+  const fit = Math.floor(steps(line.length, numbers) / steps(pitch, numbers));
+  if (!(fit >= 1)) return [];
+  // A row whose units come in sets holds whole sets, when it holds one at all.
+  const count = fit >= every ? fit - (fit % every) : fit;
   // A row of bites from fold to fold has a unit on each fold, shared with its mirror image.
   if (onFolds && !line.closed)
     return Array.from({ length: count + 1 }, (_, i) => (i * line.length) / count);
@@ -1687,6 +1826,375 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
   return row;
 }
 
+// ------------------------------------------------------------------ borders of small outlines
+
+/** The borders whose units are small outlines laid along a contour: every one but Beads and Echo. */
+type Strung =
+  'eyelets' | 'stitches' | 'teardrops' | 'diamonds' | 'leaves' | 'ladder' | 'chevrons' | 'stamps';
+
+/** The square of how far a point is from a stretch of straight line, all in grid units. */
+function toSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const l2 = vx * vx + vy * vy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * vx + (py - ay) * vy) / l2)) : 0;
+  return squared(px - ax - vx * t) + squared(py - ay - vy * t);
+}
+
+/** A ring's box on the grid: least x, least y, greatest x, greatest y. */
+function boxOf(ring: Ring): readonly [number, number, number, number] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of ring) {
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y);
+  }
+  return [x0, y0, x1, y1];
+}
+
+/** True when every corner of one ring is at least a distance, squared, from every side of another. */
+function cornersClear(corners: Ring, sides: Ring, need2: number): boolean {
+  for (const p of corners)
+    for (let i = 0, j = sides.length - 1; i < sides.length; j = i++)
+      if (toSegment(p.x, p.y, sides[j]!.x, sides[j]!.y, sides[i]!.x, sides[i]!.y) < need2)
+        return false;
+  return true;
+}
+
+/**
+ * True when two rings that do not cross keep a distance, squared, between them and neither lies
+ * inside the other. The nearest two points of two such rings have a corner of one among them.
+ */
+function ringsApart(a: Ring, b: Ring, need2: number): boolean {
+  if (!cornersClear(a, b, need2) || !cornersClear(b, a, need2)) return false;
+  return (
+    !containsPoint([a], [b[0]!.x / GRID, b[0]!.y / GRID]) &&
+    !containsPoint([b], [a[0]!.x / GRID, a[0]!.y / GRID])
+  );
+}
+
+/** A round hole about the unit's place. */
+function eyelet(r: number, sides: number, numbers: DecorNumbers): Outline {
+  return Array.from({ length: sides }, (_, i): [number, number] => {
+    const [c, s] = turn(i, sides, numbers);
+    return [r * c, r * s];
+  });
+}
+
+/** A bar: `along` the line by `across` it. */
+function bar(along: number, across: number): Outline {
+  return [
+    [-along / 2, -across / 2],
+    [along / 2, -across / 2],
+    [along / 2, across / 2],
+    [-along / 2, across / 2],
+  ];
+}
+
+/** A lozenge, its long points on the line. */
+function lozenge(long: number, wide: number): Outline {
+  return [
+    [-long / 2, 0],
+    [0, -wide / 2],
+    [long / 2, 0],
+    [0, wide / 2],
+  ];
+}
+
+/** A drop: a point toward the edge, swelling to a round end away from it. */
+function drop(long: number, numbers: DecorNumbers): Outline {
+  const { sides, wide } = numbers.teardrops;
+  return Array.from({ length: sides }, (_, i): [number, number] => {
+    const [c, s] = turn(i, sides, numbers);
+    // The half angle's sine swells the sides from a plain corner at the point, not a needle.
+    return [long * wide * s * Math.sqrt(Math.max(0, (1 - c) / 2)), (long / 2) * c];
+  });
+}
+
+/**
+ * A leaf: two equal arcs between its foot and its tip, leaning off the line toward the edge
+ * (`side` 1) or away from it (-1), its middle on the unit's place.
+ */
+function leafOf(long: number, side: number, numbers: DecorNumbers): Outline {
+  const { sides, bulge, lean } = numbers.leaves;
+  const swell = long * bulge;
+  // The circle through the foot, the tip and the swell's top.
+  const radius = (squared(long / 2) + squared(swell)) / (2 * swell);
+  const flat: Outline = [];
+  for (let k = 0; k < 2 * sides; k++) {
+    const upper = k < sides;
+    const x = (long * (upper ? k : 2 * sides - k)) / sides;
+    const y = Math.sqrt(Math.max(0, squared(radius) - squared(x - long / 2))) - (radius - swell);
+    flat.push([x, upper ? -y : y]);
+  }
+  const [c, s] = turn(lean[0], lean[1], numbers);
+  const leaning = flat.map(([x, y]): [number, number] => [x * c - y * s, x * s + y * c]);
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  for (const [u] of leaning) {
+    u0 = Math.min(u0, u);
+    u1 = Math.max(u1, u);
+  }
+  return leaning.map(([u, v]): [number, number] => [u - (u0 + u1) / 2, side * v]);
+}
+
+/** A V pointing along the line, its stroke `thick` along it. */
+function vee(wide: number, numbers: DecorNumbers): Outline {
+  const run = wide * numbers.chevrons.run;
+  const thick = wide * numbers.chevrons.thick;
+  const tip = (run + thick) / 2;
+  return [
+    [tip - run, wide / 2],
+    [tip - run - thick, wide / 2],
+    [tip - thick, 0],
+    [tip - run - thick, -wide / 2],
+    [tip - run, -wide / 2],
+    [tip, 0],
+  ];
+}
+
+/** A stamp's outline at a size, its top toward the edge, from its unit square on a fine grid. */
+function stamped(stamp: StampId, size: number, numbers: DecorNumbers): Outline {
+  const parts = numbers.stamps.fine;
+  return stampOutline(stamp).map(([x, y]): [number, number] => [
+    (nearest(x * parts, numbers) / parts) * size,
+    (nearest(y * parts, numbers) / parts) * size,
+  ]);
+}
+
+/** How far an outline reaches along the line to either side of its place, and in any direction. */
+function spanOf(outline: Outline): { half: number; reach: number } {
+  let half = 0;
+  let reach = 0;
+  for (const [u, v] of outline) {
+    half = Math.max(half, Math.abs(u));
+    reach = Math.max(reach, hypot(u, v));
+  }
+  return { half, reach };
+}
+
+/**
+ * A border of small outlines: one of them at each place along the contours at `depth`. A unit is
+ * cut only where it lies wholly on the paper and keeps a bridge to every true edge, to every unit
+ * before it and, by standing half a bridge clear of both fold lines, to every mirror image.
+ */
+function strung(
+  job: Job,
+  where: Where,
+  depth: number,
+  pitch: number,
+  unit: (i: number, count: number, closed: boolean) => Outline,
+  sided: boolean,
+  every = 1,
+): Row {
+  const { plan, numbers } = job;
+  const { spare, probe } = numbers.row;
+  const need = (numbers.bridge + spare) * GRID;
+  const need2 = need * need;
+  const clear = (numbers.bridge / 2 + spare) * GRID;
+  // The true edges as they stand around the wedge, as plain stretches of straight line. No unit
+  // reaches farther from its place than its pitch.
+  const sides: number[] = [];
+  for (const ring of around(plan, job.voids, depth + pitch + numbers.bridge + probe, numbers))
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+      sides.push(ring[j]!.x, ring[j]!.y, ring[i]!.x, ring[i]!.y);
+  const near: number[] = [];
+  const taken: { ring: Ring; box: readonly [number, number, number, number] }[] = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  for (const line of stretches(job.edges, where, depth, numbers)) {
+    const middles = placesAlong(line, pitch, numbers, false, every);
+    for (let i = 0; i < middles.length; i++) {
+      const [px, py] = pointAt(line, middles[i]!);
+      const x = rounded(px, numbers);
+      const y = rounded(py, numbers);
+      if (!job.here(x, y)) continue;
+      row.placed++;
+      const outline = unit(i, middles.length, line.closed);
+      const { half, reach } = spanOf(outline);
+      // The line's direction here: from half the unit's length before its place to as far after.
+      const [qx, qy] = pointAt(line, middles[i]! - half);
+      const [rx, ry] = pointAt(line, middles[i]! + half);
+      const ax = rounded(qx, numbers);
+      const ay = rounded(qy, numbers);
+      const long = hypot(rounded(rx, numbers) - ax, rounded(ry, numbers) - ay);
+      if (long < numbers.shortest) continue;
+      const tx = (rounded(rx, numbers) - ax) / long;
+      const ty = (rounded(ry, numbers) - ay) / long;
+      // The true edges near enough to matter to this unit.
+      const gx = x * GRID;
+      const gy = y * GRID;
+      const within = (Math.max(depth, reach + numbers.bridge + spare) + 2 * probe) * GRID;
+      near.length = 0;
+      for (let t = 0; t < sides.length; t += 4) {
+        const sx0 = sides[t]!;
+        const sy0 = sides[t + 1]!;
+        const sx1 = sides[t + 2]!;
+        const sy1 = sides[t + 3]!;
+        if (
+          Math.min(sx0, sx1) - gx > within ||
+          gx - Math.max(sx0, sx1) > within ||
+          Math.min(sy0, sy1) - gy > within ||
+          gy - Math.max(sy0, sy1) > within
+        )
+          continue;
+        near.push(sx0, sy0, sx1, sy1);
+      }
+      const farFromEdges = (fx: number, fy: number): number => {
+        let best = Infinity;
+        for (let t = 0; t < near.length; t += 4)
+          best = Math.min(
+            best,
+            toSegment(fx, fy, near[t]!, near[t + 1]!, near[t + 2]!, near[t + 3]!),
+          );
+        return best;
+      };
+      // The edge's side of the line: v runs toward it.
+      let nx = -ty;
+      let ny = tx;
+      if (sided) {
+        const off = probe * GRID;
+        if (farFromEdges(gx - nx * off, gy - ny * off) < farFromEdges(gx + nx * off, gy + ny * off))
+          [nx, ny] = [ty, -tx];
+      }
+      const ring: Ring = [];
+      for (const [u, v] of outline) {
+        const p = onGrid((x + u * tx + v * nx) * GRID, (y + u * ty + v * ny) * GRID, numbers);
+        const last = ring[ring.length - 1];
+        if (!last || !same(last, p)) ring.push(p);
+      }
+      if (ring.length > 1 && same(ring[0]!, ring[ring.length - 1]!)) ring.pop();
+      if (ring.length < 3) continue;
+      if (ringArea(ring) < 0) ring.reverse();
+      // Clear of both folds, so of every mirror image.
+      if (!ring.every((p) => p.y >= clear && fromFoldB(job, p.x, p.y) >= clear)) continue;
+      // On the paper, a bridge from every true edge. Where the place itself is far enough from
+      // them all there is nothing more to ask.
+      if (!containsPoint(job.paper, [ring[0]!.x / GRID, ring[0]!.y / GRID])) continue;
+      const box = boxOf(ring);
+      if (farFromEdges(gx, gy) < squared(reach * GRID + need)) {
+        let free = true;
+        for (let t = 0; t < near.length && free; t += 4) {
+          // A stretch of edge whose box is a bridge from the unit's box is that far from it.
+          if (
+            Math.min(near[t]!, near[t + 2]!) - box[2] >= need ||
+            box[0] - Math.max(near[t]!, near[t + 2]!) >= need ||
+            Math.min(near[t + 1]!, near[t + 3]!) - box[3] >= need ||
+            box[1] - Math.max(near[t + 1]!, near[t + 3]!) >= need
+          )
+            continue;
+          const side: Ring = [
+            { x: near[t]!, y: near[t + 1]! },
+            { x: near[t + 2]!, y: near[t + 3]! },
+          ];
+          free =
+            cornersClear(ring, side, need2) &&
+            cornersClear(side, ring, need2) &&
+            !containsPoint([ring], [side[0]!.x / GRID, side[0]!.y / GRID]);
+        }
+        if (!free) continue;
+      }
+      let apartFromAll = true;
+      for (const other of taken) {
+        if (
+          box[0] - other.box[2] >= need ||
+          other.box[0] - box[2] >= need ||
+          box[1] - other.box[3] >= need ||
+          other.box[1] - box[3] >= need
+        )
+          continue;
+        if (!ringsApart(ring, other.ring, need2)) {
+          apartFromAll = false;
+          break;
+        }
+      }
+      if (!apartFromAll) continue;
+      taken.push({ ring, box });
+      row.removal.push(ring);
+      row.kept++;
+    }
+  }
+  return row;
+}
+
+/** One of the borders of small outlines, at its sizes for an amount. */
+function border(
+  job: Job,
+  style: Strung,
+  where: Where,
+  depth: number,
+  amount: number,
+  stamp: StampId,
+): Row {
+  const { numbers } = job;
+  switch (style) {
+    case 'eyelets': {
+      const { sides, every } = numbers.eyelets;
+      const small = eyelet(curve(numbers.eyelets.small, amount, numbers), sides, numbers);
+      const large = eyelet(curve(numbers.eyelets.large, amount, numbers), sides, numbers);
+      const pitch =
+        curve(numbers.eyelets.small, amount, numbers) +
+        curve(numbers.eyelets.large, amount, numbers) +
+        curve(numbers.eyelets.gap, amount, numbers);
+      // The large one leads each set round a closed row; from fold to fold it stands in the
+      // middle of its set, so the sets run on through the row's mirror image.
+      const lead = (closed: boolean): number => (closed ? 0 : (every - 1) / 2);
+      return strung(
+        job,
+        where,
+        depth,
+        pitch,
+        (i, count, closed) => (count % every === 0 && i % every === lead(closed) ? large : small),
+        false,
+        every,
+      );
+    }
+    case 'stitches': {
+      const dash = curve(numbers.stitches.dash, amount, numbers);
+      const one = bar(dash, numbers.stitches.width);
+      const pitch = dash + curve(numbers.stitches.gap, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, false);
+    }
+    case 'teardrops': {
+      const one = drop(curve(numbers.teardrops.long, amount, numbers), numbers);
+      const pitch = 2 * spanOf(one).half + curve(numbers.teardrops.gap, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, true);
+    }
+    case 'diamonds': {
+      const long = curve(numbers.diamonds.long, amount, numbers);
+      const one = lozenge(long, long * numbers.diamonds.wide);
+      const pitch = long + curve(numbers.diamonds.gap, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, false);
+    }
+    case 'leaves': {
+      const long = curve(numbers.leaves.long, amount, numbers);
+      const out = leafOf(long, 1, numbers);
+      const back = leafOf(long, -1, numbers);
+      const pitch = long + curve(numbers.leaves.gap, amount, numbers);
+      return strung(job, where, depth, pitch, (i) => (i % 2 === 0 ? out : back), true);
+    }
+    case 'ladder': {
+      const one = bar(numbers.ladder.width, curve(numbers.ladder.long, amount, numbers));
+      const pitch = numbers.ladder.width + curve(numbers.ladder.rung, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, false);
+    }
+    case 'chevrons': {
+      const one = vee(curve(numbers.chevrons.wide, amount, numbers), numbers);
+      const pitch = 2 * spanOf(one).half + curve(numbers.chevrons.gap, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, false);
+    }
+    case 'stamps': {
+      const one = stamped(stamp, curve(numbers.stamps.size, amount, numbers), numbers);
+      const pitch =
+        rounded(2 * spanOf(one).half, numbers) + curve(numbers.stamps.gap, amount, numbers);
+      return strung(job, where, depth, pitch, () => one, true);
+    }
+  }
+}
+
 /**
  * The lattices a fill's dots can stand on, in a fixed order. A share link stores a lattice as its
  * index here, so this list is a file format: append only, never reorder or remove.
@@ -1805,6 +2313,8 @@ export interface DecorSpec {
   readonly depth: number;
   /** A fill's lattice: a honeycomb when none is named. */
   readonly lattice?: FillLattice;
+  /** The unit of a row of a stamp: the first stamp of the list when none is named. */
+  readonly stamp?: StampId;
   /** Keep the decoration to these patches; none means the whole sheet. */
   readonly patches?: readonly Patch[];
 }
@@ -1869,6 +2379,8 @@ export function decorate(
   if (!(spec.depth >= style.depth[0] && spec.depth <= style.depth[1])) return none('invalid');
   const lattice = spec.lattice ?? 'honeycomb';
   if (!Object.hasOwn(numbers.graded.lattices, lattice)) return none('invalid');
+  const stamp = spec.stamp ?? STAMP_IDS[0];
+  if (!STAMP_IDS.includes(stamp)) return none('invalid');
   const patches = spec.patches ?? [];
   const fold = foldOf(plan, numbers);
   const job: Job = {
@@ -1906,7 +2418,9 @@ export function decorate(
               ? bites(job, depth, amount)
               : spec.style === 'graded'
                 ? graded(job, amount, lattice)
-                : trimmed(job, spec.style, depth, amount);
+                : style.shelf === 'edges'
+                  ? trimmed(job, spec.style as Trim, depth, amount)
+                  : border(job, spec.style as Strung, spec.where as Where, depth, amount, stamp);
       if (row.kept === 0) break;
       const took = taken(row.removal);
       let over = took > most;

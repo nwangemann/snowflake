@@ -13,7 +13,8 @@
 // must lie within `SOURCE_LIMITS`, the tools' own ranges, whatever other limits
 // apply.
 //
-// A decoration is stored as what was asked for (style, where, amount, depth),
+// A decoration is stored as what was asked for (style, where, amount, depth,
+// and for a row of a stamp which stamp, by its name in the stamp list),
 // never as its holes and never as the amount and depth the guards eased it to:
 // the holes are worked out again from the paper before it at every replay.
 
@@ -23,6 +24,7 @@ import {
   DECOR_STYLES,
   decorate,
   takesLattice,
+  takesStamp,
   type DecorSpec,
   type DecorStyle,
 } from './decor.ts';
@@ -125,6 +127,8 @@ export function quantise(source: CutSource): CutSource {
           depth: length(s.depth),
           // A style that stands on no lattice keeps none; one that does always names its own.
           ...(takesLattice(s.style) ? { lattice: s.lattice ?? DECOR_LATTICES[0] } : {}),
+          // Likewise the stamp of a row of a stamp.
+          ...(takesStamp(s.style) ? { stamp: s.stamp ?? STAMP_IDS[0] } : {}),
           patches: (s.patches ?? []).map(quantisePatch),
         },
         keep: 0,
@@ -415,6 +419,9 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
         // Only a style that stands on a lattice may name one.
         (s.lattice === undefined ||
           (takesLattice(style) && (DECOR_LATTICES as readonly unknown[]).includes(s.lattice))) &&
+        // Only a row of a stamp may name a stamp, and only one of the list.
+        (s.stamp === undefined ||
+          (takesStamp(style) && (STAMP_IDS as readonly unknown[]).includes(s.stamp))) &&
         Array.isArray(patches) &&
         patches.length <= SOURCE_LIMITS.decorPatches[1] &&
         patches.every((p) => isPatch(p, limits))

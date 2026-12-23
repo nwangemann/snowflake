@@ -23,6 +23,7 @@ import {
 } from './paper.ts';
 import { PATTERN } from './patterns.ts';
 import { STARTING_SHAPES } from './shapes.ts';
+import { STAMP_IDS, type StampId } from './stamps.ts';
 import { chooseSurprise } from './surprise.ts';
 import {
   flatSymmetry,
@@ -121,7 +122,14 @@ function everyAsk(): DecorSpec[] {
         [0, least],
         [1, greatest],
       ] as const)
-        out.push({ style, where, amount, depth });
+        out.push({
+          style,
+          where,
+          amount,
+          depth,
+          // A row of a stamp walks the stamp list.
+          ...(style === 'stamps' ? { stamp: STAMP_IDS[out.length % STAMP_IDS.length]! } : {}),
+        });
   }
   return out;
 }
@@ -199,6 +207,7 @@ describe('decorations', () => {
                     depth:
                       (least + Math.floor(((greatest - least) * part) / SEEDED.depthParts)) /
                       QUANT.length,
+                    ...(style === 'stamps' ? { stamp: STAMP_IDS[asked % STAMP_IDS.length]! } : {}),
                   },
                   keep: 0,
                 };
@@ -469,6 +478,7 @@ describe('decorations', () => {
       { ...usual, where: 'open' },
       { ...usual, style: 'scallops', where: 'windows', depth: 0.035 },
       { ...usual, style: 'ribbons' },
+      { ...usual, style: 'stamps', stamp: 'rocket' as StampId },
     ] as DecorSpec[]) {
       const made = decorate(plan, paper, ask);
       expect(made.refused).toBe('invalid');
