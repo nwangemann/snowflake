@@ -6,6 +6,7 @@ import {
   contours,
   decorate,
   trueEdges,
+  turn,
   type DecorSpec,
 } from './decor.ts';
 import { QUANT, quantise, type CutSource } from './document.ts';
@@ -212,8 +213,8 @@ describe('decorations', () => {
           const d = Math.hypot(other[0] - dot[0], other[1] - dot[1]);
           if (d < DECOR.bridge || d > 1.2 * spacing) continue;
           expect(Math.abs(d - spacing)).toBeLessThan(2 / DECOR.grid);
-          const turn = Math.atan2(other[1] - dot[1], other[0] - dot[0]) / TAU;
-          ring.add((Math.round(turn * 2 * turns) + 2 * turns) % (2 * turns));
+          const share = Math.atan2(other[1] - dot[1], other[0] - dot[0]) / TAU;
+          ring.add((Math.round(share * 2 * turns) + 2 * turns) % (2 * turns));
         }
         expect(ring.size).toBe(turns);
       }
@@ -232,6 +233,59 @@ describe('decorations', () => {
           expect(Math.abs(part - 0.5)).toBeGreaterThan(1e-3);
         }
       }
+  });
+
+  it('works an angle out to the last bit or two without the engine', () => {
+    for (const sides of [6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 96])
+      for (let i = 0; i < sides; i++) {
+        const [c, s] = turn(i, sides);
+        // The engine's own answer is for an angle already rounded: it is the looser of the two.
+        expect(Math.abs(c - Math.cos((i / sides) * TAU))).toBeLessThan(1e-15);
+        expect(Math.abs(s - Math.sin((i / sides) * TAU))).toBeLessThan(1e-15);
+        expect(Math.abs(c * c + s * s - 1)).toBeLessThan(5e-16);
+        // Another time round is the same two numbers, and the far side their negatives.
+        expect(turn(i + sides, sides)).toEqual([c, s]);
+        expect(turn(i - sides, sides)).toEqual([c, s]);
+        if (sides % 2 === 0) expect(turn(i + sides / 2, sides)).toEqual([-c + 0, -s + 0]);
+      }
+    // Quarter turns are exact.
+    expect(turn(0, 24)).toEqual([1, 0]);
+    expect(turn(6, 24)).toEqual([0, 1]);
+    expect(turn(12, 24)).toEqual([-1, 0]);
+    expect(turn(18, 24)).toEqual([0, -1]);
+  });
+
+  it('rounds a dot that falls half way between two steps up, whatever the last bit says', () => {
+    // On the honeycomb at six points a dot's x is a whole number of quarter steps: the row's
+    // number, the place in the row and the spacing in steps decide it, and no cosine does.
+    const plan = foldPlan(6);
+    const sides = DECOR.graded.sides;
+    let ties = 0;
+    for (let a = 0; a <= 64; a++) {
+      const made = decorate(plan, sheetRegion(plan), {
+        style: 'graded',
+        where: 'open',
+        amount: a / 64,
+        depth: 0,
+      });
+      const [from, to] = DECOR.graded.spacing;
+      const spacing = Math.round((from + (to - from) * made.amount) * DECOR.grid);
+      const offered = new Map<number, number>();
+      for (let k = 0; k * spacing < 2 * DECOR.grid; k++)
+        for (let j = k % 2; j <= k; j += 2) {
+          const quarters = spacing * (3 * k + j);
+          offered.set(Math.floor((quarters + 2) / 4), quarters % 4);
+        }
+      for (const ring of made.removal) {
+        // A dot's first and middle corners lie level with its middle, a radius to either side.
+        const x = ((ring[0]!.x + ring[sides / 2]!.x) / 2 / GRID) * DECOR.grid;
+        const step = Math.round(x);
+        expect(Math.abs(x - step)).toBeLessThan(0.02);
+        expect(offered.has(step)).toBe(true);
+        if (offered.get(step) === 2) ties++;
+      }
+    }
+    expect(ties).toBeGreaterThan(100);
   });
 
   it('bites the corner of the rim on a fold instead of leaving a sliver there', () => {

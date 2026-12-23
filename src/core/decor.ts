@@ -27,7 +27,14 @@
 // What else shapes the holes, and so is format too:
 // - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,
 //   a unit's centre and a slit's two ends are rounded to `DECOR.grid` steps a paper unit (the
-//   document's length grid) before anything is built from them.
+//   document's length grid) before anything is built from them. A value half way between two
+//   steps, or within `DECOR.tie` of half way, goes up: many places are half way by plain
+//   arithmetic (a dot of the honeycomb at six points stands on a whole number of quarter steps),
+//   and the last bit of a product must not be what decides them.
+// - Angles. No sine, cosine or tangent comes from the engine's own functions, which differ from
+//   one browser to the next in the last bit. `turn` works them out from sums, products and
+//   quotients alone, which every engine does alike: the fold's direction, the mirror images, the
+//   corners of every round hole.
 // - Counts. A row's count is the whole number of pitches in the contour's length, both in whole
 //   `DECOR.grid` steps; the units then stand evenly, at the pitch or wider, never crowded.
 // - Anchors and order. A contour that closes inside the wedge starts at its point farthest from
@@ -51,7 +58,9 @@
 //   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
 // - No seed. None of these styles draws a random number.
 // - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
-//   library works in whole numbers, so every engine places the same units.
+//   library works in whole numbers, so every engine places the same units. What is left to the
+//   engine is inside the polygon library: the corners of its round joins, which it rounds to
+//   whole grid units itself.
 
 import {
   ClipType,
@@ -82,7 +91,7 @@ import {
   type Ring,
 } from './paper.ts';
 import type { Patch } from './patterns.ts';
-import { flatSymmetry, type FoldPlan, type Vec2 } from './symmetry.ts';
+import type { FoldPlan, Vec2 } from './symmetry.ts';
 
 /** A size that follows the amount: its value at amount 0 and at amount 1, straight between. */
 export type Curve = readonly [number, number];
@@ -114,6 +123,13 @@ export interface DecorNumbers {
   readonly depths: readonly [number, number];
   /** Sizes and places are rounded to this many steps a paper unit: the document's length grid. */
   readonly grid: number;
+  /**
+   * A value this near half way between two whole numbers, in steps or in grid units, is half way
+   * and is rounded up. Far above what arithmetic loses, far below a step.
+   */
+  readonly tie: number;
+  /** Terms of the series a sine or cosine is summed from: more than a double can tell apart. */
+  readonly terms: number;
   /** Paper always left between a unit and any true edge, and between two units. */
   readonly bridge: number;
   /** The most of the sheet one decoration may take, and one edge treatment. */
@@ -215,6 +231,8 @@ export const DECOR: DecorNumbers = {
   lap: 2,
   depths: [0.0005, 0.25],
   grid: 16384,
+  tie: 2 ** -20,
+  terms: 9,
   bridge: 0.01,
   cap: 0.04,
   edgeCap: 0.05,
@@ -311,24 +329,102 @@ export interface Contour {
   readonly length: number;
 }
 
-const TAU = Math.PI * 2;
+/** The nearest whole number; half way, or within `tie` of it, goes up. `+ 0` turns -0 into 0. */
+const nearest = (v: number, numbers: DecorNumbers): number => Math.floor(v + 0.5 + numbers.tie) + 0;
 
-const onGrid = (x: number, y: number): GridPoint => ({ x: Math.round(x), y: Math.round(y) });
+const onGrid = (x: number, y: number, numbers: DecorNumbers): GridPoint => ({
+  x: nearest(x, numbers),
+  y: nearest(y, numbers),
+});
+
+/**
+ * The cosine and sine of `i` parts in `sides` of a whole turn, from sums, products and quotients
+ * only, so every engine gives the same two numbers. The angle is brought into the first eighth of
+ * a turn by whole numbers (a quarter turn is 0 and 1 exactly), then each is summed from its
+ * series, which at an eighth of a turn is past a double's last bit after `terms` terms.
+ */
+export function turn(
+  i: number,
+  sides: number,
+  numbers: DecorNumbers = DECOR,
+): readonly [number, number] {
+  const part = (((8 * i) % (8 * sides)) + 8 * sides) % (8 * sides);
+  const eighth = Math.floor(part / sides);
+  const over = part - eighth * sides;
+  // An odd eighth is measured back from its far end.
+  const angle = ((eighth % 2 === 1 ? sides - over : over) / sides) * (Math.PI / 4);
+  const square = angle * angle;
+  let c = 1;
+  let s = 1;
+  for (let k = numbers.terms; k >= 1; k--) {
+    c = 1 - (square / ((2 * k - 1) * (2 * k))) * c;
+    s = 1 - (square / (2 * k * (2 * k + 1))) * s;
+  }
+  s *= angle;
+  switch (eighth) {
+    case 0:
+      return [c, s];
+    case 1:
+      return [s, c];
+    case 2:
+      return [-s + 0, c];
+    case 3:
+      return [-c, s];
+    case 4:
+      return [-c, -s + 0];
+    case 5:
+      return [-s, -c];
+    case 6:
+      return [s, -c];
+    default:
+      return [c, -s];
+  }
+}
+
+/** The fold's angles: fold A is the x axis, fold B stands the wedge angle from it. */
+interface Fold {
+  /** Fold B's direction. */
+  readonly cos: number;
+  readonly sin: number;
+  readonly tan: number;
+  /** The wedge's middle line. */
+  readonly halfCos: number;
+  readonly halfSin: number;
+}
+
+/** The wedge angle is one part in `layers` of a whole turn. */
+function foldOf(plan: FoldPlan, numbers: DecorNumbers): Fold {
+  const [cos, sin] = turn(1, plan.layers, numbers);
+  const [halfCos, halfSin] = turn(1, 2 * plan.layers, numbers);
+  return { cos, sin, tan: sin / cos, halfCos, halfSin };
+}
+
+/**
+ * The flat sheet's symmetry that lays wedge 0 on wedge k, as [a, b, c, d] with
+ * (x, y) → (a·x + c·y, b·x + d·y). Odd wedges are mirror images: reflect in the x axis, then turn.
+ */
+function image(
+  plan: FoldPlan,
+  k: number,
+  numbers: DecorNumbers,
+): readonly [number, number, number, number] {
+  const odd = k % 2 === 1;
+  const [c, s] = turn(odd ? k + 1 : k, plan.layers, numbers);
+  return odd ? [c, s, s, -c] : [c, s, -s, c];
+}
 
 /** The wedge's surroundings: its sector out to `reach`, kept just clear of both fold lines. */
-function sector(plan: FoldPlan, reach: number): Ring {
+function sector(plan: FoldPlan, numbers: DecorNumbers): Ring {
   // Paper that touches a fold line may stop a few grid units short of it. Standing clear by the
   // same margin keeps that from reading as a void along the fold.
   const clear = ON_EDGE;
-  const far = reach * GRID;
-  const half = plan.omega / 2;
-  const tip = clear / Math.sin(half);
-  const cb = Math.cos(plan.omega);
-  const sb = Math.sin(plan.omega);
+  const far = numbers.reach * GRID;
+  const { cos: cb, sin: sb, halfCos, halfSin } = foldOf(plan, numbers);
+  const tip = clear / halfSin;
   return [
-    onGrid(tip * Math.cos(half), tip * Math.sin(half)),
-    onGrid(far, clear),
-    onGrid(far * cb + clear * sb, far * sb - clear * cb),
+    onGrid(tip * halfCos, tip * halfSin, numbers),
+    onGrid(far, clear, numbers),
+    onGrid(far * cb + clear * sb, far * sb - clear * cb, numbers),
   ];
 }
 
@@ -337,7 +433,7 @@ export function trueEdges(plan: FoldPlan, paper: Region, numbers: DecorNumbers =
   const tree = new PolyTree64();
   booleanOpWithPolyTree(
     ClipType.Difference,
-    [sector(plan, numbers.reach)],
+    [sector(plan, numbers)],
     paper,
     tree,
     FillRule.NonZero,
@@ -364,14 +460,11 @@ export function trueEdges(plan: FoldPlan, paper: Region, numbers: DecorNumbers =
 }
 
 /** A region as it lies in wedge k of the open sheet. */
-function copyTo(plan: FoldPlan, region: Region, k: number): Region {
-  const [a, b, c, d] = flatSymmetry(plan, k);
+function copyTo(plan: FoldPlan, region: Region, k: number, numbers: DecorNumbers): Region {
+  const [a, b, c, d] = image(plan, k, numbers);
   const odd = k % 2 === 1;
   return region.map((ring) => {
-    const moved = ring.map((p) => ({
-      x: Math.round(a * p.x + c * p.y),
-      y: Math.round(b * p.x + d * p.y),
-    }));
+    const moved = ring.map((p) => onGrid(a * p.x + c * p.y, b * p.x + d * p.y, numbers));
     // A mirror image runs the other way round: turn it back, for the non-zero fill.
     return odd ? moved.toReversed() : moved;
   });
@@ -404,21 +497,22 @@ function nearCentre(region: Region, radius: number): boolean {
 function around(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumbers): Region {
   const out: Region = [
     ...voids,
-    ...copyTo(plan, voids, 1),
-    ...copyTo(plan, voids, plan.layers - 1),
+    ...copyTo(plan, voids, 1, numbers),
+    ...copyTo(plan, voids, plan.layers - 1, numbers),
   ];
   // A point of a wedge two or more away is no nearer than its distance from the centre times
   // sin ω, so only what lies inside depth / sin ω of the centre can reach this wedge.
-  const radius = (depth / Math.sin(plan.omega)) * (1 + numbers.centreSlack) * GRID;
+  const radius = (depth / foldOf(plan, numbers).sin) * (1 + numbers.centreSlack) * GRID;
   if (plan.layers > numbers.beside && nearCentre(voids, radius)) {
     const sides = numbers.centreSides;
-    const corner = radius / Math.cos(Math.PI / sides);
-    const disc: Ring = Array.from({ length: sides }, (_, i) => ({
-      x: Math.round(corner * Math.cos((i / sides) * TAU)),
-      y: Math.round(corner * Math.sin((i / sides) * TAU)),
-    }));
+    // Half a side's turn: the disc's corners stand this much farther out than its sides.
+    const corner = radius / turn(1, 2 * sides, numbers)[0];
+    const disc: Ring = Array.from({ length: sides }, (_, i) => {
+      const [c, s] = turn(i, sides, numbers);
+      return onGrid(corner * c, corner * s, numbers);
+    });
     const core = intersect(voids, [disc], FillRule.NonZero);
-    for (let k = 2; k <= plan.layers - 2; k++) out.push(...copyTo(plan, core, k));
+    for (let k = 2; k <= plan.layers - 2; k++) out.push(...copyTo(plan, core, k, numbers));
   }
   return out;
 }
@@ -483,13 +577,10 @@ function stitch(parts: Ring[]): Ring[] {
 }
 
 /** The wedge as far out as its surroundings go: what lies between the two fold lines. */
-function fan(plan: FoldPlan, reach: number): Ring {
-  const far = reach * GRID;
-  return [
-    { x: 0, y: 0 },
-    onGrid(far, 0),
-    onGrid(far * Math.cos(plan.omega), far * Math.sin(plan.omega)),
-  ];
+function fan(plan: FoldPlan, numbers: DecorNumbers): Ring {
+  const far = numbers.reach * GRID;
+  const { cos, sin } = foldOf(plan, numbers);
+  return [{ x: 0, y: 0 }, onGrid(far, 0, numbers), onGrid(far * cos, far * sin, numbers)];
 }
 
 /** One stretch of a contour on the grid, from its settled first point in its settled direction. */
@@ -549,7 +640,7 @@ function stretches(edges: TrueEdges, where: Where, depth: number, numbers: Decor
   const { plan } = edges;
   const clipper = new Clipper64();
   clipper.addOpenSubject(grown(plan, voids, depth, numbers).map((ring) => [...ring, ring[0]!]));
-  clipper.addClip([fan(plan, numbers.reach)]);
+  clipper.addClip([fan(plan, numbers)]);
   const closed: Region = [];
   const open: Region = [];
   clipper.execute(ClipType.Intersection, FillRule.NonZero, closed, open);
@@ -595,9 +686,9 @@ export function contours(
 
 /** A size or a place on the rounding grid. `+ 0` turns -0 into 0. */
 const rounded = (v: number, numbers: DecorNumbers): number =>
-  Math.round(v * numbers.grid) / numbers.grid + 0;
+  nearest(v * numbers.grid, numbers) / numbers.grid;
 /** The whole rounding steps a length stands for. */
-const steps = (v: number, numbers: DecorNumbers): number => Math.round(v * numbers.grid);
+const steps = (v: number, numbers: DecorNumbers): number => nearest(v * numbers.grid, numbers);
 /** A curve's value at an amount, on the rounding grid. */
 const curve = (c: Curve, amount: number, numbers: DecorNumbers): number =>
   rounded(c[0] + (c[1] - c[0]) * amount, numbers);
@@ -648,7 +739,7 @@ function cutOut(line: Line, from: number, to: number, numbers: DecorNumbers): Ri
   };
   const end = (s: number): GridPoint => {
     const [x, y] = pointAt(line, s);
-    return onGrid(rounded(x, numbers) * GRID, rounded(y, numbers) * GRID);
+    return onGrid(rounded(x, numbers) * GRID, rounded(y, numbers) * GRID, numbers);
   };
   if (!closed) {
     const a = Math.max(0, from);
@@ -674,13 +765,11 @@ function cutOut(line: Line, from: number, to: number, numbers: DecorNumbers): Ri
 }
 
 /** A many-sided disc on the grid, counter-clockwise. The centre and radius are in paper units. */
-function roundHole(x: number, y: number, r: number, sides: number): Ring {
-  return Array.from({ length: sides }, (_, i) =>
-    onGrid(
-      (x + r * Math.cos((i / sides) * TAU)) * GRID,
-      (y + r * Math.sin((i / sides) * TAU)) * GRID,
-    ),
-  );
+function roundHole(x: number, y: number, r: number, sides: number, numbers: DecorNumbers): Ring {
+  return Array.from({ length: sides }, (_, i) => {
+    const [c, s] = turn(i, sides, numbers);
+    return onGrid((x + r * c) * GRID, (y + r * s) * GRID, numbers);
+  });
 }
 
 // ------------------------------------------------------------------ guard rails
@@ -744,9 +833,10 @@ interface Job {
   readonly numbers: DecorNumbers;
   /** Every void, the outside and the windows. */
   readonly voids: Region;
-  /** Fold B's direction: fold A is the x axis. */
+  /** Fold B's direction, cosine and sine: fold A is the x axis. */
   readonly cos: number;
   readonly sin: number;
+  readonly fold: Fold;
   /** True where the decoration was asked for: everywhere, or inside a patch. */
   readonly here: (x: number, y: number) => boolean;
 }
@@ -767,10 +857,10 @@ function foldStrips(job: Job, half: number): Region {
   const far = job.numbers.reach * GRID;
   const h = half * GRID;
   const strip = (c: number, s: number): Ring => [
-    onGrid(-far * c + h * s, -far * s - h * c),
-    onGrid(far * c + h * s, far * s - h * c),
-    onGrid(far * c - h * s, far * s + h * c),
-    onGrid(-far * c - h * s, -far * s + h * c),
+    onGrid(-far * c + h * s, -far * s - h * c, job.numbers),
+    onGrid(far * c + h * s, far * s - h * c, job.numbers),
+    onGrid(far * c - h * s, far * s + h * c, job.numbers),
+    onGrid(-far * c - h * s, -far * s + h * c, job.numbers),
   ];
   return [strip(1, 0), strip(job.cos, job.sin)];
 }
@@ -856,7 +946,7 @@ const hold = (piece: { touchesA: boolean; touchesB: boolean } | undefined): numb
 function shrunk(job: Job, region: Region): Region {
   const { plan, numbers } = job;
   const images = inflatePaths(
-    [...copyTo(plan, region, 1), ...copyTo(plan, region, plan.layers - 1)],
+    [...copyTo(plan, region, 1, numbers), ...copyTo(plan, region, plan.layers - 1, numbers)],
     numbers.lap * ON_EDGE,
     JoinType.Miter,
     EndType.Polygon,
@@ -914,7 +1004,7 @@ function beads(job: Job, where: Where, depth: number, amount: number): Row {
       const unit = unitOf([x, y], r);
       if (!apart(taken, unit, numbers.bridge)) continue;
       taken.push(unit);
-      row.removal.push(roundHole(x, y, r, sides));
+      row.removal.push(roundHole(x, y, r, sides, numbers));
       row.kept++;
     }
   }
@@ -1012,7 +1102,7 @@ function bites(job: Job, r: number, amount: number): Row {
   const reach = r + numbers.bridge;
   const outside = grown(plan, job.edges.outside, skin, numbers, reach + skin);
   const windows = grown(plan, job.edges.windows, reach, numbers);
-  const images = Array.from({ length: plan.layers }, (_, k) => flatSymmetry(plan, k));
+  const images = Array.from({ length: plan.layers }, (_, k) => image(plan, k, numbers));
   const clear = (2 * r + numbers.bridge) ** 2;
   // Every bite taken, in every wedge of the open sheet: x, y, its stretch, its place in it, and
   // 1 for the bite itself or 0 for one of its mirror images.
@@ -1065,7 +1155,7 @@ function bites(job: Job, r: number, amount: number): Row {
       if (!free) continue;
       taken.push(x, y, l, i, 1);
       for (let t = 0; t < others.length; t += 2) taken.push(others[t]!, others[t + 1]!, l, i, 0);
-      row.removal.push(roundHole(x, y, r, sides));
+      row.removal.push(roundHole(x, y, r, sides, numbers));
       row.kept++;
     }
   }
@@ -1120,7 +1210,7 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
     const step = margin * inside;
     const within: Vec2 =
       a && b
-        ? [x + step, y + step * Math.tan(plan.omega / 2)]
+        ? [x + step, y + (step * job.fold.halfSin) / job.fold.halfCos]
         : a
           ? [x, y + step]
           : b
@@ -1135,10 +1225,10 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
   // The centre is on both folds.
   spot(0, 0, true, true);
   // A row's length from fold B to fold A, in half steps along it, is this for every row gap.
-  const halves = (2 * rowShare * Math.tan(plan.omega)) / alongShare;
+  const halves = (2 * rowShare * job.fold.tan) / alongShare;
   const rows = Math.floor(numbers.graded.rows / rowGap);
   for (let k = 1; k <= rows; k++) {
-    const count = Math.round(k * halves);
+    const count = nearest(k * halves, numbers);
     if (count < 1) continue;
     const reach = k * rowGap;
     // The row's end on fold B, and its end on fold A.
@@ -1165,7 +1255,7 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
     const unit = unitOf([at.x, at.y], r);
     if (!apart(taken, unit, numbers.bridge)) continue;
     taken.push(unit);
-    row.removal.push(roundHole(at.x, at.y, r, sides));
+    row.removal.push(roundHole(at.x, at.y, r, sides, numbers));
     row.kept++;
   }
   return row;
@@ -1246,14 +1336,16 @@ export function decorate(
   const lattice = spec.lattice ?? 'honeycomb';
   if (!Object.hasOwn(numbers.graded.lattices, lattice)) return none('invalid');
   const patches = spec.patches ?? [];
+  const fold = foldOf(plan, numbers);
   const job: Job = {
     plan,
     paper,
     edges,
     numbers,
     voids: voidsOf(edges, 'all'),
-    cos: Math.cos(plan.omega),
-    sin: Math.sin(plan.omega),
+    cos: fold.cos,
+    sin: fold.sin,
+    fold,
     here: patches.length === 0 ? () => true : (x, y) => inPatches(patches, x, y),
   };
   const sheet = regionArea(sheetRegion(plan));
