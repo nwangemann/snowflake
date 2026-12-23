@@ -9,7 +9,7 @@ const { version } = JSON.parse(
 
 export default defineConfig({
   plugins: [react()],
-  // The version About shows, read from package.json at build time.
+  // The version the `?perf` readout shows, read from package.json at build time.
   define: { APP_VERSION: JSON.stringify(version) },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
