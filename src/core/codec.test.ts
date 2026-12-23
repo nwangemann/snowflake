@@ -173,55 +173,72 @@ const windowed: CutSource[] = [
   },
   { tool: 'stamp', placement: { ...starPlace(0.1), x: 0.78, y: 0.16 }, keep: 0 },
 ];
-/** Every style at every place it offers, each at numbers of its own, some kept to patches. */
-function everyStyle(): CutSource[] {
+/** The styles the link fixtures wear: the four the format began with. */
+const FIXTURE_STYLES: readonly DecorStyle[] = ['beads', 'scallops', 'echo', 'graded'];
+/** The edge treatments: each reshapes the rim, so one paper wears one of them at a time. */
+const EDGES = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
+/** The styles one paper wears together: every border and fill, and the one edge treatment. */
+const wornWith = (edge: DecorStyle): DecorStyle[] =>
+  DECOR_STYLES.filter((style) => !EDGES.includes(style) || style === edge);
+/**
+ * Every style at every place it offers, each at numbers of its own, some kept to patches; of the
+ * edge treatments only the one named.
+ */
+function everyStyle(edge: DecorStyle): CutSource[] {
   const out: CutSource[] = [];
   let i = 0;
   for (const style of DECOR_STYLES) {
     const [least, greatest] = depthSteps(style);
     for (const where of DECOR_STYLE[style].places) {
       i++;
+      if (!wornWith(edge).includes(style)) continue;
       out.push(
         decor(style, {
           where,
-          amount: (37 + 53 * i) / QUANT.ratio / 2,
-          depth: (least + ((greatest - least) * (i % 4)) / 3) / QUANT.length,
+          amount: ((37 + 53 * i) % (2 * QUANT.ratio)) / QUANT.ratio / 2,
+          depth: (least + Math.floor(((greatest - least) * (i % 4)) / 3)) / QUANT.length,
           ...(i % 3 === 0 ? { patches: [{ shape: 'circle', x: 0.6, y: 0.2, size: 0.3 }] } : {}),
         }),
       );
     }
   }
   for (const lattice of DECOR_LATTICES) out.push(decor('graded', { lattice, amount: 0.3 }));
-  return out;
+  // The rim is reshaped first: an edge treatment needs a plain rim, and the borders then follow
+  // the new one.
+  const first = (source: CutSource): boolean =>
+    source.tool === 'decor' && source.spec.style === edge;
+  return [...out.filter(first), ...out.filter((source) => !first(source))];
 }
 
 describe('codec', () => {
   it('round-trips a document that wears every style, and replays it to the same paper', async () => {
-    const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle()] };
-    const expected = validateDocument(worn)!;
-    expect(expected).not.toBeNull();
-    expect(
-      new Set(expected.cuts.flatMap((c) => (c.tool === 'decor' ? [c.spec.style] : []))),
-    ).toEqual(new Set(DECOR_STYLES));
-    const { papers } = replayDocument(expected);
-    // every style cut something, so the same paper twice means the same holes twice
-    for (const style of DECOR_STYLES) {
-      const cut = expected.cuts.some(
-        (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
-      );
-      expect(cut, style).toBe(true);
+    for (const edge of EDGES) {
+      const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle(edge)] };
+      const expected = validateDocument(worn)!;
+      expect(expected).not.toBeNull();
+      expect(
+        new Set(expected.cuts.flatMap((c) => (c.tool === 'decor' ? [c.spec.style] : []))),
+      ).toEqual(new Set(wornWith(edge)));
+      const { papers } = replayDocument(expected);
+      // every style cut something, so the same paper twice means the same holes twice
+      for (const style of wornWith(edge)) {
+        const cut = expected.cuts.some(
+          (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
+        );
+        expect(cut, style).toBe(true);
+      }
+      for (const compress of [true, false]) {
+        const text = await encode(worn, { compress });
+        expect(text?.[0]).toBe(compress ? 'z' : 'r');
+        const back = await decode(text!);
+        expect(back).toEqual(expected);
+        expect(replayDocument(back!).papers).toEqual(papers);
+        expect(await encode(back!, { compress })).toBe(text);
+      }
+      expect(decodeBytes(encodeBytes(worn)!)).toEqual(expected);
+      // what is stored is what was asked, on the grid: a second pass changes nothing
+      expect(validateDocument(expected)).toEqual(expected);
     }
-    for (const compress of [true, false]) {
-      const text = await encode(worn, { compress });
-      expect(text?.[0]).toBe(compress ? 'z' : 'r');
-      const back = await decode(text!);
-      expect(back).toEqual(expected);
-      expect(replayDocument(back!).papers).toEqual(papers);
-      expect(await encode(back!, { compress })).toBe(text);
-    }
-    expect(decodeBytes(encodeBytes(worn)!)).toEqual(expected);
-    // what is stored is what was asked, on the grid: a second pass changes nothing
-    expect(validateDocument(expected)).toEqual(expected);
   });
 
   it('round-trips a document with every tool, with and without compression', async () => {
@@ -399,7 +416,7 @@ describe('codec', () => {
       decor('graded', { where: 'rim' }),
       decor('beads', { lattice: 'honeycomb' }),
       decor('graded', { lattice: 'squares' as 'dots' }),
-      { ...decor('beads'), spec: { ...decor('beads').spec, style: 'pinking' as DecorStyle } },
+      { ...decor('beads'), spec: { ...decor('beads').spec, style: 'lace' as DecorStyle } },
       { ...decor('beads'), keep: 1 } as unknown as CutSource,
     ];
     const inside: CutSource[] = [
@@ -597,7 +614,7 @@ describe('codec', () => {
       }
       // every decoration style, every place one goes and every lattice, and one kept to patches
       const worn = all.flatMap((s) => (s.tool === 'decor' ? [s.spec] : []));
-      for (const style of DECOR_STYLES) expect(worn.some((d) => d.style === style)).toBe(true);
+      for (const style of FIXTURE_STYLES) expect(worn.some((d) => d.style === style)).toBe(true);
       for (const place of DECOR_PLACES) expect(worn.some((d) => d.where === place)).toBe(true);
       for (const lattice of DECOR_LATTICES)
         expect(worn.some((d) => d.lattice === lattice)).toBe(true);

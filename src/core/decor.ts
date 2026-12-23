@@ -58,7 +58,15 @@
 //   the shares of its depth in `DECOR.scallops.tries`. A decoration's share is what cutting it
 //   takes from the paper, the clean-up after the cut included: an edge treatment is always
 //   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
-// - No seed. None of these styles draws a random number.
+// - Edge treatments other than Scallops. Units stand along the rim as a row's units do, with
+//   half a unit's room at each fold, so the units of a row that tiles (Pinking, Waves, Picots,
+//   Deckle) meet their mirror images on the fold line and a tooth, a crest or a knob stands
+//   there. A unit is a fixed outline laid on the rim by the direction from one of its ends to the
+//   other, and a tiling unit is as wide as its share of the stretch.
+// - One seed. Deckle's depths are drawn from whole-number arithmetic on a seed, the stretch's
+//   place in the list and the unit's place in the stretch. The seed is stirred from the paper's
+//   own grid points, whatever order they come in, so the paper a decoration is asked of decides
+//   it and a replay draws the same edge. No other style draws a number.
 // - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
 //   library works in whole numbers, so every engine places the same units. What is left to the
 //   engine is inside the polygon library: the corners of its round joins, which it rounds to
@@ -177,6 +185,62 @@ export interface DecorNumbers {
     /** The shares of the depth tried in turn when a row of bites would harm the flake. */
     readonly tries: readonly number[];
   };
+  /** What the edge treatments after Scallops share. */
+  readonly edge: {
+    /** A unit reaches this far out past the contour it stands on, so the rim there is cut clean. */
+    readonly over: number;
+    /** Which side of the contour is paper is asked this far to either side of it. */
+    readonly probe: number;
+    /**
+     * A part of the paper this small, in paper units squared, still counts when a row is asked
+     * whether it leaves anything hanging by less than a bridge.
+     */
+    readonly speck: number;
+    /** The shares of a bridge the paper is shrunk by for that question. */
+    readonly shrinks: readonly number[];
+  };
+  /** Pinking: a zigzag of V notches, tooth to tooth. */
+  readonly pinking: {
+    /** From one tooth to the next, along the rim. */
+    readonly pitch: Curve;
+    /**
+     * Two notches leave no tooth between them where the rim turns toward the paper by more than
+     * the angle with this sine.
+     */
+    readonly corner: number;
+  };
+  /** Waves: troughs with a sine's profile, crest to crest. */
+  readonly waves: {
+    readonly pitch: Curve;
+    /** Corners along one wave. */
+    readonly sides: number;
+  };
+  /** Fringe: thin slits square to the rim. */
+  readonly fringe: {
+    readonly width: number;
+    readonly pitch: Curve;
+  };
+  /** Picots: the rim trimmed back by the depth, round knobs left standing. */
+  readonly picots: {
+    /** Corners of a knob's whole circle. */
+    readonly sides: number;
+    /** A knob's radius as a share of the depth. */
+    readonly knob: number;
+    /** Trimmed rim between two knobs. */
+    readonly space: Curve;
+    /** As Pinking's: past this turn no knob is left standing on the corner. */
+    readonly corner: number;
+  };
+  /** Deckle: the rim trimmed back unevenly, as torn paper. */
+  readonly deckle: {
+    /** From one drawn depth to the next but one, along the rim. */
+    readonly pitch: Curve;
+    /** The shallowest trim, as a share of the depth. */
+    readonly least: number;
+    /** What the paper's points, a stretch's number and a unit's number are stirred with. */
+    readonly seed: number;
+    readonly stir: readonly [number, number, number];
+  };
   /** Echo: broken lines of slits parallel to the edge. */
   readonly echo: {
     readonly width: number;
@@ -255,6 +319,17 @@ export const DECOR: DecorNumbers = {
     facing: 1,
     tries: [1, 0.5, 0.25],
   },
+  edge: { over: 0.004, probe: 0.0005, speck: 1e-6, shrinks: [0.5, 0.45, 0.4] },
+  pinking: { pitch: [0.08, 0.04], corner: 0.9 },
+  waves: { pitch: [0.1, 0.05], sides: 16 },
+  fringe: { width: 0.006, pitch: [0.04, 0.02] },
+  picots: { sides: 24, knob: 2 / 3, space: [0.05, 0.016], corner: 0.6 },
+  deckle: {
+    pitch: [0.05, 0.024],
+    least: 0.3,
+    seed: 0x5eed1e,
+    stir: [0x9e3779b1, 0x85ebca6b, 0x6d2b79f5],
+  },
   echo: {
     width: 0.006,
     dash: [0.03, 0.06],
@@ -284,7 +359,17 @@ export const DECOR: DecorNumbers = {
  * Every style, in a fixed order. A saved flake stores a style as its index here, so this list is
  * a file format: append only, never reorder or remove.
  */
-export const DECOR_STYLES = ['beads', 'scallops', 'echo', 'graded'] as const;
+export const DECOR_STYLES = [
+  'beads',
+  'scallops',
+  'echo',
+  'graded',
+  'pinking',
+  'waves',
+  'fringe',
+  'picots',
+  'deckle',
+] as const;
 export type DecorStyle = (typeof DECOR_STYLES)[number];
 
 /**
@@ -319,6 +404,11 @@ export const DECOR_STYLE: Record<
     amount: 0.5,
   },
   graded: { shelf: 'fills', places: ['open'], depth: [0, 0, 0], amount: 0.5 },
+  pinking: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.03], amount: 0.5 },
+  waves: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.03], amount: 0.5 },
+  fringe: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.04], amount: 0.5 },
+  picots: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
+  deckle: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
 };
 
 /** Which true edges a decoration follows. */
@@ -1027,6 +1117,11 @@ const hold = (piece: { touchesA: boolean; touchesB: boolean } | undefined): numb
 
 /** The paper shrunk by half a bridge, beside its mirror images: what breaks here was a thin neck. */
 function shrunk(job: Job, region: Region): Region {
+  return shrunkBy(job, region, job.numbers.bridge / 2);
+}
+
+/** The paper beside its mirror images, shrunk by `by` all round and cut back to the wedge. */
+function shrunkBy(job: Job, region: Region, by: number): Region {
   const { plan, numbers } = job;
   const images = inflatePaths(
     [...copyTo(plan, region, 1, numbers), ...copyTo(plan, region, plan.layers - 1, numbers)],
@@ -1038,7 +1133,7 @@ function shrunk(job: Job, region: Region): Region {
   const whole = union(region, images, FillRule.NonZero);
   const less = inflatePaths(
     whole,
-    (-numbers.bridge / 2) * GRID,
+    -by * GRID,
     JoinType.Round,
     EndType.Polygon,
     numbers.miter,
@@ -1064,6 +1159,24 @@ function holds(job: Job, cut: { paper: Region; fallen: Region[] }): boolean {
   if (hold(pieces(plan, cut.paper)[0]) < was.hold) return false;
   const thinNow = pieces(plan, shrunk(job, cut.paper));
   return thinNow.length <= was.thin[0]! && hold(thinNow[0]) >= was.thin[1]!;
+}
+
+/** How many parts the paper falls into when it is shrunk by a share of a bridge, small ones counted. */
+function partsOf(job: Job, region: Region, share: number): number {
+  const floor = job.numbers.edge.speck * GRID * GRID;
+  return shrunkBy(job, region, job.numbers.bridge * share).filter((ring) => ringArea(ring) >= floor)
+    .length;
+}
+
+/**
+ * True when a cut copy has no more parts under that shrinking than the paper had, at each share
+ * in the table: no tooth, tab or knob, however small, is left hanging by less than a bridge. A
+ * thin tooth with a head a little wider than its neck shows at one share and not at the next.
+ */
+function fine(job: Job, cut: { paper: Region }): boolean {
+  return job.numbers.edge.shrinks.every(
+    (share) => partsOf(job, cut.paper, share) <= partsOf(job, job.paper, share),
+  );
 }
 
 // ------------------------------------------------------------------ the styles
@@ -1246,6 +1359,329 @@ function bites(job: Job, r: number, amount: number): Row {
       for (let t = 0; t < others.length; t += 2) taken.push(others[t]!, others[t + 1]!, l, i, 0);
       row.removal.push(roundHole(x, y, r, sides, numbers));
       row.kept++;
+    }
+  }
+  return row;
+}
+
+/** The edge treatments made of units laid along the rim: every one but Scallops. */
+type Trim = 'pinking' | 'waves' | 'fringe' | 'picots' | 'deckle';
+
+/** A unit's outline as it stands on the rim: u along it, v into the paper, in paper units. */
+type Outline = (readonly [number, number])[];
+
+/** A V notch: its sides pass through the two ends of its share of the rim and on past it. */
+function notch(half: number, depth: number, over: number): Outline {
+  const wide = (half * (depth + over)) / depth;
+  return [
+    [-wide, -over],
+    [wide, -over],
+    [0, depth],
+  ];
+}
+
+/** A trough with a sine's profile: nothing at its two ends, the depth at its middle. */
+function trough(half: number, depth: number, over: number, numbers: DecorNumbers): Outline {
+  const { sides } = numbers.waves;
+  const out: Outline = [
+    [-half, -over],
+    [half, -over],
+  ];
+  for (let j = 0; j <= sides; j++)
+    out.push([half - (2 * half * j) / sides, (depth * (1 - turn(j, sides, numbers)[0])) / 2]);
+  return out;
+}
+
+/** A slit square to the rim. */
+function slit(depth: number, over: number, numbers: DecorNumbers): Outline {
+  const half = numbers.fringe.width / 2;
+  return [
+    [-half, -over],
+    [half, -over],
+    [half, depth],
+    [-half, depth],
+  ];
+}
+
+/**
+ * The rim between two knobs, trimmed back by the depth. A knob is a circle that touches the rim
+ * at an end of the unit's share of it, half in this unit and half in the next.
+ */
+function between(half: number, depth: number, over: number, numbers: DecorNumbers): Outline {
+  const { sides, knob } = numbers.picots;
+  const r = depth * knob;
+  // Where the knob's circle meets the trimmed edge, measured along the rim from its middle.
+  const foot = Math.sqrt(Math.max(0, squared(r) - squared(depth - r)));
+  const arc: Outline = [];
+  for (let j = 0; j <= sides / 2; j++) {
+    const [c, s] = turn(j, sides, numbers);
+    if (r - r * c >= depth) break;
+    arc.push([r * s, r - r * c]);
+  }
+  arc.push([foot, depth]);
+  return [
+    [-half, -over],
+    [half, -over],
+    ...arc.map(([u, v]): [number, number] => [half - u, v]),
+    ...arc.toReversed().map(([u, v]): [number, number] => [u - half, v]),
+  ];
+}
+
+/** A stretch of torn edge: the depths drawn for its two ends and its middle, straight between. */
+function torn(half: number, over: number, left: number, middle: number, right: number): Outline {
+  return [
+    [-half, -over],
+    [half, -over],
+    [half, right],
+    [0, middle],
+    [-half, left],
+  ];
+}
+
+/** Two whole numbers stirred into a seed: whole-number arithmetic, alike in every engine. */
+function stirred(seed: number, a: number, b: number, numbers: DecorNumbers): number {
+  const [m1, m2, m3] = numbers.deckle.stir;
+  let t = (seed ^ Math.imul(a + 1, m1) ^ Math.imul(b + 1, m2)) >>> 0;
+  t = (t + m3) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return (t ^ (t >>> 14)) >>> 0;
+}
+
+/** A seed from a paper's grid points, the same whatever order its rings and points come in. */
+function seedOf(paper: Region, numbers: DecorNumbers): number {
+  let sum = numbers.deckle.seed >>> 0;
+  for (const ring of paper)
+    for (const p of ring) sum = (sum + stirred(numbers.deckle.seed, p.x, p.y, numbers)) >>> 0;
+  return sum;
+}
+
+/**
+ * A direction mirrored in the fold line a point stands on: the nearer of the two. Fold A is the
+ * x axis.
+ */
+function mirrored(job: Job, x: number, y: number, tx: number, ty: number): Vec2 {
+  if (Math.abs(y) <= Math.abs(fromFoldB(job, x, y))) return [tx, -ty];
+  const along = 2 * (tx * job.cos + ty * job.sin);
+  return [along * job.cos - tx, along * job.sin - ty];
+}
+
+/** The discs a unit is taken for when it is asked how near another unit stands: they cover it. */
+function covered(
+  outline: Outline,
+  place: (u: number, v: number) => Vec2,
+): { at: number[]; r: number; reach: number } {
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  let v0 = Infinity;
+  let v1 = -Infinity;
+  let reach = 0;
+  for (const [u, v] of outline) {
+    u0 = Math.min(u0, u);
+    u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v);
+    v1 = Math.max(v1, v);
+    reach = Math.max(reach, hypot(u, v));
+  }
+  const wide = u1 - u0;
+  const deep = v1 - v0;
+  const along = wide >= deep;
+  const count = Math.ceil((along ? wide : deep) / (along ? deep : wide));
+  const at: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const f = (i + 0.5) / count;
+    at.push(...(along ? place(u0 + wide * f, (v0 + v1) / 2) : place((u0 + u1) / 2, v0 + deep * f)));
+  }
+  const r = along ? hypot(deep / 2, wide / (2 * count)) : hypot(wide / 2, deep / (2 * count));
+  return { at, r, reach };
+}
+
+/** How far a point is from the nearest edge of a region, in paper units. */
+function farFrom(region: Region, x: number, y: number): number {
+  const gx = x * GRID;
+  const gy = y * GRID;
+  let best = Infinity;
+  for (const ring of region) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[j]!;
+      const b = ring[i]!;
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const l2 = vx * vx + vy * vy;
+      const t = l2 > 0 ? Math.min(1, Math.max(0, ((gx - a.x) * vx + (gy - a.y) * vy) / l2)) : 0;
+      best = Math.min(best, squared(gx - a.x - vx * t) + squared(gy - a.y - vy * t));
+    }
+  }
+  return Math.sqrt(best) / GRID;
+}
+
+/**
+ * An edge treatment made of units along the rim: Pinking, Waves, Fringe, Picots or Deckle at one
+ * depth. Each unit is an outline laid on the rim where the rim is one plain run of edge within
+ * the unit's reach and a bridge, with paper behind it: clear of every window, no other stretch
+ * of rim near, not on the tip of a point. A unit stands a bridge clear of every other unit in
+ * every wedge. Units that tile are let touch the next one along, and across a fold their own
+ * mirror image; slits are let touch nothing.
+ */
+function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
+  const { plan, numbers } = job;
+  const { skin, chord, facing } = numbers.scallops;
+  const { over, probe } = numbers.edge;
+  const tiles = style !== 'fringe';
+  const corner =
+    style === 'pinking'
+      ? numbers.pinking.corner
+      : style === 'picots'
+        ? numbers.picots.corner
+        : undefined;
+  const pitch =
+    style === 'pinking'
+      ? curve(numbers.pinking.pitch, amount, numbers)
+      : style === 'waves'
+        ? curve(numbers.waves.pitch, amount, numbers)
+        : style === 'fringe'
+          ? curve(numbers.fringe.pitch, amount, numbers)
+          : style === 'picots'
+            ? rounded(2 * depth * numbers.picots.knob, numbers) +
+              curve(numbers.picots.space, amount, numbers)
+            : curve(numbers.deckle.pitch, amount, numbers);
+  // No unit reaches farther from its place on the rim than this: a fitted unit is under two
+  // pitches wide.
+  const farthest = pitch + depth + over;
+  const outside = grownOf(job.edges, 'rim', skin, numbers, farthest + numbers.bridge + skin);
+  const windows = around(plan, job.edges.windows, farthest + numbers.bridge, numbers);
+  const images = Array.from({ length: plan.layers }, (_, k) => image(plan, k, numbers));
+  const seed = style === 'deckle' ? seedOf(job.paper, numbers) : 0;
+  const drawn = (l: number, k: number): number =>
+    depth *
+    (numbers.deckle.least +
+      ((1 - numbers.deckle.least) * stirred(seed, l, k, numbers)) / 4294967296);
+  // Every unit taken, in every wedge of the open sheet, with its stretch, its place in it and
+  // whether it is the unit itself or one of its mirror images.
+  const taken: { unit: Unit; l: number; i: number; self: boolean }[] = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  const rim = stretches(job.edges, 'rim', skin, numbers);
+  for (let l = 0; l < rim.length; l++) {
+    const line = rim[l]!;
+    const middles = placesAlong(line, pitch, numbers);
+    const count = middles.length;
+    // The ends of each unit's share of the stretch, on the rounding grid: two units that tile
+    // meet on one point.
+    const ends = Array.from({ length: count + 1 }, (_, j): Vec2 => {
+      const [ex, ey] = pointAt(line, (j * line.length) / count);
+      return [rounded(ex, numbers), rounded(ey, numbers)];
+    });
+    // The direction the unit before this one was laid in, when it was cut and tiles with this.
+    let earlier: Vec2 | undefined;
+    for (let i = 0; i < count; i++) {
+      const last = earlier;
+      earlier = undefined;
+      const [px, py] = pointAt(line, middles[i]!);
+      const mx = rounded(px, numbers);
+      const my = rounded(py, numbers);
+      if (!job.here(mx, my)) continue;
+      row.placed++;
+      // The rim's direction here: from one end of the unit's share of it to the other.
+      const [ax, ay] = ends[i]!;
+      const [bx, by] = ends[i + 1]!;
+      const long = hypot(bx - ax, by - ay);
+      if (long < numbers.shortest) continue;
+      const tx = (bx - ax) / long;
+      const ty = (by - ay) / long;
+      // Paper is on one side of the contour and the outside on the other, or the unit is left out.
+      const left = containsPoint(outside, [mx - ty * probe, my + tx * probe]);
+      const right = containsPoint(outside, [mx + ty * probe, my - tx * probe]);
+      if (left === right) continue;
+      const nx = left ? ty : -ty;
+      const ny = left ? -tx : tx;
+      // A tiling unit is laid on the chord of its share, so its ends are the share's ends; a
+      // slit stands on the rim itself.
+      const x = tiles ? (ax + bx) / 2 : mx;
+      const y = tiles ? (ay + by) / 2 : my;
+      const half = long / 2;
+      // Where the rim swells out past the chord the unit reaches out as far, and takes it all.
+      let swell = 0;
+      if (tiles)
+        for (const p of cutOut(
+          line,
+          (i * line.length) / count,
+          ((i + 1) * line.length) / count,
+          numbers,
+        ))
+          swell = Math.max(swell, -((p.x / GRID - x) * nx + (p.y / GRID - y) * ny));
+      const out = swell + over;
+      // A tooth or a knob stands where two units meet. Where the rim turns a corner there, toward
+      // the paper, the two would cut it off between them: the later unit is left out. At a fold
+      // the unit it meets is its own mirror image, which runs the other way along the rim.
+      const atFold = tiles && !line.closed && (i === 0 || i === count - 1);
+      if (corner !== undefined) {
+        const paper = left ? -1 : 1;
+        const sharp = (ux: number, uy: number, qx: number, qy: number): boolean =>
+          (ux * qy - uy * qx) * paper > corner;
+        if (last && sharp(last[0], last[1], tx, ty)) continue;
+        if (atFold && i === 0) {
+          const [ox, oy] = mirrored(job, ax, ay, tx, ty);
+          if (sharp(-ox, -oy, tx, ty)) continue;
+        }
+        if (atFold && i === count - 1) {
+          const [ox, oy] = mirrored(job, bx, by, tx, ty);
+          if (sharp(tx, ty, -ox, -oy)) continue;
+        }
+      }
+      const next = line.closed ? (i + 1) % count : i + 1;
+      const outline =
+        style === 'pinking'
+          ? notch(half, depth, out)
+          : style === 'waves'
+            ? trough(half, depth, out, numbers)
+            : style === 'fringe'
+              ? slit(depth, out, numbers)
+              : style === 'picots'
+                ? between(half, depth, out, numbers)
+                : torn(half, out, drawn(l, 2 * i), drawn(l, 2 * i + 1), drawn(l, 2 * next));
+      const place = (u: number, v: number): Vec2 => [x + u * tx + v * nx, y + u * ty + v * ny];
+      const { at, r, reach } = covered(outline, place);
+      // Farther than the outlines were gathered for: a share of rim that swells too far out.
+      if (reach > farthest) continue;
+      if (containsPoint(windows, [x, y])) continue;
+      if (farFrom(windows, x, y) < reach + numbers.bridge) continue;
+      if (!oneBay(outside, x, y, reach)) continue;
+      if (!oneBay(outside, x, y, reach + numbers.bridge, chord, facing)) continue;
+      const unit = unitOf(at, r);
+      // The unit in every other wedge. At an end of a stretch that runs from fold to fold, a
+      // tiling unit meets its own mirror image on the fold as it meets its neighbour.
+      const others: Unit[] = [];
+      let free = true;
+      for (let k = 1; k < images.length && free; k++) {
+        const [a, b, c, d] = images[k]!;
+        const moved: number[] = [];
+        for (let t = 0; t < at.length; t += 2)
+          moved.push(a * at[t]! + c * at[t + 1]!, b * at[t]! + d * at[t + 1]!);
+        const other = unitOf(moved, r);
+        const beside = atFold && hypot(a * x + c * y - x, b * x + d * y - y) <= long;
+        free = beside || apart([unit], other, numbers.bridge);
+        others.push(other);
+      }
+      for (let t = 0; t < taken.length && free; t++) {
+        const was = taken[t]!;
+        const step = Math.abs(was.i - i);
+        const beside =
+          tiles &&
+          was.self &&
+          was.l - l === 0 &&
+          (step === 1 || (line.closed && step === count - 1));
+        free = beside || apart([was.unit], unit, numbers.bridge);
+      }
+      if (!free) continue;
+      taken.push({ unit, l, i, self: true });
+      for (const other of others) taken.push({ unit: other, l, i, self: false });
+      const ring = outline.map(([u, v]) => {
+        const [wx, wy] = place(u, v);
+        return onGrid(wx * GRID, wy * GRID, numbers);
+      });
+      row.removal.push(ringArea(ring) < 0 ? ring.toReversed() : ring);
+      row.kept++;
+      if (tiles) earlier = [tx, ty];
     }
   }
   return row;
@@ -1468,13 +1904,15 @@ export function decorate(
             ? echo(job, spec.where as Where, depth, amount)
             : spec.style === 'scallops'
               ? bites(job, depth, amount)
-              : graded(job, amount, lattice);
+              : spec.style === 'graded'
+                ? graded(job, amount, lattice)
+                : trimmed(job, spec.style, depth, amount);
       if (row.kept === 0) break;
       const took = taken(row.removal);
       let over = took > most;
       if (!over && (edge || took > most - numbers.capNear * sheet)) {
         const cut = applyCut(plan, paper, row.removal);
-        if (edge && !holds(job, cut)) {
+        if (edge && (!holds(job, cut) || (spec.style !== 'scallops' && !fine(job, cut)))) {
           harmed = true;
           break;
         }

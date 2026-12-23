@@ -212,7 +212,8 @@ describe('decorations', () => {
         }
       }
       expect(papers).toBe(210);
-      expect(asked).toBe(210 * 8);
+      const places = DECOR_STYLES.reduce((sum, style) => sum + DECOR_STYLE[style].places.length, 0);
+      expect(asked).toBe(210 * places);
       expect(cut).toBeGreaterThan(asked / 2);
     },
     SEEDED_TIMEOUT_MS,

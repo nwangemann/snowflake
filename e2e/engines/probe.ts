@@ -394,6 +394,26 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
     ].join('|');
   });
 
+  // The same papers wearing each of the other edge treatments in turn, and a second one cut
+  // into the first: rows laid along a rim that many cuts have shaped, one of them seeded from
+  // the paper itself.
+  const edges = DECOR_STYLES.filter(
+    (style) => DECOR_STYLE[style].shelf === 'edges' && style !== 'scallops',
+  );
+  docs.forEach((doc, i) => {
+    const first = edges[i % edges.length]!;
+    const second = edges[(i + 2) % edges.length]!;
+    const worn = wearing(doc, [
+      decoration(first, 'rim', amountAt(i), depthAt(first, i)),
+      decoration(second, 'rim', amountAt(i + 5), depthAt(second, i + 1)),
+    ]);
+    const { papers } = replayDocument(worn);
+    out[`edged:${i}`] = papers
+      .slice(doc.cuts.length + 1)
+      .map(paperHash)
+      .join(',');
+  });
+
   // The work a link is held to is counted from the document with plain arithmetic: every
   // engine must count alike, or a link one browser hands out another would refuse.
   out['work:fixtures'] = LINK_FIXTURES.map((f) => workOf(f.document.cuts)).join(',');

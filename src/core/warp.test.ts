@@ -49,6 +49,9 @@ const doc = validateDocument({
   ],
 } satisfies FlakeDocument)!;
 
+/** One paper for each edge treatment, each replayed at every order: longer than the usual limit. */
+const WORN_TIMEOUT_MS = 60_000;
+
 describe('warp', () => {
   it('warping to the same order is the identity', () => {
     expect(warpDocument(doc, doc.n)).toEqual(doc);
@@ -65,60 +68,73 @@ describe('warp', () => {
     }
   });
 
-  it('carries every style of decoration to every order, where it is worked out again', () => {
-    // A window for the styles that go round one, then every style at every place it offers,
-    // and each style once more kept to a patch.
-    const patch = { shape: 'circle', x: 0.6, y: 0.16, size: 0.2 } as const;
-    const worn = validateDocument({
-      version: 1,
-      n: 6,
-      cuts: [
-        ...doc.cuts.slice(1, 3),
-        ...DECOR_STYLES.flatMap((style) =>
-          [...DECOR_STYLE[style].places, null].map((where) => ({
-            tool: 'decor' as const,
-            spec: {
-              style,
-              where: where ?? DECOR_STYLE[style].places[0]!,
-              amount: DECOR_STYLE[style].amount,
-              depth: DECOR_STYLE[style].depth[2],
-              ...(where === null ? { patches: [patch] } : {}),
-            },
-            keep: 0 as const,
-          })),
-        ),
-      ],
-    } satisfies FlakeDocument)!;
-    expect(worn).not.toBeNull();
-    expect(warpDocument(worn, worn.n)).toEqual(worn);
-    for (const n of [3, ...OFFERED_ORDERS] as const) {
-      const warped = warpDocument(worn, n, SHARE_LIMITS);
-      expect(warped, `${n}`).not.toBeNull();
-      expect(warped!.n).toBe(n);
-      expect(validateDocument(warped)).toEqual(warped);
-      // what was asked for goes through as it was; only the patches move
-      warped!.cuts.forEach((source, i) => {
-        const from = worn.cuts[i]!;
-        if (source.tool !== 'decor' || from.tool !== 'decor') return;
-        expect({ ...source.spec, patches: [] }).toEqual({ ...from.spec, patches: [] });
-        expect(source.spec.patches).toHaveLength(from.spec.patches!.length);
-        for (const moved of source.spec.patches!) {
-          const turn = Math.atan2(moved.y, moved.x) / (Math.PI / n);
-          expect(Math.abs(turn - Math.atan2(patch.y, patch.x) / (Math.PI / 6))).toBeLessThan(1e-3);
+  it(
+    'carries every style of decoration to every order, where it is worked out again',
+    () => {
+      // A window for the styles that go round one, then every style at every place it offers,
+      // and each style once more kept to a patch.
+      const patch = { shape: 'circle', x: 0.6, y: 0.16, size: 0.2 } as const;
+      // An edge treatment needs a plain rim, so one paper wears one of them, under every border
+      // and fill.
+      const edges = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
+      for (const edge of edges) {
+        // The rim is reshaped first, and the borders then follow the new one.
+        const styles = [edge, ...DECOR_STYLES.filter((style) => !edges.includes(style))];
+        const worn = validateDocument({
+          version: 1,
+          n: 6,
+          cuts: [
+            ...doc.cuts.slice(1, 3),
+            ...styles.flatMap((style) =>
+              [...DECOR_STYLE[style].places, null].map((where) => ({
+                tool: 'decor' as const,
+                spec: {
+                  style,
+                  where: where ?? DECOR_STYLE[style].places[0]!,
+                  amount: DECOR_STYLE[style].amount,
+                  depth: DECOR_STYLE[style].depth[2],
+                  ...(where === null ? { patches: [patch] } : {}),
+                },
+                keep: 0 as const,
+              })),
+            ),
+          ],
+        } satisfies FlakeDocument)!;
+        expect(worn).not.toBeNull();
+        expect(warpDocument(worn, worn.n)).toEqual(worn);
+        for (const n of [3, ...OFFERED_ORDERS] as const) {
+          const warped = warpDocument(worn, n, SHARE_LIMITS);
+          expect(warped, `${n}`).not.toBeNull();
+          expect(warped!.n).toBe(n);
+          expect(validateDocument(warped)).toEqual(warped);
+          // what was asked for goes through as it was; only the patches move
+          warped!.cuts.forEach((source, i) => {
+            const from = worn.cuts[i]!;
+            if (source.tool !== 'decor' || from.tool !== 'decor') return;
+            expect({ ...source.spec, patches: [] }).toEqual({ ...from.spec, patches: [] });
+            expect(source.spec.patches).toHaveLength(from.spec.patches!.length);
+            for (const moved of source.spec.patches!) {
+              const turn = Math.atan2(moved.y, moved.x) / (Math.PI / n);
+              expect(Math.abs(turn - Math.atan2(patch.y, patch.x) / (Math.PI / 6))).toBeLessThan(
+                1e-3,
+              );
+            }
+          });
+          const { papers } = replayDocument(warped!);
+          expect(papers).toHaveLength(worn.cuts.length + 1);
+          // every style still cuts on the new order's paper
+          for (const style of styles) {
+            const cut = warped!.cuts.some(
+              (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
+            );
+            expect(cut, `${style} at ${n}`).toBe(true);
+          }
+          expect(replayDocument(warped!).papers).toEqual(papers);
         }
-      });
-      const { papers } = replayDocument(warped!);
-      expect(papers).toHaveLength(worn.cuts.length + 1);
-      // every style still cuts on the new order's paper
-      for (const style of DECOR_STYLES) {
-        const cut = warped!.cuts.some(
-          (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
-        );
-        expect(cut, `${style} at ${n}`).toBe(true);
       }
-      expect(replayDocument(warped!).papers).toEqual(papers);
-    }
-  });
+    },
+    WORN_TIMEOUT_MS,
+  );
 
   it.each<StartingShape>(['plain', 'round', 'pointed'])(
     'a notch in the rim of a %s sheet still cuts at every offered order',
