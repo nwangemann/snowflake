@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
-import { newHistory, redo, undo } from '../core/history.ts';
+import { commit, historyFromDocument, newHistory, redo, undo } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { useStore } from './store.ts';
 
@@ -33,6 +33,18 @@ async function keepCutting(flake: FlakeDocument): Promise<void> {
   s().foldedBack();
   expect(doc()).toEqual(flake);
 }
+
+/** Leaves a cut pending, as a stamp dropped and not yet confirmed is: `settle` commits it, once. */
+function pend(x: number): void {
+  s().setSettle(() => {
+    s().setSettle(() => {});
+    s().commitCut(snip(x));
+  });
+}
+
+/** A document with one more cut on it. */
+const withCut = (flake: FlakeDocument, x: number): FlakeDocument =>
+  commit(historyFromDocument(flake), snip(x)).doc;
 
 /** The ways back: the message's own Undo, and the step the Undo button and its keys take. */
 const ways = [
@@ -145,6 +157,41 @@ describe.each(ways)('a paper that was replaced comes back by %s', (_, back) => {
     s().closeFlake();
     s().foldedBack();
     expectBack(first, work);
+  });
+
+  it('after Keep cutting, then a new sheet with a cut still pending', async () => {
+    await keepCutting(first);
+    pend(0.6);
+    s().startNew(8);
+    expectBack(withCut(first, 0.6), work);
+  });
+
+  it('after Keep cutting, then an unfold with a cut still pending', async () => {
+    await keepCutting(first);
+    pend(0.6);
+    s().unfold();
+    s().setMode('present');
+    s().keepCutting();
+    s().foldedBack();
+    expect(doc()).toEqual(withCut(first, 0.6));
+    expectBack(work);
+  });
+
+  it('after Keep cutting, then a saved flake looked at with a cut still pending', async () => {
+    await keepCutting(first);
+    pend(0.6);
+    await s().openFlake(documentId(second));
+    s().closeFlake();
+    s().foldedBack();
+    expect(doc()).toEqual(withCut(first, 0.6));
+    expectBack(work);
+  });
+
+  it('after Keep cutting twice with a cut still pending between them', async () => {
+    await keepCutting(first);
+    pend(0.6);
+    await keepCutting(second);
+    expectBack(withCut(first, 0.6), work);
   });
 
   it('with its undone cuts', async () => {

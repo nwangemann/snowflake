@@ -399,7 +399,7 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   unfold: () => {
     if (get().mode !== 'cutting') return;
-    get().settle();
+    settleWork();
     if (get().mode !== 'cutting') return;
     mark(UNFOLDED_KEY);
     set({
@@ -474,7 +474,7 @@ export const useStore = create<AppState>()((set, get) => ({
     const flake = get().shelf?.find((f) => f.id === id);
     if (!flake || get().mode !== 'cutting' || get().origin !== 'work' || !get().restored) return;
     // As for Unfold: what a tool still holds is confirmed first, so it is kept with the work.
-    get().settle();
+    settleWork();
     if (get().mode !== 'cutting') return;
     set({ mode: 'opening' });
     let history: History | null = null;
@@ -540,7 +540,7 @@ export const useStore = create<AppState>()((set, get) => ({
   startNew: (n, shape) => {
     const { mode, origin } = get();
     if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
-    if (mode === 'cutting') get().settle();
+    if (mode === 'cutting') settleWork();
     const before = get().history;
     const after = newHistory(n ?? before.doc.n, shape ?? startingShape(before.doc));
     set({
@@ -583,6 +583,19 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   setMode: (mode) => set({ mode }),
 }));
+
+/**
+ * Confirms what a tool still holds pending, before the paper is unfolded, replaced or held aside.
+ * A cut made by hand ends the offer to bring an older paper back; this one was not asked for, so
+ * the offer the paper was making goes on, from the paper with that cut.
+ */
+function settleWork(): void {
+  const { history, discarded, settle } = useStore.getState();
+  settle();
+  const settled = useStore.getState().history;
+  if (settled !== history && discarded?.after === history)
+    useStore.setState({ discarded: { ...discarded, after: settled } });
+}
 
 /**
  * What there is to bring back once `after` has taken the place of `before`. Work is never dropped:
