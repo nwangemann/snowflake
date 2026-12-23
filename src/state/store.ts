@@ -4,7 +4,8 @@
 // each mode. `connectAutosave` opens a shared link if the address carries one, restores the
 // saved work and saves the working document 300 ms after a change. A flake opened from a link
 // is shown but never saved: the visitor's own work stays where it was until Make your own.
-// Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`). One
+// Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`), with
+// the number it was given then and keeps (`countOf` says it before the save has landed). One
 // opened from the shelf is shown in the same way as a shared one, the visitor's work held aside:
 // Keep cutting makes it the work (the work it displaces can be brought back), anything else
 // brings the work back untouched.
@@ -51,7 +52,9 @@ import {
 import {
   keepFlake,
   loadFlakes,
+  loadHighest,
   loadWork,
+  numberFlakes,
   pictureFolded,
   removeFlake,
   removeFolded,
@@ -200,6 +203,11 @@ export interface AppState {
   keepOpened: boolean;
   /** The shelf, newest first, as last read; null when this browser keeps nothing. */
   shelf: ShelfFlake[] | null;
+  /**
+   * The highest number given to a flake so far, as last read: the next flake unfolded for the
+   * first time is given the one after it. A deleted flake's number is not given again.
+   */
+  highest: number;
   /** The flake, or folded paper, just deleted from the shelf, while its toast offers Undo. */
   deleted: ShelfFlake | null;
   /** Set when a flake could not be opened; the interface says so and clears it. */
@@ -255,7 +263,7 @@ export interface AppState {
    * uncut sheet) to be cut. Waits for nothing: does nothing until the saved work is restored.
    */
   makeYourOwn: () => void;
-  /** Reads the shelf again (another tab may have changed it). */
+  /** Reads the shelf and the highest number given again (another tab may have changed them). */
   refreshShelf: () => Promise<void>;
   /**
    * Keeps an unfolded flake on the shelf, once per document. One that carries on, with more cuts,
@@ -264,7 +272,8 @@ export interface AppState {
   keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
   /**
    * Keeps a flake on the shelf beside the others, once per document: it takes no entry's place,
-   * and no later flake takes its own. For an order kept from the dial.
+   * and no later flake takes its own. For an order kept from the dial: it is given no number, and
+   * is marked with that of the open flake it is an order of.
    */
   keepBeside: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
   /**
@@ -403,6 +412,7 @@ export const useStore = create<AppState>()((set, get) => ({
   opened: null,
   keepOpened: false,
   shelf: [],
+  highest: 0,
   deleted: null,
   linkProblem: null,
   discarded: null,
@@ -478,7 +488,10 @@ export const useStore = create<AppState>()((set, get) => ({
     if (mode !== 'present' || origin !== 'shared' || !restored) return;
     set({ mode: 'folding' });
   },
-  refreshShelf: async () => set({ shelf: await loadFlakes() }),
+  refreshShelf: async () => {
+    const [shelf, highest] = await Promise.all([loadFlakes(), loadHighest()]);
+    set({ shelf, highest: highest ?? get().highest });
+  },
   keepOnShelf: async (doc, thumb) => {
     const id = documentId(doc);
     const { name, number } = nameOf(doc);
@@ -493,7 +506,11 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   keepBeside: async (doc, thumb) => {
     const { name, number } = nameOf(doc);
-    await keepFlake({ id: documentId(doc), doc, name, number, createdAt: Date.now(), thumb }, null);
+    const { history, shelf, highest } = get();
+    // The flake it is an order of may not be saved yet: it is marked with the number that one gets.
+    const variantOf = dialOpen(get()) && shelf ? countOf(history.doc, shelf, highest) : null;
+    const flake = { id: documentId(doc), doc, name, number, createdAt: Date.now(), thumb };
+    await keepFlake({ ...flake, variantOf }, null);
     await get().refreshShelf();
   },
   openFlake: async (id) => {
@@ -764,11 +781,24 @@ export const selectNextShape = (s: AppState): StartingShape => {
 };
 
 /**
- * Which of the visitor's unfolded snowflakes `doc` is, or will be once it has been unfolded and
- * kept: the same number before and after.
+ * Which of the visitor's snowflakes `doc` is, or will be once it has been unfolded and kept: the
+ * same number before and after. `highest` is the highest number given so far. Null when there is
+ * none to show (an order kept from the dial whose own flake is not known).
  */
-export const countOf = (doc: FlakeDocument, shelf: readonly ShelfFlake[]): number =>
-  ordinalOf(doc, shelf, carriesOn(doc, session));
+export const countOf = (
+  doc: FlakeDocument,
+  shelf: readonly ShelfFlake[],
+  highest: number,
+): number | null => ordinalOf(doc, shelf, carriesOn(doc, session), highest);
+
+/**
+ * The first reading of the shelf, at the start: flakes saved before numbers were kept are given
+ * theirs, once, and then the shelf is read.
+ */
+export async function openShelf(): Promise<void> {
+  await numberFlakes();
+  await useStore.getState().refreshShelf();
+}
 
 /** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
 export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;
@@ -864,7 +894,7 @@ async function openPage(live: () => boolean): Promise<void> {
  * it. Returns a function that stops both. A stored document that fails its check (`loadWork`) or
  * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
  * The subscriber only saves; it never changes the store. A change made just before a shelf flake
- * opened is saved from the work held aside. The shelf is read once too.
+ * opened is saved from the work held aside. The shelf is read once too (`openShelf`).
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
  * loaded again and `openPage` reads the link as on arrival, whatever was on show. A damaged link
@@ -889,7 +919,7 @@ export function connectAutosave(): () => void {
     timer = setTimeout(save, AUTOSAVE_MS);
   });
   void openPage(() => live);
-  void useStore.getState().refreshShelf();
+  void openShelf();
   // A change made just before the page goes away is saved at once; a save already begun is waited for.
   const flush = async () => {
     if (timer !== undefined) {

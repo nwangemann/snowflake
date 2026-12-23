@@ -5,6 +5,10 @@
 // The shelf holds two kinds of record under one shape: a flake that was unfolded, and a paper
 // that was put away before it ever was (`folded`), which is kept so that it can be cut again and
 // is never shown open. The mark is optional, so a record written before it existed is a flake.
+//
+// A flake keeps the number it was given when it was first unfolded and saved (`ordinal`). The
+// highest number given is kept beside the working document, under a key of its own in the `work`
+// store, so a number is never given twice, even after its flake was deleted.
 
 import {
   validateCuts,
@@ -12,13 +16,14 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../core/document.ts';
-import { keeping } from './shelf.ts';
+import { numbering, saving } from './shelf.ts';
 
 const DB_NAME = 'snowflake';
 const DB_VERSION = 1;
 const WORK = 'work';
 const FLAKES = 'flakes';
 const CURRENT = 'current';
+const HIGHEST = 'highest';
 
 /** What the working slot holds: the document and the cuts that were undone. */
 export interface WorkRecord {
@@ -43,6 +48,17 @@ export interface ShelfFlake {
   folded?: true;
   /** A folded paper's undone cuts, the next one to redo last, so it comes back as it was left. */
   redo?: CutSource[];
+  /**
+   * Which of the visitor's snowflakes it is, 1 for the first: given once, when the flake is first
+   * unfolded and saved, and kept for good. Not the catalog `number`. A folded paper has none, nor
+   * has an order kept from the dial.
+   */
+  ordinal?: number;
+  /**
+   * Set only on an order kept from the dial: the `ordinal` of the flake it is another order of,
+   * or null when that is not known.
+   */
+  variantOf?: number | null;
 }
 
 function open(): Promise<IDBDatabase> {
@@ -61,18 +77,27 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+type StoreName = typeof WORK | typeof FLAKES;
+
 /** One transaction on one store: `act`'s request's result once it has completed, null on failure. */
-async function run<T>(
-  store: typeof WORK | typeof FLAKES,
+const run = <T>(
+  store: StoreName,
   mode: IDBTransactionMode,
   act: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<{ value: T } | null> => transact([store], mode, (tx) => act(tx.objectStore(store)));
+
+/** One transaction on these stores: `act`'s request's result once it has completed, null on failure. */
+async function transact<T>(
+  stores: StoreName[],
+  mode: IDBTransactionMode,
+  act: (tx: IDBTransaction) => IDBRequest<T>,
 ): Promise<{ value: T } | null> {
   try {
     const db = await open();
     try {
       return await new Promise<{ value: T }>((resolve, reject) => {
-        const tx = db.transaction(store, mode);
-        const request = act(tx.objectStore(store));
+        const tx = db.transaction(stores, mode);
+        const request = act(tx);
         tx.addEventListener('complete', () => resolve({ value: request.result }));
         tx.addEventListener('error', () => reject(tx.error));
         tx.addEventListener('abort', () => reject(tx.error));
@@ -105,6 +130,10 @@ export async function saveWork(record: WorkRecord): Promise<void> {
   await run(WORK, 'readwrite', (s) => s.put(record, CURRENT));
 }
 
+/** True for a number a flake can have: 1 or more, whole. */
+const isOrdinal = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) > 0;
+
 /**
  * A stored value as a shelf record, checked field by field; null when anything is off. Only the
  * fields a record has are kept. A folded paper whose undone cuts cannot be read keeps its cuts.
@@ -120,6 +149,8 @@ export function toFlake(value: unknown): ShelfFlake | null {
     thumb,
     folded,
     redo,
+    ordinal,
+    variantOf,
   } = value as Record<string, unknown>;
   const doc = validateDocument(stored);
   if (!doc || typeof id !== 'string' || typeof name !== 'string') return null;
@@ -132,6 +163,8 @@ export function toFlake(value: unknown): ShelfFlake | null {
     createdAt: createdAt as number,
     thumb: thumb instanceof Blob ? thumb : null,
     ...(folded === true ? { folded, redo: validateCuts(redo) ?? [] } : {}),
+    ...(isOrdinal(ordinal) ? { ordinal } : {}),
+    ...(variantOf === null || isOrdinal(variantOf) ? { variantOf } : {}),
   };
 }
 
@@ -163,11 +196,49 @@ function next<T>(request: IDBRequest<T>, act: (value: T) => void): void {
   });
 }
 
+/** The highest number given to a flake so far, 0 when none was; null when storage fails. */
+export async function loadHighest(): Promise<number | null> {
+  const found = await run<unknown>(WORK, 'readonly', (s) => s.get(HIGHEST));
+  return found && (isOrdinal(found.value) ? found.value : 0);
+}
+
 /**
- * Keeps a flake or a folded paper, in one transaction. One already there stays as it is (it only
- * gains a picture it lacks), except that an unfolded flake is written over the folded record of
- * its own paper (`keeping` in `shelf.ts`). With `replaces`, that entry makes way for this one,
- * which takes over its date. Says whether the record is new on the shelf (`added`) or was there
+ * Gives a number to every flake that has none (a record saved before numbers were kept), oldest
+ * first, in one transaction over both stores (`numbering` in `shelf.ts` is the rule). It writes
+ * nothing when there is nothing to number, so it can run at every start. The highest number given
+ * after it, or null when storage fails.
+ */
+export async function numberFlakes(): Promise<number | null> {
+  let highest = 0;
+  const done = await transact<unknown[]>([FLAKES, WORK], 'readwrite', (tx) => {
+    const flakes = tx.objectStore(FLAKES);
+    const work = tx.objectStore(WORK);
+    const all = flakes.getAll();
+    next(all, (values) =>
+      next<unknown>(work.get(HIGHEST), (stored) => {
+        const was = isOrdinal(stored) ? stored : 0;
+        const read = values.map(toFlake).filter((flake) => flake !== null);
+        const result = numbering(read, was);
+        // The record as it is stored gains the number: nothing else in it is touched.
+        for (const value of values) {
+          const ordinal = result.given.get(toFlake(value)?.id ?? '');
+          if (ordinal !== undefined) flakes.put({ ...(value as object), ordinal });
+        }
+        if (result.highest !== was) work.put(result.highest, HIGHEST);
+        ({ highest } = result);
+      }),
+    );
+    return all;
+  });
+  return done && highest;
+}
+
+/**
+ * Keeps a flake or a folded paper, in one transaction over both stores. One already there stays
+ * as it is (it only gains a picture it lacks), except that an unfolded flake is written over the
+ * folded record of its own paper. With `replaces`, that entry makes way for this one, which takes
+ * over its date and its number; any other flake newly unfolded is given the next number (`saving`
+ * in `shelf.ts` is the rule). Says whether the record is new on the shelf (`added`) or was there
  * (`known`); null when storage fails.
  */
 export async function keepFlake(
@@ -175,24 +246,22 @@ export async function keepFlake(
   replaces: string | null,
 ): Promise<'added' | 'known' | null> {
   let outcome: 'added' | 'known' = 'added';
-  const done = await run(FLAKES, 'readwrite', (s) => {
-    const same = s.get(flake.id);
-    next(same, (value) => {
-      const kept = keeping(toFlake(value), flake);
-      outcome = kept.outcome;
-      if (kept.outcome === 'known') {
-        if (kept.put) s.put(kept.put);
-        return;
-      }
-      if (replaces === null) {
-        s.put(flake);
-        return;
-      }
-      next(s.get(replaces), (old) => {
-        const createdAt = toFlake(old)?.createdAt ?? flake.createdAt;
-        s.delete(replaces);
-        s.put({ ...flake, createdAt });
-      });
+  const done = await transact([FLAKES, WORK], 'readwrite', (tx) => {
+    const flakes = tx.objectStore(FLAKES);
+    const work = tx.objectStore(WORK);
+    const same = flakes.get(flake.id);
+    next<unknown>(same, (value) => {
+      const decide = (old: unknown) =>
+        next<unknown>(work.get(HIGHEST), (stored) => {
+          const was = isOrdinal(stored) ? stored : 0;
+          const result = saving(toFlake(value), flake, toFlake(old), was);
+          ({ outcome } = result);
+          if (result.outcome === 'added' && replaces !== null) flakes.delete(replaces);
+          if (result.put) flakes.put(result.put);
+          if (result.highest !== was) work.put(result.highest, HIGHEST);
+        });
+      if (replaces === null) decide(undefined);
+      else next<unknown>(flakes.get(replaces), decide);
     });
     return same;
   });

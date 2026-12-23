@@ -79,20 +79,18 @@ describe('a paper that is back on the table', () => {
 });
 
 describe('which of the visitor’s snowflakes one is', () => {
-  it('counts unfolded flakes only', () => {
+  it('is the number on its record, whatever else is saved', () => {
     const a = paper(0.2);
-    const b = paper(0.3);
     const c = paper(0.4);
     const put = paper(0.5);
-    const shelf = [folded(put, 5), flake(c, 4), folded(paper(0.6), 3), flake(b, 2), flake(a, 1)];
-    expect(ordinalOf(a.doc, shelf, null)).toBe(1);
-    expect(ordinalOf(b.doc, shelf, null)).toBe(2);
-    expect(ordinalOf(c.doc, shelf, null)).toBe(3);
-    // One not saved yet is the next, or takes the place of the one it carries on from.
-    expect(ordinalOf(paper(0.7).doc, shelf, null)).toBe(4);
-    expect(ordinalOf(paper(0.3, 0.7).doc, shelf, documentId(b.doc))).toBe(2);
+    const shelf = [folded(put, 5), { ...flake(c, 4), ordinal: 3 }, { ...flake(a, 1), ordinal: 1 }];
+    expect(ordinalOf(a.doc, shelf, null, 3)).toBe(1);
+    expect(ordinalOf(c.doc, shelf, null, 3)).toBe(3);
+    // One not saved yet is the next, or takes the number of the one it carries on from.
+    expect(ordinalOf(paper(0.7).doc, shelf, null, 3)).toBe(4);
+    expect(ordinalOf(paper(0.2, 0.7).doc, shelf, documentId(a.doc), 3)).toBe(1);
     // A paper put away has not been unfolded: when it is, it is the next one.
-    expect(ordinalOf(put.doc, shelf, null)).toBe(4);
+    expect(ordinalOf(put.doc, shelf, null, 3)).toBe(4);
   });
 });
 

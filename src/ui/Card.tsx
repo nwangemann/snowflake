@@ -77,10 +77,11 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
   const shelf = useStore((s) => s.shelf);
+  const highest = useStore((s) => s.highest);
   // The dial only shows another view of the flake that was cut, so its count is the flake's own.
   const count = useMemo(
-    () => (shelf && !shared ? countOf(work.doc, shelf) : null),
-    [shelf, shared, work.doc],
+    () => (shelf && !shared ? countOf(work.doc, shelf, highest) : null),
+    [shelf, shared, work.doc, highest],
   );
   // As the card leaves it keeps its number, though the flake may just have been deleted.
   const [nth, setNth] = useState(count);
