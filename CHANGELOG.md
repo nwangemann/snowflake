@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In Safari the menu's first tile no longer looks chosen after a tap or click, and closing the menu puts the focus back on its button.
 - The picture that lands on the table when you start a new snowflake no longer stutters on its way, which showed most at 12 points.
 - When your first snowflake of a visit is saved, the browser is asked to keep your saved snowflakes even when the device runs short of room.
 - On a wide screen the menu is wider, with larger pictures of the sheets and of your saved snowflakes. On a phone it is as it was.

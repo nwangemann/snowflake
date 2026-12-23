@@ -10,6 +10,7 @@ import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
 import { playFan } from './fan.ts';
 import { CloseIcon, MenuIcon } from './icons.tsx';
 import { arrowFocus } from './input/arrowFocus.ts';
+import { focusQuietly } from './input/quietFocus.ts';
 import { liftPicture } from './landing.ts';
 import { PointsTile } from './PointsTile.tsx';
 import { Segmented } from './Segmented.tsx';
@@ -97,7 +98,10 @@ function NewSheet({
  */
 export function Menu({ table }: { table: () => Place | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const firstTile = useRef<HTMLButtonElement>(null);
+  /** The panel was last touched with a pointer, not a key: focus the page moves then has no ring. */
+  const byPointer = useRef(false);
   /** The first tile has shown, once since the page opened, how its sheet folds. */
   const shown = useRef(false);
   /** The press under way began beside the panel: only such a one closes it as it ends there. */
@@ -111,13 +115,19 @@ export function Menu({ table }: { table: () => Place | null }) {
     if (chromeHidden) dialog.current?.close();
   }, [chromeHidden]);
   const close = () => dialog.current?.close();
-  const open = () => {
+  const moveFocus = (element: HTMLElement | null) => {
+    if (byPointer.current && element) focusQuietly(element);
+    else element?.focus({ preventScroll: true });
+  };
+  const open = (event: MouseEvent) => {
+    // A click made with a key has no press count.
+    byPointer.current = event.detail > 0;
     void refreshShelf();
     // Not as it closes: the view it closes on is still seen fading out.
     flushSync(() => setView('home'));
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
-    firstTile.current?.focus({ preventScroll: true });
+    moveFocus(firstTile.current);
     if (!shown.current && firstTile.current) playFan(firstTile.current);
     shown.current = true;
   };
@@ -130,6 +140,7 @@ export function Menu({ table }: { table: () => Place | null }) {
     <>
       <button
         type="button"
+        ref={button}
         className="control menu-button"
         aria-label="Menu"
         aria-haspopup="dialog"
@@ -144,8 +155,20 @@ export function Menu({ table }: { table: () => Place | null }) {
         className="menu"
         data-view={view}
         aria-label="Menu"
-        onKeyDown={ignoreHeldEnter}
-        onPointerDown={(event) => (pressedOutside.current = isOutside(event))}
+        onKeyDown={(event) => {
+          byPointer.current = false;
+          ignoreHeldEnter(event);
+        }}
+        onPointerDown={(event) => {
+          byPointer.current = true;
+          pressedOutside.current = isOutside(event);
+        }}
+        // Where the browser did not hand the focus back (the button was pressed, not focused).
+        onClose={() => {
+          const active = document.activeElement;
+          if (active === document.body || dialog.current?.contains(active))
+            moveFocus(button.current);
+        }}
         onClick={(event) => pressedOutside.current && isOutside(event) && close()}
       >
         <button

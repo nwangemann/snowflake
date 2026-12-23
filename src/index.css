@@ -238,6 +238,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   outline-offset: var(--ring-offset);
 }
 
+/* Focus the page moved after a press with a pointer: no ring until a key is used. */
+button[data-quiet]:focus-visible {
+  --ring: 0 0 0 0 transparent, 0 0 0 0 transparent;
+  outline: none;
+}
+
 :is(.stamp-tray, .pattern-options, .shelf-grid) {
   --ring-drawn: var(--ring-inside);
   --ring-offset: calc(-1 * var(--ring-width));
