@@ -28,8 +28,8 @@ function Icon({ size = GLYPHS.size, children }: { size?: number; children: React
 // The tools' glyphs each carry one small touch of paper, filled: the family of Undo and Redo's scrap.
 
 /** Scissors, and the notch they have just cut. */
-export const ScissorsIcon = () => (
-  <Icon size={GLYPHS.tool}>
+export const ScissorsIcon = ({ size = GLYPHS.tool }: { size?: number }) => (
+  <Icon size={size}>
     <circle cx="5.5" cy="6" r="2.9" />
     <circle cx="5.5" cy="18" r="2.9" />
     <path d="M8 7.6 18.5 18.5M8 16.4 18.5 5.5" />
@@ -126,5 +126,82 @@ export const CloseIcon = () => (
 export const ConfirmIcon = () => (
   <Icon>
     <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+// The card's glyphs: what each action hands over, or where it leads.
+
+/** A picture in its frame: a slope under a moon. */
+export const PictureIcon = () => (
+  <Icon>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d="M4 16.5l4.5-4.5 4.5 4.5 2.5-2.5 4.5 4.5" />
+    <circle cx="15.5" cy="9" r="1.6" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
+/** An arrow leaving a tray. */
+export const ShareIcon = () => (
+  <Icon>
+    <path d="M12 14.5v-11M8 7.5l4-4 4 4" />
+    <path d="M7.5 11H6a2 2 0 0 0-2 2v5.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V13a2 2 0 0 0-2-2h-1.5" />
+  </Icon>
+);
+
+/** A fresh sheet with one corner folded over. */
+export const SheetIcon = () => (
+  <Icon>
+    <path d="M15 3.5H5.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V9" />
+    <path d="M15 3.5V9h5.5z" fill="currentColor" />
+  </Icon>
+);
+
+/** A phone with a star on its screen. */
+export const WallpaperIcon = () => (
+  <Icon>
+    <rect x="7" y="2.5" width="10" height="19" rx="2" />
+    <path
+      d="M12 8.6l1.1 2.3 2.3 1.1-2.3 1.1-1.1 2.3-1.1-2.3-2.3-1.1 2.3-1.1z"
+      fill="currentColor"
+      stroke="none"
+    />
+  </Icon>
+);
+
+/** A printer with its sheet coming out. */
+export const PrinterIcon = () => (
+  <Icon>
+    <path d="M7 8.5v-5h10v5" />
+    <path d="M7 17.5H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <path d="M7 14h10v6.5H7z" fill="currentColor" />
+  </Icon>
+);
+
+/** An outline with the point a cutter starts from. */
+export const OutlineIcon = () => (
+  <Icon>
+    <path d="M12 4.5l6.5 3.75v7.5L12 19.5l-6.5-3.75v-7.5z" strokeDasharray="3 2.6" />
+    <path d="M10.4 2.9h3.2v3.2h-3.2z" fill="currentColor" />
+  </Icon>
+);
+
+/** One sheet, and a second behind it. */
+export const TwinIcon = () => (
+  <Icon>
+    <rect x="3.5" y="8.5" width="12" height="12" rx="2" />
+    <path d="M8.5 8.5v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3" />
+  </Icon>
+);
+
+export const DeleteIcon = () => (
+  <Icon>
+    <path d="M4.5 6.5h15M9.5 6.5v-2h5v2" />
+    <path d="M6.5 6.5l.9 12.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.6" />
+  </Icon>
+);
+
+export const BackIcon = () => (
+  <Icon>
+    <path d="M19 12H5M11 6l-6 6 6 6" />
   </Icon>
 );

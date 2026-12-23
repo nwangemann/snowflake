@@ -131,10 +131,17 @@ export const PERF_READOUT = {
 } as const;
 
 /**
- * Icon sizes in CSS pixels: every control's, and the larger ones of the tools and of Undo and Redo
- * on a wide screen; one line width. All are drawn in a square `box` units a side.
+ * Icon sizes in CSS pixels: every control's, the small one of the card's sound switch, and the
+ * larger ones of the tools and of Undo and Redo on a wide screen; one line width. All are drawn in a square `box` units a side.
  */
-export const GLYPHS = { box: 24, size: 24, tool: 26, pairWide: 28, stroke: 1.75 } as const;
+export const GLYPHS = {
+  box: 24,
+  size: 24,
+  small: 20,
+  tool: 26,
+  pairWide: 28,
+  stroke: 1.75,
+} as const;
 
 /**
  * The bar sizes and the places of Undo and Redo and the sound switch as CSS custom properties, so the style sheet and the
@@ -155,6 +162,8 @@ export const BAR_VARS = {
   '--pair-height-in-bar': `${HISTORY_PAIR.inBar.height}px`,
   '--pair-glyph-wide': `${GLYPHS.pairWide}px`,
   '--pair-stroke-wide': (GLYPHS.stroke * GLYPHS.box) / GLYPHS.pairWide,
+  '--glyph-small': `${GLYPHS.small}px`,
+  '--glyph-small-stroke': (GLYPHS.stroke * GLYPHS.box) / GLYPHS.small,
   '--dock-gap': `${DOCK.gap}px`,
   '--dock-line': `${DOCK.line}px`,
   '--mute-left': `${MUTE_PLACE.left}px`,

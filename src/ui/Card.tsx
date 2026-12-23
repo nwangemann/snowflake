@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { currentPaper, hasUserCuts } from '../core/history.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
@@ -8,6 +8,7 @@ import { CardLabel } from './CardLabel.tsx';
 import {
   DIAL,
   DRAWING_LABEL,
+  GLYPHS,
   LABEL,
   PICTURE,
   PRINT,
@@ -16,18 +17,56 @@ import {
   SHELF,
   TWIN_LABEL,
 } from './constants.ts';
+import { BackIcon, DeleteIcon, PictureIcon, ScissorsIcon, ShareIcon, SheetIcon } from './icons.tsx';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 import { dateText, keepShown } from './shelf.ts';
+import { SoundToggle } from './SoundToggle.tsx';
 
 const today = (): string => dateText(Date.now());
 
 /**
- * The card shown with the open flake: its label (`CardLabel`), the actions, and a More
- * disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet on a
- * phone, a panel at the right on a wide screen or a phone on its side. Swiping its top down (or
- * the handle) hides it; a small handle brings it back. A sheet with nothing cut but its starting shape gets a short line and
+ * One of the card's actions: its glyph over its word. `primary` gives it the amber outline, and
+ * `row` lays it out as a single line across the card, the glyph beside the word.
+ */
+function Tile({
+  glyph,
+  label,
+  primary = false,
+  row = false,
+  onPress,
+  ref,
+}: {
+  glyph: ReactNode;
+  label: string;
+  primary?: boolean;
+  row?: boolean;
+  onPress: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="card-button card-tile"
+      data-primary={primary}
+      data-row={row || undefined}
+      onClick={onPress}
+    >
+      {glyph}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/**
+ * The card shown with the open flake: its label (`CardLabel`), the actions as tiles (`Tile`), and
+ * a More disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet
+ * on a phone, a panel at the right on a wide screen or a phone on its side. The top (`.card-grip`:
+ * the handle, the sound switch in its corner and the label) stays put, and only what is under it
+ * (`.card-body`) scrolls. Swiping the top down (or the handle) hides the card; a small handle
+ * brings it back. A sheet with nothing cut but its starting shape gets a short line and
  * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
@@ -157,6 +196,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
     }
   };
 
+  const savePictureNow = () => void save('square');
+
   const printTemplate = () => {
     if (typeof window.print === 'function') window.print();
     else setMessage({ text: PRINT.failed });
@@ -228,6 +269,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
           <button type="button" className="card-handle" aria-label="Hide card" onClick={hide}>
             <span className="card-handle-bar" />
           </button>
+          <SoundToggle className="card-sound" />
           {empty && !shared ? (
             <p className="card-line">A fresh sheet. Fold it back and try a cut.</p>
           ) : (
@@ -242,132 +284,124 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
             />
           )}
         </div>
-        {shared ? (
-          <div className="card-actions" data-shared="true">
-            <button
-              type="button"
-              ref={keep}
-              className="card-button"
-              data-primary="true"
-              onClick={makeYourOwn}
-            >
-              {SHARED_CARD.makeYourOwn}
-            </button>
-            <button type="button" className="card-button" onClick={() => void save('square')}>
-              Save picture
-            </button>
-          </div>
-        ) : (
-          <div className="card-actions" data-empty={empty} data-shelf={fromShelf}>
-            {!empty && (
-              <>
-                <button type="button" className="card-button" onClick={() => void save('square')}>
-                  Save picture
-                </button>
-                <button type="button" className="card-button" onClick={() => void share()}>
-                  Share
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              ref={keep}
-              className="card-button"
-              data-primary={empty}
-              onClick={keepCutting}
-            >
-              Keep cutting
-            </button>
-            {fromShelf && (
-              <>
-                <button type="button" className="card-button" onClick={() => void remove()}>
-                  {SHELF.remove}
-                </button>
-                <button type="button" className="card-button" onClick={closeFlake}>
-                  {SHELF.back}
-                </button>
-              </>
-            )}
-            {!empty && !fromShelf && (
-              <button type="button" className="card-button" onClick={newSnowflake}>
-                New snowflake
-              </button>
-            )}
-          </div>
-        )}
-        {!empty && !shared && !fromShelf && (
-          <details
-            className="card-more"
-            open={more}
-            onToggle={(event) => setMore(event.currentTarget.open)}
-          >
-            <summary>More</summary>
-            <div className="card-dial" role="group" aria-label={DIAL.label}>
-              <span className="card-dial-label" aria-hidden="true">
-                {DIAL.label}
-              </span>
-              {OFFERED_ORDERS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className="card-button card-dial-order"
-                  aria-label={`${n} points`}
-                  aria-pressed={n === doc.n}
-                  aria-disabled={orders?.[n] === null}
-                  onClick={() => dial(n)}
-                >
-                  {n}
-                </button>
-              ))}
+        <div className="card-body">
+          {shared ? (
+            <div className="card-actions" data-shared="true">
+              <Tile
+                ref={keep}
+                glyph={<SheetIcon />}
+                label={SHARED_CARD.makeYourOwn}
+                primary
+                onPress={makeYourOwn}
+              />
+              <Tile glyph={<PictureIcon />} label="Save picture" onPress={savePictureNow} />
             </div>
-            <ul>
-              <li>
-                <button
-                  type="button"
-                  ref={keepOrder}
-                  className="card-button"
-                  aria-disabled={!dialled || onShelf}
-                  onClick={keepThisOne}
-                >
-                  {DIAL.keep}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="card-button"
-                  onClick={() => void save('wallpaper')}
-                >
-                  {PICTURE.wallpaperLabel}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="card-button card-twin"
-                  aria-pressed={twin}
-                  onClick={() => setTwin(!twin)}
-                >
-                  {TWIN_LABEL}
-                </button>
-              </li>
-              <li>
-                <button type="button" className="card-button" onClick={printTemplate}>
-                  {PRINT.label}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="card-button"
-                  onClick={() => saveDrawing(history.plan, currentPaper(history), title.name)}
-                >
-                  {DRAWING_LABEL}
-                </button>
-              </li>
-            </ul>
-          </details>
-        )}
+          ) : (
+            <div className="card-actions" data-empty={empty} data-shelf={fromShelf}>
+              {!empty && (
+                <>
+                  <Tile
+                    glyph={<PictureIcon />}
+                    label="Save picture"
+                    primary
+                    onPress={savePictureNow}
+                  />
+                  <Tile glyph={<ShareIcon />} label="Share" onPress={() => void share()} />
+                </>
+              )}
+              <Tile
+                ref={keep}
+                glyph={<ScissorsIcon size={GLYPHS.size} />}
+                label="Keep cutting"
+                primary={empty}
+                row={empty}
+                onPress={keepCutting}
+              />
+              {fromShelf && (
+                <>
+                  <Tile glyph={<DeleteIcon />} label={SHELF.remove} onPress={() => void remove()} />
+                  <Tile glyph={<BackIcon />} label={SHELF.back} row onPress={closeFlake} />
+                </>
+              )}
+              {!empty && !fromShelf && (
+                <Tile glyph={<SheetIcon />} label="New snowflake" onPress={newSnowflake} />
+              )}
+            </div>
+          )}
+          {!empty && !shared && !fromShelf && (
+            <details
+              className="card-more"
+              open={more}
+              onToggle={(event) => setMore(event.currentTarget.open)}
+            >
+              <summary>More</summary>
+              <div className="card-dial" role="group" aria-label={DIAL.label}>
+                <span className="card-dial-label" aria-hidden="true">
+                  {DIAL.label}
+                </span>
+                {OFFERED_ORDERS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="card-button card-dial-order"
+                    aria-label={`${n} points`}
+                    aria-pressed={n === doc.n}
+                    aria-disabled={orders?.[n] === null}
+                    onClick={() => dial(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <ul>
+                <li>
+                  <button
+                    type="button"
+                    ref={keepOrder}
+                    className="card-button"
+                    aria-disabled={!dialled || onShelf}
+                    onClick={keepThisOne}
+                  >
+                    {DIAL.keep}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="card-button"
+                    onClick={() => void save('wallpaper')}
+                  >
+                    {PICTURE.wallpaperLabel}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="card-button card-twin"
+                    aria-pressed={twin}
+                    onClick={() => setTwin(!twin)}
+                  >
+                    {TWIN_LABEL}
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="card-button" onClick={printTemplate}>
+                    {PRINT.label}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="card-button"
+                    onClick={() => saveDrawing(history.plan, currentPaper(history), title.name)}
+                  >
+                    {DRAWING_LABEL}
+                  </button>
+                </li>
+              </ul>
+            </details>
+          )}
+        </div>
       </section>
       {open && !empty && !shared && (
         <PrintTemplate history={history} name={title.name} label={title.label} />

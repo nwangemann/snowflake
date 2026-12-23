@@ -13,6 +13,7 @@
 - Each snowflake has its own bell: the three notes that ring when it opens are chosen by the snowflake from one gentle scale, and the same snowflake always rings the same.
 - The open snowflake's card is a proper label: which of your snowflakes it is, its name set large beside a small seal of its own outline, its number and date, how many points, cuts and windows it has, and a line of its own that it always keeps. The name sets in letter by letter with the bell.
 - A saved picture or wallpaper carries the same label as the card: the snowflake's name in the serif, and its number in small capitals.
+- The card's actions are tiles with a picture and a word each, Save picture first and outlined in amber. The snowflake's name no longer scrolls out of sight on a short screen: only the part of the card under it scrolls. The card has a small sound switch of its own.
 - The menu fades in and out, and the picture on the tile you press folds up and lands on the table as the new sheet. With reduced motion everything is simply there.
 - On a phone on its side the whole menu fits without scrolling, saved snowflakes and sound switch included.
 - "Started a new one." and "Your other paper was put away." no longer cover the tip of the paper on a phone.

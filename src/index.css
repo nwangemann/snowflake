@@ -1051,12 +1051,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   left: calc(var(--safe-left) + 8px);
   right: calc(var(--safe-right) + 8px);
   bottom: calc(var(--safe-bottom) + 8px);
+  --card-gap: 12px;
+
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--card-gap);
   max-height: 40%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 0 16px 16px;
   border: 1px solid var(--hairline);
   border-radius: 14px;
@@ -1086,8 +1086,10 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   transition: none;
 }
 
-/* The top of the card: the handle, the name and the words. A drag here moves the card. */
+/* The top of the card: the handle, the name and the words. A drag here moves the card. It stays
+   where it is while what is under it scrolls. */
 .card-grip {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1216,22 +1218,59 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   text-wrap: balance;
 }
 
+/* The card's sound switch, small in its corner beside the handle, with a finger's room around it. */
+.card-sound {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.card-sound::after {
+  content: '';
+  position: absolute;
+  inset: -4px -4px -8px -8px;
+}
+
+.card-sound .icon {
+  width: var(--glyph-small);
+  height: var(--glyph-small);
+  stroke-width: var(--glyph-small-stroke);
+}
+
+/* The one line of a sheet with nothing cut starts under the switch, not beside it. */
+.card-sound + .card-line {
+  margin-top: 8px;
+}
+
+/* Everything under the name: the only part of the card that scrolls. Its edges lie a little
+   outside its place, so a focus ring at its side is not cut off. */
+.card-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.card-body > * {
+  flex: none;
+}
+
 .card-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-.card-actions[data-empty='true'] {
-  grid-template-columns: 1fr;
-}
-
-.card-actions[data-shared='true'] {
-  grid-template-columns: 1fr 1fr;
-}
-
-/* A shelf flake's way back to the visitor's paper has a row to itself. */
-.card-actions[data-shelf='true'] .card-button:last-child {
+/* A tile across the whole card: a shelf flake's way back to the visitor's paper, and the one
+   action of a sheet with nothing cut. */
+.card-tile[data-row] {
   grid-column: 1 / -1;
 }
 
@@ -1248,11 +1287,46 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   cursor: pointer;
 }
 
-.card-button[data-primary='true'] {
+/* An action as a tile: its glyph over its word, on the fill the points tiles have. */
+.card-tile {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
   border-color: transparent;
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: 0.8rem;
+}
+
+.card-tile[data-row] {
+  min-height: 44px;
+  flex-direction: row;
+  gap: 8px;
+}
+
+/* The one a finished flake asks for first: an amber outline and an amber glyph. */
+.card-tile[data-primary='true'] {
+  --outline: inset 0 0 0 var(--on-outline) var(--amber);
+}
+
+.card-tile[data-primary='true'] .icon {
+  color: var(--amber);
+}
+
+/* Alone on a sheet with nothing cut, the way back to the paper is filled. */
+.card-actions[data-empty='true'] .card-tile {
+  --outline: inset 0 0 0 0 transparent;
   background: var(--amber);
   color: var(--amber-ink);
   font-weight: 600;
+}
+
+.card-actions[data-empty='true'] .card-tile .icon {
+  color: inherit;
 }
 
 .card-more summary {
@@ -1444,9 +1518,10 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
     width: 216px;
     right: calc(var(--safe-right) + 8px);
     bottom: calc(var(--safe-bottom) + 8px);
+    --card-gap: 8px;
+
     max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
     padding: 0 12px 12px;
-    gap: 8px;
   }
 
   .card-name {
@@ -1455,6 +1530,13 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
   .card-grip {
     gap: 2px;
+  }
+
+  /* On the narrow panel the words over the name keep clear of the sound switch. */
+  .card-over {
+    padding: 0 30px;
+    text-align: center;
+    text-wrap: balance;
   }
 
   .card-facts {
@@ -1475,7 +1557,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
    within its 40% of the height. */
 @media (max-width: 899px) and (min-height: 480px) and (max-height: 640px) {
   .card {
-    gap: 8px;
+    --card-gap: 8px;
+
     padding: 0 12px 12px;
   }
 
@@ -1498,7 +1581,11 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 
   .card-button {
-    padding: 4px 6px;
+    padding: 4px 2px;
+  }
+
+  .card-tile {
+    font-size: 0.72rem;
   }
 }
 
