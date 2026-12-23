@@ -16,6 +16,7 @@
 - A press that slides off a tile and is let go beside the menu leaves the menu open.
 - See all says that your saved snowflakes stay on this device.
 - Undo goes back one paper at a time through any mix of new sheets and Keep cutting, and then offers the one before it. The offer lasts eight seconds while you are cutting, or until you change the paper on the table. While it lasts, the Undo button and `Cmd/Ctrl+Z` also bring back the paper that Keep cutting put away.
+- Undo stops at a sheet's starting shape: on a round or pointed sheet it dims once your own cuts are taken back, and no longer turns the sheet plain.
 - The menu shows your saved snowflakes: how many there are and the newest four as pictures, each a tap from open, with See all for every one.
 - The sound switch is quieter to look at, no longer amber when sound is on: waves mean on, a cross means off. The same button is the last control in the menu.
 - About is gone from the menu; `?perf` shows the version.

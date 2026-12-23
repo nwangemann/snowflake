@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
-import { commit, historyFromDocument, newHistory, redo, undo } from '../core/history.ts';
+import { commit, hasWork, historyFromDocument, newHistory, redo, undo } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
-import { useStore } from './store.ts';
+import { startingShape, userCuts } from '../core/shapes.ts';
+import { selectRedoSteps, selectUndoSteps, useStore } from './store.ts';
 
 const s = () => useStore.getState();
 const doc = () => s().history.doc;
@@ -201,5 +202,115 @@ describe.each(ways)('a paper that was replaced comes back by %s', (_, back) => {
     back();
     back();
     expect(redo(redo(s().history)).doc).toEqual(work);
+  });
+});
+
+/** How many steps the Undo control counts. */
+const steps = () => selectUndoSteps(s());
+
+describe('Undo on a sheet with a starting shape', () => {
+  beforeEach(() => {
+    useStore.setState(useStore.getInitialState(), true);
+    useStore.setState({ restored: true });
+  });
+
+  it.each(['round', 'pointed'] as const)('leaves an untouched %s sheet as it is', (shape) => {
+    s().setHistory(newHistory(6, shape));
+    const sheet = s().history;
+    expect(steps()).toBe(0);
+    s().undo();
+    expect(s().history).toBe(sheet);
+    expect(startingShape(doc())).toBe(shape);
+    expect(selectRedoSteps(s())).toBe(0);
+  });
+
+  it('takes three presses for three cuts, and the fourth does nothing', () => {
+    s().setHistory(newHistory(8, 'pointed'));
+    const sheet = s().history;
+    for (const x of [0.2, 0.4, 0.6]) s().commitCut(snip(x));
+    for (const left of [2, 1, 0]) {
+      expect(steps()).toBe(left + 1);
+      s().undo();
+      expect(userCuts(doc())).toBe(left);
+    }
+    expect(steps()).toBe(0);
+    const shaped = s().history;
+    s().undo();
+    expect(s().history).toBe(shaped);
+    expect(doc()).toEqual(sheet.doc);
+    expect(startingShape(doc())).toBe('pointed');
+    expect(selectRedoSteps(s())).toBe(3);
+  });
+
+  it('stops a hold at the shape: it goes on only while a step is left', () => {
+    s().setHistory(newHistory(6, 'pointed'));
+    for (const x of [0.2, 0.4, 0.6]) s().commitCut(snip(x));
+    let presses = 0;
+    while (steps() > 0) {
+      s().undo();
+      presses += 1;
+    }
+    expect(presses).toBe(3);
+    expect(startingShape(doc())).toBe('pointed');
+    expect(doc().cuts).toHaveLength(1);
+  });
+
+  it('still counts every cut on a plain sheet', () => {
+    s().setHistory(newHistory(6));
+    s().commitCut(snip(0.2));
+    s().commitCut(snip(0.4));
+    expect(steps()).toBe(2);
+    s().undo();
+    s().undo();
+    expect(doc().cuts).toHaveLength(0);
+    expect(steps()).toBe(0);
+  });
+
+  it("still brings back the paper a new sheet replaced, and then stops at that paper's shape", () => {
+    s().setHistory(newHistory(6, 'round'));
+    s().commitCut(snip(0.2));
+    const work = doc();
+    s().startNew(8, 'pointed');
+    expect(userCuts(doc())).toBe(0);
+    expect(steps()).toBe(1);
+    s().undo();
+    expect(doc()).toEqual(work);
+    expect(steps()).toBe(1);
+    s().undo();
+    expect(steps()).toBe(0);
+    s().undo();
+    expect(startingShape(doc())).toBe('round');
+    expect(doc().cuts).toHaveLength(1);
+  });
+
+  it('does nothing on a new shaped sheet once the offer of the old paper has gone', () => {
+    s().setHistory(newHistory(6));
+    s().commitCut(snip(0.2));
+    s().startNew(6, 'round');
+    s().dismissNew();
+    const sheet = s().history;
+    expect(steps()).toBe(0);
+    s().undo();
+    expect(s().history).toBe(sheet);
+  });
+
+  it('reads saved work whose shape had been undone, and Redo puts the shape back', () => {
+    const shaped = newHistory(6, 'round');
+    // As it was saved: no cuts, the shape among the undone ones.
+    const old = historyFromDocument({ ...shaped.doc, cuts: [] }, [shaped.doc.cuts[0]!]);
+    s().setHistory(old);
+    expect(hasWork(s().history)).toBe(false);
+    expect(startingShape(doc())).toBe('plain');
+    expect(steps()).toBe(0);
+    expect(selectRedoSteps(s())).toBe(1);
+    s().undo();
+    expect(s().history).toBe(old);
+    s().redo();
+    expect(doc()).toEqual(shaped.doc);
+    expect(startingShape(doc())).toBe('round');
+    expect(steps()).toBe(0);
+    const back = s().history;
+    s().undo();
+    expect(s().history).toBe(back);
   });
 });

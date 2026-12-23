@@ -36,7 +36,7 @@ import {
 import { documentId, nameOf } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
-import { startingShape, type StartingShape } from '../core/shapes.ts';
+import { startingShape, userCuts, type StartingShape } from '../core/shapes.ts';
 import type { StampId } from '../core/stamps.ts';
 import type { StrokeMode } from '../core/stroke.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
@@ -606,7 +606,8 @@ export const useStore = create<AppState>()((set, get) => ({
   undo: () => {
     if (get().mode !== 'cutting') return;
     if (undoBringsBack(get())) get().undoNew();
-    else set({ history: undo(get().history) });
+    // A starting shape is the sheet, not a step: Undo stops when only the shape is left.
+    else if (hasUserCuts(get().history)) set({ history: undo(get().history) });
   },
   redo: () => {
     if (get().mode === 'cutting') set({ history: redo(get().history) });
@@ -761,16 +762,17 @@ function replacing(
 
 /**
  * Straight after a new sheet or a shelf flake has taken the paper's place, with nothing changed
- * since, Undo brings that paper back (before it would take a cut, or a starting shape, off this one).
+ * since, Undo brings that paper back (the new sheet has no cut of the visitor's own to take off).
  */
 const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.history;
 
 /**
- * How many steps Undo can take on this sheet. A starting shape is a cut, so it is one of them;
- * bringing the old paper back is one step, whatever that sheet holds.
+ * How many steps Undo can take on this sheet: the visitor's own cuts. A starting shape is not one
+ * of them, so Undo never turns a round or pointed sheet plain. Bringing the old paper back is one
+ * step, whatever that sheet holds.
  */
 export const selectUndoSteps = (s: AppState): number =>
-  undoBringsBack(s) ? 1 : s.history.doc.cuts.length;
+  undoBringsBack(s) ? 1 : userCuts(s.history.doc);
 export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
 
 /**

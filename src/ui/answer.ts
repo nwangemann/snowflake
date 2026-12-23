@@ -19,14 +19,16 @@ export function answered(voice: 'snip' | 'undo' | 'redo', change: () => void): v
  * Undo or Redo. `repeat` is true for every step after the first of a held button or key: a voice
  * and a tick several times a second would be a rattle, so a hold is answered once, at its start.
  * False when a hold must stop here: the step brought back the paper that a new sheet or a saved flake
- * replaced, and that paper's own cuts take another press.
+ * replaced, and that paper's own cuts take another press; or there was no step to take, as when
+ * Undo has reached the sheet's starting shape.
  */
 export function step(action: 'undo' | 'redo', repeat = false): boolean {
-  const sheet = useStore.getState().history.papers[0];
+  const before = useStore.getState().history;
   const run = useStore.getState()[action];
   if (repeat) run();
   else answered(action, run);
-  return useStore.getState().history.papers[0] === sheet;
+  const after = useStore.getState().history;
+  return after !== before && after.papers[0] === before.papers[0];
 }
 
 /** Unfold: a tick only, since the reveal has its own sounds. */
