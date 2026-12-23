@@ -52,6 +52,7 @@ import {
   keepFlake,
   loadFlakes,
   loadWork,
+  pictureFolded,
   removeFlake,
   removeFolded,
   restoreFlake,
@@ -279,6 +280,8 @@ export interface AppState {
    * back while the toast shows. False when storage refused, and nothing has changed.
    */
   deleteFlake: () => Promise<boolean>;
+  /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
+  pictureFolded: (id: string, thumb: Blob) => Promise<void>;
   /** Puts the deleted flake back on the shelf, as it was. */
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
@@ -546,6 +549,14 @@ export const useStore = create<AppState>()((set, get) => ({
     get().closeFlake();
     await get().refreshShelf();
     return true;
+  },
+  pictureFolded: async (id, thumb) => {
+    // After the writes under way, so a record that is on its way out is not drawn for.
+    await shelved();
+    if (!(await pictureFolded(id, thumb))) return;
+    const lacks = (flake: ShelfFlake) => flake.id === id && flake.folded && !flake.thumb;
+    const { shelf } = get();
+    if (shelf) set({ shelf: shelf.map((flake) => (lacks(flake) ? { ...flake, thumb } : flake)) });
   },
   undoDelete: async () => {
     const { deleted } = get();

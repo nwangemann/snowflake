@@ -15,9 +15,14 @@ import { afterFrame, outlineOf } from './outline.ts';
 const decode = (blob: Blob): Promise<ImageBitmap | null> =>
   createImageBitmap(blob).catch(() => null);
 
-/** The newest flakes on the shelf that have a picture, at most THUMBS.count. */
+/**
+ * The newest flakes on the shelf that have a picture, at most THUMBS.count. A paper put away
+ * folded is no snowflake yet: it does not drift.
+ */
 const newest = (shelf: readonly ShelfFlake[] | null): { id: string; thumb: Blob }[] =>
-  (shelf ?? []).flatMap(({ id, thumb }) => (thumb ? [{ id, thumb }] : [])).slice(0, THUMBS.count);
+  (shelf ?? [])
+    .flatMap(({ id, thumb, folded }) => (thumb && !folded ? [{ id, thumb }] : []))
+    .slice(0, THUMBS.count);
 
 /** What takes the picture of the flake for the snow burst (the stage). */
 export interface BurstPort {

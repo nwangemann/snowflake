@@ -1,12 +1,19 @@
 // Keeping flakes on the shelf: each of the visitor's own that has just been unfolded is drawn
 // small by the stage and handed to the store, which keeps it on this device. A shelf picture
-// never has the twin in it.
+// never has the twin in it. A paper put away folded is drawn here instead, from its document: the
+// folded wedge with its cuts, never the open flake.
 
 import type { FlakeDocument } from '../core/document.ts';
-import { hasUserCuts, type History } from '../core/history.ts';
+import { placing, regionPath } from '../core/drawing.ts';
+import { currentPaper, hasUserCuts, type History } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
+import { colors } from '../design/tokens.ts';
 import { SNAPSHOT } from '../scene/layout.ts';
-import { useStore } from '../state/store.ts';
+import { wedgeAngle } from '../scene/view.ts';
+import { OPEN_REPLAY } from '../state/constants.ts';
+import type { ShelfFlake } from '../state/db.ts';
+import { historyInSlices } from '../state/replay.ts';
+import { useStore, type Discarded } from '../state/store.ts';
 import { SHELF } from './constants.ts';
 import { pngOf, type Snapshot } from './picture.ts';
 
@@ -25,14 +32,87 @@ async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
 }
 
 /**
+ * The folded paper alone on a clear ground, SHELF.thumb pixels square, standing as it lies on the
+ * table. The uncut wedge of its fold sets its size and place, so papers of one fold are drawn
+ * alike however much of each is cut away. Null when it cannot be drawn.
+ */
+function foldedThumbnail(history: History): Promise<Blob | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = SHELF.thumb;
+  canvas.height = SHELF.thumb;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+  const spin = wedgeAngle(history.plan);
+  const corners = history.plan.wedge.map(placing(spin));
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  const [left, right, top, bottom] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
+  const scale = (SHELF.thumb * SHELF.foldedFill) / Math.max(right - left, bottom - top);
+  const place = placing(spin, scale, [
+    SHELF.thumb / 2 - (scale * (left + right)) / 2,
+    SHELF.thumb / 2 - (scale * (top + bottom)) / 2,
+  ]);
+  ctx.fillStyle = colors.paper;
+  ctx.clip(new Path2D(regionPath(currentPaper(history), place, SHELF.foldedDecimals)), 'evenodd');
+  ctx.fillRect(0, 0, SHELF.thumb, SHELF.thumb);
+  return pngOf(canvas);
+}
+
+/** The paper with this id among those just replaced, which need no replay; null when it is not there. */
+function replacedPaper(discarded: Discarded | null, id: string): History | null {
+  for (let offer = discarded; offer; offer = offer.earlier) {
+    if (documentId(offer.before.doc) === id) return offer.before;
+  }
+  return null;
+}
+
+/** Draws a folded paper's picture and hands it to the store; `known` is its paper when at hand. */
+async function pictureFolded(paper: ShelfFlake, known: History | null): Promise<void> {
+  try {
+    const history =
+      known ??
+      (await historyInSlices(paper.doc, [], { sliceMs: OPEN_REPLAY.sliceMs, abandonMs: Infinity }));
+    const thumb = history && (await foldedThumbnail(history));
+    if (thumb) await useStore.getState().pictureFolded(paper.id, thumb);
+  } catch {
+    // A paper that cannot be drawn keeps its empty box.
+  }
+}
+
+/**
  * Keeps each flake once its reveal has ended. A sheet with nothing cut but its starting shape, a flake opened from a link or from
  * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
  * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
  * when the stage is about to show another paper (another order dialled, a new sheet), which is
- * why this listens to the store before the conductor does. Returns the stop function.
+ * why this listens to the store before the conductor does.
+ *
+ * Each paper put away folded that has no picture gets one, SHELF.pictureDelayMs after it is seen
+ * on the shelf, so the drawing shares no frame with the new sheet's arrival. Each record is tried
+ * once. Returns the stop function.
  */
 export function connectShelf(snapshot: Snapshot): () => void {
   let waiting: { history: History; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Each folded record tried, by its id and the time it was put away. */
+  const tried = new Set<string>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const drawFolded = (shelf: readonly ShelfFlake[] | null, discarded: Discarded | null): void => {
+    for (const paper of shelf ?? []) {
+      const key = `${paper.id} ${paper.createdAt}`;
+      if (!paper.folded || paper.thumb || tried.has(key)) continue;
+      tried.add(key);
+      const known = replacedPaper(discarded, paper.id);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        void pictureFolded(paper, known);
+      }, SHELF.pictureDelayMs);
+      timers.add(timer);
+    }
+  };
   const keep = (): void => {
     if (!waiting) return;
     const { history, timer } = waiting;
@@ -42,7 +122,9 @@ export function connectShelf(snapshot: Snapshot): () => void {
       .catch(() => null)
       .then((thumb) => useStore.getState().keepOnShelf(history.doc, thumb));
   };
+  drawFolded(useStore.getState().shelf, null);
   const unsubscribe = useStore.subscribe((state, prev) => {
+    if (state.shelf !== prev.shelf) drawFolded(state.shelf, state.discarded);
     // The stage still shows the waiting flake's paper while this runs: draw it before it goes.
     if (waiting && (state.history !== waiting.history || state.variant !== null)) keep();
     if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
@@ -57,6 +139,8 @@ export function connectShelf(snapshot: Snapshot): () => void {
     unsubscribe();
     if (waiting) clearTimeout(waiting.timer);
     waiting = null;
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
   };
 }
 

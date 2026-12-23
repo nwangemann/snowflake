@@ -223,3 +223,22 @@ export async function removeFolded(id: string): Promise<boolean> {
   });
   return done !== null;
 }
+
+/**
+ * Gives the folded paper under this id the picture it lacks, in one transaction. A record that
+ * has gone meanwhile, was unfolded or has a picture is left alone. True when it was written.
+ */
+export async function pictureFolded(id: string, thumb: Blob): Promise<boolean> {
+  let written = false;
+  const done = await run(FLAKES, 'readwrite', (s) => {
+    const same = s.get(id);
+    next(same, (value) => {
+      const known = toFlake(value);
+      if (!known?.folded || known.thumb) return;
+      s.put({ ...known, thumb });
+      written = true;
+    });
+    return same;
+  });
+  return done !== null && written;
+}

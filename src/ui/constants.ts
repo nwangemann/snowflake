@@ -62,6 +62,8 @@ export const SHARE = {
  * small holes, and the menu shows the newest `recent` of them. People read "Saved snowflakes", never
  * "shelf". The words it uses, and the shelf flake's card's.
  */
+const cutCount = (cuts: number): string => (cuts === 1 ? '1 cut' : `${cuts} cuts`);
+
 export const SHELF = {
   thumb: 256,
   render: 512,
@@ -76,6 +78,17 @@ export const SHELF = {
   back: 'Back to your paper',
   deleted: 'Deleted.',
   removeFailed: 'The snowflake could not be deleted.',
+  /** A paper put away before it was unfolded: the name of its entry, which is also its tooltip. */
+  folded: (cuts: number): string =>
+    `Folded paper, ${cutCount(cuts)}, not unfolded yet. Keep cutting it.`,
+  /** Where a flake's name stands in the view of them all: a folded paper has none yet. */
+  notUnfolded: 'Not unfolded yet',
+  /**
+   * A folded paper's picture: how much of the picture's side the uncut wedge takes, by its longer
+   * side, and the decimals in its path (pixels).
+   */
+  foldedFill: 0.86,
+  foldedDecimals: 2,
   /**
    * A new flake's picture is drawn this long after its reveal ends, once the card has risen,
    * so the drawing shares no frame with the reveal's last.
