@@ -2,6 +2,8 @@
 // table stands aside of it (`viewAside` in scene/view.ts) and goes home again as the panel closes,
 // both as one short eased move of the view. A view the visitor has zoomed or moved is left alone.
 // A resize or a new sheet sends the view home behind the panel; it is stood aside again at once.
+// The move is given up the moment the stage plays anything (the unfold): the stage eases its own
+// camera from wherever the view stands.
 
 import { motion } from '../design/tokens.ts';
 import { isHome, viewAside, type Area, type View, type ViewFrame } from '../scene/view.ts';
@@ -51,6 +53,13 @@ export function createMenuRoom(port: MenuRoomPort): MenuRoom {
 
   const step = (now: number): void => {
     if (!move) return;
+    // The reveal has begun meanwhile: the view is the stage's now, and setting it would end the
+    // reveal where it stands.
+    if (!port.steady()) {
+      move = null;
+      aside = false;
+      return;
+    }
     if (move.start < 0) move.start = now;
     const t = Math.min(1, (now - move.start) / motion.menuAsideMs);
     const k = easeOut(t);
