@@ -291,7 +291,8 @@ export interface AppState {
   deleteFlake: () => Promise<boolean>;
   /**
    * Deletes a paper that was put away folded, from among the saved ones; it can be brought back
-   * while the toast shows, as a flake can. False when storage refused, and nothing has changed.
+   * while the toast shows, as a flake can, when a folded paper was really taken away. False when
+   * storage refused, and nothing has changed.
    */
   deleteFolded: (id: string) => Promise<boolean>;
   /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
@@ -578,8 +579,10 @@ export const useStore = create<AppState>()((set, get) => ({
     const paper = get().shelf?.find((flake) => flake.id === id && flake.folded);
     if (!paper) return true;
     if (!(await removeFolded(id))) return false;
-    set({ deleted: paper });
     await get().refreshShelf();
+    // A paper unfolded meanwhile in another tab was not taken away: its flake is under this id,
+    // and bringing the folded paper back would write over it.
+    if (!get().shelf?.some((flake) => flake.id === id)) set({ deleted: paper });
     return true;
   },
   pictureFolded: async (id, thumb) => {

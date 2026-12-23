@@ -456,3 +456,29 @@ describe('a folded paper that is unfolded', () => {
     expect(s().shelf).toHaveLength(3);
   });
 });
+
+describe('a folded paper that is deleted', () => {
+  it('offers no Undo when it was unfolded meanwhile, so the flake is never written over', async () => {
+    s().startNew(8);
+    await shelved();
+    expect(record(work)?.folded).toBe(true);
+    // Another tab took the paper back and unfolded it: storage holds the flake, not the paper.
+    const { folded: _, redo: __, ...flake } = record(work)!;
+    disk.write(flake);
+    expect(await s().deleteFolded(idOf(work))).toBe(true);
+    expect(s().deleted).toBeNull();
+    await s().undoDelete();
+    expect(record(work)).toBeDefined();
+    expect(record(work)?.folded).toBeUndefined();
+  });
+
+  it('can be brought back when it was really taken away', async () => {
+    s().startNew(8);
+    await shelved();
+    expect(await s().deleteFolded(idOf(work))).toBe(true);
+    expect(record(work)).toBeUndefined();
+    expect(s().deleted?.id).toBe(idOf(work));
+    await s().undoDelete();
+    expect(record(work)?.folded).toBe(true);
+  });
+});
