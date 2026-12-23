@@ -1287,15 +1287,16 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   cursor: pointer;
 }
 
-/* An action as a tile: its glyph over its word, on the fill the points tiles have. */
+/* An action as a tile: its glyph over its word, on the fill the points tiles have. On a phone the
+   glyph is the small one, so two rows of tiles take the room two rows of plain buttons did. */
 .card-tile {
-  min-height: 52px;
+  min-height: 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
+  gap: 1px;
+  padding: 2px 6px;
   border-color: transparent;
   border-radius: 14px;
   background-color: color-mix(in srgb, var(--ink) 5%, transparent);
@@ -1303,9 +1304,24 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 }
 
 .card-tile[data-row] {
-  min-height: 44px;
   flex-direction: row;
   gap: 8px;
+}
+
+@media (max-width: 899px), (max-height: 479px) {
+  .card-tile .icon {
+    width: var(--glyph-small);
+    height: var(--glyph-small);
+    stroke-width: var(--glyph-small-stroke);
+  }
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  .card-tile:not([data-row]) {
+    min-height: 52px;
+    gap: 2px;
+    padding: 4px 6px;
+  }
 }
 
 /* The one a finished flake asks for first: an amber outline and an amber glyph. */
@@ -1547,6 +1563,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
     font-size: 0.8rem;
   }
 
+  /* Two tiles across the narrow panel: smaller words, so each stays on one line. */
+  .card-tile {
+    padding: 2px;
+    font-size: 0.75rem;
+  }
+
   .card-reopen {
     right: calc(var(--safe-right) + 8px + 108px);
     bottom: calc(var(--safe-bottom) + 8px);
@@ -1580,11 +1602,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
     gap: 6px;
   }
 
-  .card-button {
-    padding: 4px 2px;
-  }
-
   .card-tile {
+    padding: 2px;
     font-size: 0.72rem;
   }
 }
