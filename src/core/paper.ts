@@ -47,7 +47,8 @@ export const MIN_PIECE_AREA = 2e-6;
 /** A cut that changes less area than this and drops nothing is no cut at all. */
 export const MIN_CHANGE_AREA = 1e-5;
 const MITER_LIMIT = 10;
-const ON_EDGE = 4; // grid units
+/** A point this near a fold line lies on it, in grid units. */
+export const ON_EDGE = 4;
 
 export function toRegion(rings: readonly (readonly Vec2[])[]): Region {
   return rings.map((ring) =>

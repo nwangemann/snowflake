@@ -52,6 +52,17 @@ export const radii = {
   pill: 999,
 } as const;
 
+/**
+ * A snowflake's name is set in a serif of the system's own; everything else is in the interface
+ * face. Its sizes in pixels: on a phone, on a wide screen, and where the card is short of room.
+ */
+export const nameType = {
+  family: "ui-serif, 'Iowan Old Style', Palatino, Georgia, serif",
+  phonePx: 30,
+  widePx: 34,
+  tightPx: 24,
+} as const;
+
 export const motion = {
   /** Fades and slides of whole controls, in milliseconds; nothing bounces or overshoots. */
   controlMs: 160,
@@ -64,6 +75,13 @@ export const motion = {
   menuCloseMs: 120,
   /** The card rises from the bottom over this long. */
   cardMs: 400,
+  /**
+   * After a reveal the name sets in letter by letter over `nameMs`, each letter fading in over
+   * `letterMs`. It starts with the third note of the bell, when the card has nearly risen.
+   */
+  nameDelayMs: 220,
+  nameMs: 500,
+  letterMs: 160,
   controlEase: 'ease-out',
   /** The arrow of Undo and Redo is drawn along its curve once, over this long, on a press. */
   arrowSweepMs: 160,

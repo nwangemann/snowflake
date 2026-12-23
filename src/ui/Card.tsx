@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currentPaper, hasUserCuts } from '../core/history.ts';
-import { documentId, nameOf } from '../core/naming.ts';
+import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
-import { useStore } from '../state/store.ts';
+import { countOf, useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
+import { CardLabel } from './CardLabel.tsx';
 import {
   DIAL,
   DRAWING_LABEL,
+  LABEL,
   PICTURE,
   PRINT,
   SHARE,
@@ -22,7 +24,7 @@ import { dateText, keepShown } from './shelf.ts';
 const today = (): string => dateText(Date.now());
 
 /**
- * The card shown with the open flake: its name, number and date, the actions, and a More
+ * The card shown with the open flake: its label (`CardLabel`), the actions, and a More
  * disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet on a
  * phone, a panel at the right on a wide screen or a phone on its side. Swiping its top down (or
  * the handle) hides it; a small handle brings it back. A sheet with nothing cut but its starting shape gets a short line and
@@ -45,7 +47,8 @@ const today = (): string => dateText(Date.now());
  * shelf never do.
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
-  const open = useStore((s) => s.mode === 'present');
+  const mode = useStore((s) => s.mode);
+  const open = mode === 'present';
   const work = useStore((s) => s.history);
   // What is on show: the dialled order, if any, else the flake as it was cut.
   const history = useStore((s) => s.variant ?? s.history);
@@ -56,7 +59,6 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const twin = useStore((s) => s.twin);
   const setTwin = useStore((s) => s.setTwin);
   const { doc } = history;
-  const firstReveal = useStore((s) => s.firstReveal);
   const keepCutting = useStore((s) => s.keepCutting);
   const newSnowflake = useStore((s) => s.newSnowflake);
   const makeYourOwn = useStore((s) => s.makeYourOwn);
@@ -74,6 +76,15 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const empty = !hasUserCuts(history);
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
+  const shelf = useStore((s) => s.shelf);
+  // The dial only shows another view of the flake that was cut, so its count is the flake's own.
+  const count = useMemo(
+    () => (shelf && !shared ? countOf(work.doc, shelf) : null),
+    [shelf, shared, work.doc],
+  );
+  // As the card leaves it keeps its number, though the flake may just have been deleted.
+  const [nth, setNth] = useState(count);
+  if (mode !== 'folding' && nth !== count) setNth(count);
   const keeps = useStore((s) => s.shelf !== null);
   const onShelf = useStore((s) => s.shelf?.some((flake) => flake.id === id) ?? false);
   const madeAt = useStore(
@@ -90,6 +101,13 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // change as it opens (the stage frames the open flake clear of it).
   const [date, setDate] = useState(today);
   const [wasOpen, setWasOpen] = useState(open);
+  // The name that sets in letter by letter: the one a reveal has just ended on, until it is all there.
+  const [arriving, setArriving] = useState<FlakeName | null>(null);
+  const [wasMode, setWasMode] = useState(mode);
+  if (mode !== wasMode) {
+    setWasMode(mode);
+    setArriving(open && wasMode === 'revealing' ? title : null);
+  }
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
@@ -212,17 +230,15 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
           {empty && !shared ? (
             <p className="card-line">A fresh sheet. Fold it back and try a cut.</p>
           ) : (
-            <>
-              <h2 className="card-name">{title.name}</h2>
-              <p className="card-meta">
-                {title.label} · {madeAt === undefined ? date : dateText(madeAt)}
-              </p>
-              {shared ? (
-                <p className="card-line">{SHARED_CARD.line}</p>
-              ) : (
-                firstReveal && <p className="card-line">No two alike. This one is yours.</p>
-              )}
-            </>
+            <CardLabel
+              history={history}
+              title={title}
+              over={shared ? SHARED_CARD.line : nth === null ? null : LABEL.count(nth)}
+              date={madeAt === undefined ? date : dateText(madeAt)}
+              drawn={mode !== 'cutting' && mode !== 'opening'}
+              arriving={arriving === title}
+              onArrived={() => setArriving(null)}
+            />
           )}
         </div>
         {shared ? (

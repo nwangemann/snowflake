@@ -44,11 +44,21 @@ export function regionPath(region: Region, place: Place, decimals: number): stri
     .join('');
 }
 
+/** The open flake's outline as one even-odd path in paper units, turned by `spin`. */
+export function flakePath(
+  plan: FoldPlan,
+  paper: Region,
+  spin: number,
+  decimals: number = DRAWING.decimals,
+): string {
+  return regionPath(unfold(plan, paper), placing(spin), decimals);
+}
+
 /** The open flake as an SVG file: one path on a clear ground, turned by `spin`. */
 export function flakeSvg(plan: FoldPlan, paper: Region, spin: number, fill: string): string {
-  const { half, decimals, sheetMm } = DRAWING;
+  const { half, sheetMm } = DRAWING;
   const mm = short(half * sheetMm, 3);
-  const path = regionPath(unfold(plan, paper), placing(spin), decimals);
+  const path = flakePath(plan, paper, spin);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${mm}mm" height="${mm}mm" ` +
     `viewBox="${-half} ${-half} ${2 * half} ${2 * half}">` +

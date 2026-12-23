@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The open snowflake's card is a proper label: which of your snowflakes it is, its name set large beside a small seal of its own outline, its number and date, how many points, cuts and windows it has, and a line of its own that it always keeps. The name sets in letter by letter with the bell.
 - The menu fades in and out, and the picture on the tile you press folds up and lands on the table as the new sheet. With reduced motion everything is simply there.
 - On a phone on its side the whole menu fits without scrolling, saved snowflakes and sound switch included.
 - "Started a new one." and "Your other paper was put away." no longer cover the tip of the paper on a phone.

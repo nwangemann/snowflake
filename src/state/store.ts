@@ -55,7 +55,7 @@ import {
 } from './db.ts';
 import { atOrder } from './dial.ts';
 import { historyInSlices } from './replay.ts';
-import { carriesOn, sameFlake } from './shelf.ts';
+import { carriesOn, ordinalOf, sameFlake } from './shelf.ts';
 
 /** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
@@ -203,8 +203,6 @@ export interface AppState {
   stepping: boolean;
   /** True once a flake has been unfolded in this session; the next reveal is the quicker one. */
   revealedThisSession: boolean;
-  /** True when the reveal now showing is this flake's first: the card adds its once-only line. */
-  firstReveal: boolean;
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
   /**
@@ -389,7 +387,6 @@ export const useStore = create<AppState>()((set, get) => ({
   shapeChoice: null,
   stepping: false,
   revealedThisSession: false,
-  firstReveal: false,
   restored: false,
   commitCut: (source, tried) => {
     if (get().mode !== 'cutting') return;
@@ -408,7 +405,6 @@ export const useStore = create<AppState>()((set, get) => ({
     set({
       mode: 'revealing',
       twin: false,
-      firstReveal: !get().revealedThisSession,
       revealedThisSession: true,
     });
   },
@@ -500,7 +496,6 @@ export const useStore = create<AppState>()((set, get) => ({
       origin: 'shelf',
       opened: flake,
       keepOpened: false,
-      firstReveal: false,
       mode: 'present',
     });
   },
@@ -629,6 +624,13 @@ export const selectNextShape = (s: AppState): StartingShape => {
   return picked && (own === 'plain' || picked.over === s.history.papers[0]) ? picked.shape : own;
 };
 
+/**
+ * Which of the visitor's unfolded snowflakes `doc` is, or will be once it has been unfolded and
+ * kept: the same number before and after.
+ */
+export const countOf = (doc: FlakeDocument, shelf: readonly ShelfFlake[]): number =>
+  ordinalOf(doc, shelf, carriesOn(doc, session));
+
 /** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
 export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;
 
@@ -663,7 +665,7 @@ function afterFolding(state: AppState): Partial<AppState> {
     origin: 'work',
     history: own,
   } as const;
-  if (state.origin === 'shared') return { ...back, revealedThisSession: false, firstReveal: false };
+  if (state.origin === 'shared') return { ...back, revealedThisSession: false };
   if (!state.keepOpened || sameFlake(own.doc, state.history.doc)) return back;
   const after = state.history;
   return {
@@ -703,7 +705,7 @@ async function openPage(live: () => boolean): Promise<void> {
   clearLink();
   if (shared) {
     useStore.setState({ history: shared, origin: 'shared' });
-    useStore.setState({ mode: 'revealing', firstReveal: true, revealedThisSession: true });
+    useStore.setState({ mode: 'revealing', revealedThisSession: true });
     const own = await ownHistory(live);
     if (live()) useStore.setState({ own: own ?? null, restored: true });
     return;

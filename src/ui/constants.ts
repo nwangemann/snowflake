@@ -2,11 +2,19 @@
 
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
-import { colors, controlStates, halo, motion } from '../design/tokens.ts';
+import type { Traits } from '../core/traits.ts';
+import { colors, controlStates, halo, motion, nameType } from '../design/tokens.ts';
 import { BARS, DOCK, HISTORY_PAIR, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { LinkProblem, ToolId } from '../state/store.ts';
 import { SCISSORS_CURSOR } from './cursor.ts';
+
+const counted = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
+
+const ORDINAL_ENDS: Readonly<Record<string, string>> = { one: 'st', two: 'nd', few: 'rd' };
+const ordinalRules = new Intl.PluralRules('en', { type: 'ordinal' });
+/** "5th". */
+const ordinal = (n: number): string => `${n}${ORDINAL_ENDS[ordinalRules.select(n)] ?? 'th'}`;
 
 export const TOAST = {
   /** "Start a new one" offers Undo for this long (S3.2). */
@@ -137,6 +145,17 @@ export const BAR_VARS = {
   '--mute-right-beside-unfold': `${MUTE_PLACE.rightBesideUnfold}px`,
   '--perf-gap': `${PERF_READOUT.gap}px`,
   '--perf-width': `${PERF_READOUT.width}px`,
+} as CSSProperties;
+
+/** The name's type and the timing of its letters as CSS custom properties, for the card. */
+export const NAME_VARS = {
+  '--name-family': nameType.family,
+  '--name-phone': `${nameType.phonePx}px`,
+  '--name-wide': `${nameType.widePx}px`,
+  '--name-tight': `${nameType.tightPx}px`,
+  '--name-delay': `${motion.nameDelayMs}ms`,
+  '--name-spread': `${motion.nameMs - motion.letterMs}ms`,
+  '--letter-fade': `${motion.letterMs}ms`,
 } as CSSProperties;
 
 /** The control states of `src/design/tokens.ts` as CSS custom properties, for the style sheet. */
@@ -279,6 +298,32 @@ export const CARD = {
   /** The release speed is read over the last this many milliseconds of the drag. */
   velocityWindowMs: 80,
 } as const;
+
+/**
+ * The words of the card's label. Every flake carries one of `lines`, always the same one, chosen
+ * by its hash.
+ */
+export const LABEL = {
+  lines: [
+    () => 'No two alike. This one is yours.',
+    (name: string) => `Of every snowflake that could be cut, only this one is ${name}.`,
+    () => 'Nobody has made this one before. Nobody will again.',
+  ],
+  count: (nth: number): string =>
+    nth === 1 ? 'Your first snowflake' : `Your ${ordinal(nth)} snowflake`,
+  /** Windows when there are any, else how much of the sheet is left (never "100%": it was cut). */
+  facts: ({ points, cuts, windows, paperShare }: Traits): string =>
+    [
+      `${points} points`,
+      counted(cuts, 'cut'),
+      windows > 0
+        ? counted(windows, 'window')
+        : `${Math.min(99, Math.round(paperShare * 100))}% paper`,
+    ].join(' · '),
+} as const;
+
+/** The seal beside the name: the flake's outline, its side in pixels and the decimals in its path. */
+export const SEAL = { size: 28, decimals: 3 } as const;
 
 /** The twin's switch under the card's More disclosure (S10.2). */
 export const TWIN_LABEL = 'Twin';

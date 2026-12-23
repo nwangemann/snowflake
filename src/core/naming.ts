@@ -18,6 +18,8 @@ export const NAMING = {
   numbers: 99999,
   /** The noun index uses the hash shifted down this far. */
   nounShift: 8,
+  /** A pick among a few things uses the hash shifted down this far. */
+  pickShift: 16,
 } as const;
 
 export const ADJ = [
@@ -149,6 +151,11 @@ export function documentId(doc: FlakeDocument): string {
   const bytes = documentBytes(doc);
   const [h1, h2] = NAMING.seeds.map((seed) => fnv1a(bytes, seed).toString(16));
   return `${h1}-${h2}-${bytes.length.toString(16)}`;
+}
+
+/** Which of `count` things a document carries, 0 to count − 1: always the same one. */
+export function pickOf(doc: FlakeDocument, count: number): number {
+  return (fnv1a(documentBytes(doc), NAMING.seeds[0]) >>> NAMING.pickShift) % count;
 }
 
 /** The name and number of a document. */
