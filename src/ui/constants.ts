@@ -32,7 +32,7 @@ export const TOAST = {
 export const REPLACED = {
   new: () => 'Started a new one.',
   shelf: () => 'Your other paper was put away.',
-  kept: (n: number) => `Your paper is the ${n}-point one now.`,
+  kept: (n: number) => `Now cutting the ${n}-point one.`,
 } as const;
 
 /** What the page says when a shared link or a shelf flake did not open. */
