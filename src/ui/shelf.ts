@@ -13,7 +13,7 @@ import { wedgeAngle } from '../scene/view.ts';
 import { OPEN_REPLAY } from '../state/constants.ts';
 import type { ShelfFlake } from '../state/db.ts';
 import { historyInSlices } from '../state/replay.ts';
-import { useStore, type Discarded } from '../state/store.ts';
+import { selectKeptMark, useStore, type Discarded } from '../state/store.ts';
 import { SHELF } from './constants.ts';
 import { pngOf, type Snapshot } from './picture.ts';
 
@@ -146,11 +146,14 @@ export function connectShelf(snapshot: Snapshot): () => void {
 
 /**
  * Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its
- * picture, beside what is there: it takes no other flake's place.
+ * picture, beside what is there: it takes no other flake's place. The picture is taken and the
+ * flake it is an order of is read at the call, so that order may become the paper straight after.
+ * True once storage has answered that it is saved; false when it refused.
  */
-export async function keepShown(snapshot: Snapshot, doc: FlakeDocument): Promise<void> {
+export async function keepShown(snapshot: Snapshot, doc: FlakeDocument): Promise<boolean> {
+  const variantOf = selectKeptMark(useStore.getState());
   const thumb = await thumbnail(snapshot).catch(() => null);
-  await useStore.getState().keepBeside(doc, thumb);
+  return useStore.getState().keepBeside(doc, thumb, variantOf);
 }
 
 /** A date in the reader's own words, e.g. "21 December 2026", or "21 Dec 2026" for `short`. */

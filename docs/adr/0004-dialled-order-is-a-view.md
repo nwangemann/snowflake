@@ -29,4 +29,15 @@ The card of an open snowflake offers the same cuts folded to 4, 5, 6, 8 or 12 po
 
 - Code that acts on the open flake must choose between `history` (the work) and `variant ?? history` (what is seen). The card and the conductor are the only readers of the second.
 - The four other orders are replayed while the card's group, Play with it, is open, which costs a replay each (the same work as opening the flake) in slices that leave the page responsive.
-- After Save this one the card still shows the kept order, but Keep cutting folds up the paper as it was cut, not the kept order.
+- After Save this one the card still shows the kept order, but Keep cutting folds up the paper as it was cut, not the kept order. (Amended below: the kept order is now the paper.)
+
+## Amendment, 2026-12-23: a view until it is kept
+
+The last consequence above was a fault in use: after Save this one the card showed one snowflake and Keep cutting folded another. The decision is amended in one point.
+
+- Save this one still adds the order on show to the shelf beside the others (`keepBeside`), and then makes it the paper (`keepAsPaper`): `variant` becomes `history`, and `variant` and `orders` are cleared. Keep cutting folds the flake that is shown, and the dial goes on from the kept order, every other order being warped from it.
+- The paper it takes the place of is offered back as after a new sheet: by the message in the cutting view ("Your paper is the 8-point one now.") for eight seconds, and by Undo until the new paper is cut. That paper was unfolded, so it is on the shelf already; nothing is put away folded, and bringing it back puts nothing away either, because the kept order is saved too.
+- The order becomes the paper whatever storage answers: it is in the work, which autosave writes. "Saved." is said only when storage has answered that it is on the shelf.
+- A kept order still has no number of its own and shows that of the flake it was dialled from.
+
+Everything else stands. Dialling is still looking: nothing reaches `history` until Save this one is pressed, and that press is the one deliberate act that says "this one". It is a second way for a flake to become the work, beside the shelf's Keep cutting, and it is undoable in the same way. No path through the dial deletes anything from the shelf.

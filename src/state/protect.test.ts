@@ -184,6 +184,29 @@ describe('asking the browser to keep what is saved', () => {
     expect(s().highest).toBe(1);
   });
 
+  it('does not hold the save up while the browser has not answered', async () => {
+    // A browser may put the question to the visitor and wait for as long as they take.
+    browser(
+      async () => false,
+      () => new Promise<boolean>(() => {}),
+    );
+    const { s } = await page();
+    const doc = flake(0.2);
+    const saved = s()
+      .keepOnShelf(doc, null)
+      .then(() => 'saved');
+    expect(
+      await Promise.race([
+        saved,
+        settled()
+          .then(settled)
+          .then(() => 'waiting'),
+      ]),
+    ).toBe('saved');
+    expect(asked).toEqual(['persisted', 'persist']);
+    expect(s().shelf?.map((f) => f.id)).toEqual([documentId(doc)]);
+  });
+
   it('changes nothing when the browser cannot say whether it keeps it', async () => {
     browser(
       () => Promise.reject(new Error('no')),

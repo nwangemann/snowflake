@@ -16,7 +16,8 @@ function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
 
 /**
  * The messages that offer Undo for a few seconds, counted while the cutting view shows them.
- * After the paper was replaced (by a new sheet, or a shelf flake kept to cut) the message goes
+ * After the paper was replaced (by a new sheet, a shelf flake kept to cut, or an order kept from
+ * the points dial, which is said once the cutting view is back) the message goes
  * sooner when the new paper is cut or replaced, since the old one can then no longer be put
  * back; looking at a shelf flake meanwhile keeps it. After a flake was deleted from the shelf,
  * Undo puts it back.
@@ -47,8 +48,11 @@ export function Toast() {
   }, [deleted, cutting, dismissDelete]);
   return (
     <>
-      {discarded && live && (
-        <UndoToast text={REPLACED[discarded.by]} onUndo={() => answered('undo', undoNew)} />
+      {discarded && live && (cutting || discarded.by !== 'kept') && (
+        <UndoToast
+          text={REPLACED[discarded.by](discarded.after.doc.n)}
+          onUndo={() => answered('undo', undoNew)}
+        />
       )}
       {deleted && <UndoToast text={SHELF.deleted} onUndo={() => void undoDelete()} />}
     </>

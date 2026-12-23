@@ -25,10 +25,14 @@ export const TOAST = {
   linkMs: 5000,
 } as const;
 
-/** What the toast says when the paper was replaced: by a new sheet, or by a shelf flake. */
+/**
+ * What the toast says when the paper was replaced: by a new sheet, by a shelf flake, or by an
+ * order kept from the points dial, where `n` is the points of the paper now on the table.
+ */
 export const REPLACED = {
-  new: 'Started a new one.',
-  shelf: 'Your other paper was put away.',
+  new: () => 'Started a new one.',
+  shelf: () => 'Your other paper was put away.',
+  kept: (n: number) => `Your paper is the ${n}-point one now.`,
 } as const;
 
 /** What the page says when a shared link or a shelf flake did not open. */
@@ -402,8 +406,8 @@ export const TWIN_LABEL = 'Twin';
 
 /**
  * The points dial in the card's group (S10.1): the open flake's cuts shown at each offered order, under a
- * cross-fade of `fadeMs`. Save this one puts the order on show on the shelf; the paper being
- * cut is not replaced.
+ * cross-fade of `fadeMs`. Save this one puts the order on show on the shelf and makes it the
+ * paper; `kept` is said once storage has answered.
  */
 export const DIAL = {
   fadeMs: 350,

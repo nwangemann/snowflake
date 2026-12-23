@@ -224,6 +224,17 @@ describe('Undo on a sheet with a starting shape', () => {
     expect(selectRedoSteps(s())).toBe(0);
   });
 
+  it.each(['round', 'pointed'] as const)(
+    'has no other piece to keep on an untouched %s sheet',
+    (shape) => {
+      s().setHistory(newHistory(6, shape));
+      const sheet = s().history;
+      s().keepOther();
+      expect(s().history).toBe(sheet);
+      expect(startingShape(doc())).toBe(shape);
+    },
+  );
+
   it('takes three presses for three cuts, and the fourth does nothing', () => {
     s().setHistory(newHistory(8, 'pointed'));
     const sheet = s().history;

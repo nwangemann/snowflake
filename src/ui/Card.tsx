@@ -154,6 +154,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));
   const prepareOrders = useStore((s) => s.prepareOrders);
   const showOrder = useStore((s) => s.showOrder);
+  const keepAsPaper = useStore((s) => s.keepAsPaper);
   const twin = useStore((s) => s.twin);
   const setTwin = useStore((s) => s.setTwin);
   const { doc } = history;
@@ -294,10 +295,16 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
     keepOrder.current?.scrollIntoView({ block: 'nearest' });
   }, [history, work]);
 
+  // The order on show is saved and becomes the paper at once, so Keep cutting folds what is
+  // shown; "Saved." waits for storage to answer, and is not said to a card that has closed.
   const keepThisOne = () => {
     if (!dialled || onShelf) return;
-    setMessage({ text: keeps ? DIAL.kept : SHELF.noStorage });
-    if (keeps) void keepShown(snapshot, doc);
+    const saved = keeps ? keepShown(snapshot, doc) : Promise.resolve(false);
+    keepAsPaper();
+    void saved.then((ok) => {
+      if (useStore.getState().mode === 'present')
+        setMessage({ text: ok ? DIAL.kept : SHELF.noStorage });
+    });
   };
 
   const share = async () => {
