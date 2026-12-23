@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { decode, decodeBytes, documentBytes, encode, encodeBytes, toBase64url } from './codec.ts';
+import { LINK_FIXTURES } from './codec.fixtures.ts';
+import {
+  decode,
+  decodeBytes,
+  documentBytes,
+  encode,
+  encodeBytes,
+  fromBase64url,
+  toBase64url,
+} from './codec.ts';
 import {
   QUANT,
   replayDocument,
@@ -8,8 +17,9 @@ import {
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
-import { PATTERN } from './patterns.ts';
-import { STAMP_LIMITS } from './stamps.ts';
+import { MOTIFS, PATTERN } from './patterns.ts';
+import { STARTING_SHAPES, shapeSource, startingShape } from './shapes.ts';
+import { STAMP_IDS, STAMP_LIMITS } from './stamps.ts';
 import type { SymmetryOrder } from './symmetry.ts';
 
 const cuts: CutSource[] = [
@@ -239,5 +249,88 @@ describe('codec', () => {
         }
       }
     }
+  });
+
+  // Links already sent must open for good: these texts were written by the codec and are never
+  // edited. A failure means the format moved under them.
+  describe('old links', () => {
+    it.each(LINK_FIXTURES.map((f) => [f.key, f] as const))(
+      'still reads the link %s',
+      async (_key, fixture) => {
+        const { document } = fixture;
+        // the document is on the grid already: validating it changes nothing
+        expect(validateDocument(document)).toEqual(document);
+        expect(fixture.raw[0]).toBe('r');
+        expect(fixture.deflated[0]).toBe('z');
+        expect(await decode(fixture.raw)).toEqual(document);
+        expect(await decode(fixture.deflated)).toEqual(document);
+        expect(await encode(document, { compress: false })).toBe(fixture.raw);
+        expect(toBase64url(documentBytes(document))).toBe(fixture.raw.slice(1));
+        expect(startingShape(document)).toBe(fixture.shape);
+        if (fixture.shape !== 'plain') {
+          expect(document.cuts[0]).toEqual(shapeSource(document.n, fixture.shape));
+        }
+        expect(replayDocument(document).papers).toHaveLength(document.cuts.length + 1);
+      },
+    );
+
+    it('covers every tool, starting shape and kind of cut the format has', () => {
+      const all = LINK_FIXTURES.flatMap((f) => f.document.cuts);
+      for (const tool of ['scissors', 'stamp', 'pattern']) {
+        expect(
+          all.some((s) => s.tool === tool),
+          tool,
+        ).toBe(true);
+      }
+      for (const shape of STARTING_SHAPES) {
+        expect(
+          LINK_FIXTURES.some((f) => f.shape === shape),
+          shape,
+        ).toBe(true);
+      }
+      expect(all.some((s) => s.tool === 'scissors' && s.keep === 1)).toBe(true);
+      expect(all.some((s) => s.tool === 'stamp' && s.keep === 1)).toBe(true);
+      expect(all.some((s) => s.tool === 'scissors' && s.closed)).toBe(true);
+      expect(all.some((s) => s.tool === 'scissors' && !s.closed)).toBe(true);
+      expect(all.some((s) => s.tool === 'pattern' && s.spec.patches.length > 2)).toBe(true);
+      for (const shape of ['circle', 'square']) {
+        expect(
+          all.some((s) => s.tool === 'pattern' && s.spec.patches.some((p) => p.shape === shape)),
+          shape,
+        ).toBe(true);
+      }
+      expect(new Set(LINK_FIXTURES.map((f) => f.document.n)).size).toBeGreaterThan(3);
+      // every stamp outline and every motif is in a link somewhere
+      for (const id of STAMP_IDS) {
+        expect(
+          all.some((s) => s.tool === 'stamp' && s.placement.stamp === id),
+          id,
+        ).toBe(true);
+      }
+      for (const motif of MOTIFS) {
+        expect(
+          all.some((s) => s.tool === 'pattern' && s.spec.motif === motif),
+          motif,
+        ).toBe(true);
+      }
+    });
+
+    it('refuses a header whose tool code it does not know', async () => {
+      // Tool code 3 has no tool: a link from a later version must fail to open, never open as
+      // something else. Byte 3 of a link is its first cut's header.
+      for (const fixture of LINK_FIXTURES) {
+        const bytes = fromBase64url(fixture.raw.slice(1))!;
+        expect(decodeBytes(bytes), fixture.key).not.toBeNull();
+        for (const flags of [0, 4, 8, 12]) {
+          const changed = Uint8Array.from(bytes);
+          changed[3] = 3 | flags;
+          expect(decodeBytes(changed), `${fixture.key} ${flags}`).toBeNull();
+          expect(await decode('r' + toBase64url(changed))).toBeNull();
+        }
+      }
+      // a lone cut of that code, with nothing or with a stamp's fields after it
+      expect(await decode(raw([1, 6, 1, 3]))).toBeNull();
+      expect(await decode(raw([1, 6, 1, 3, ...stampBody]))).toBeNull();
+    });
   });
 });
