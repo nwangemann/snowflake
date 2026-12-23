@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
+import type { Place } from './core/drawing.ts';
 import { currentPaper, hasUserCuts, type TriedCut } from './core/history.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
@@ -103,6 +104,12 @@ export function App() {
       stageHandle.current?.snapshot(width, height, fill, twin) ?? null,
     [],
   );
+  // Where the paper lies on the screen now, for a picture that is to land on it.
+  const table = useCallback((): Place | null => {
+    const frame = stageHandle.current?.getFrame();
+    const view = stageHandle.current?.getView();
+    return frame && view ? (p) => paperToScreen(frame, view, p) : null;
+  }, []);
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
@@ -404,7 +411,7 @@ export function App() {
         <h1 className="visually-hidden">Snowflake</h1>
         {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
-          <Menu />
+          <Menu table={table} />
           <MuteButton />
           <Bar />
           <OptionsStrip stamp={stampTool} />

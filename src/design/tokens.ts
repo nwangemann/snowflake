@@ -59,6 +59,9 @@ export const motion = {
   fadeOutMs: 200,
   /** As they fade out, the controls slide this many pixels toward the edge they sit on. */
   slidePx: 16,
+  /** The menu fades in over `controlMs` as it rises this many pixels, and fades out over `menuCloseMs`. */
+  menuRisePx: 8,
+  menuCloseMs: 120,
   /** The card rises from the bottom over this long. */
   cardMs: 400,
   controlEase: 'ease-out',

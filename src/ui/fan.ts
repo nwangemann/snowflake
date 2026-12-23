@@ -15,7 +15,8 @@ export function openPlace(plan: FoldPlan, k: number): string {
   return placed((odd ? k + 1 : k) * plan.omega, odd ? -1 : 1);
 }
 
-const FOLDED = placed(0, 1);
+/** Where every layer lies once the sheet is folded up. */
+export const FOLDED = placed(0, 1);
 
 /**
  * Folds and unfolds the picture inside `host` once; nothing while it is already playing, and

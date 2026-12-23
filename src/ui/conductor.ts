@@ -1,7 +1,7 @@
 // The conductor: the one place the store, the stage and the tools are wired together.
 // - It shows the store's paper on the stage whenever the history changes: a single cut made lets
 //   its pieces fall, a single cut taken back fades them in first (both briskly while Undo or Redo
-//   is held), a new fold order cross-fades.
+//   is held), another sheet cross-fades.
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
 //   ends in the open flake (`present`), the fold-back in `cutting` (the store's `foldedBack`). A
 //   flake opened from the shelf (`opening` to `present`) is shown open at once.
@@ -120,14 +120,15 @@ export function createConductor(deps: ConductorDeps): Conductor {
   let ticket = 0;
   let fading = false;
   const showChange = (state: AppState, prev: AppState): void => {
-    // A new fold order, a new sheet of another starting shape, or the visitor's own work taking
-    // the place of a shared or shelf flake, shows as a cross-fade, not a cut (nothing moves under
-    // reduced motion).
+    // Another sheet (a new one, one brought back, or the visitor's own work taking the place of a
+    // shared or shelf flake) shows as a cross-fade, not a cut (nothing moves under reduced motion).
+    // As the page opens, saved work of the first sheet's own order and shape is simply there.
     const reshaped =
-      state.history.papers[0] !== prev.history.papers[0] &&
+      state.history.doc.n !== prev.history.doc.n ||
       startingShape(state.history.doc) !== startingShape(prev.history.doc);
     const replaced =
-      reshaped || state.history.doc.n !== prev.history.doc.n || state.origin !== prev.origin;
+      state.origin !== prev.origin ||
+      (state.history.papers[0] !== prev.history.papers[0] && (prev.restored || reshaped));
     if (replaced && state.mode === 'cutting') {
       if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
     }

@@ -542,8 +542,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   }
 }
 
-/* Messages stack at the foot of the free area, kept to its left so they clear the wedge's tip,
-   which points down the middle of the paper at its home view. */
+/* Messages stack at the foot of the free area, kept to its left. The wedge's tip points down at them
+   from the middle of the paper at its home view, so the lowest is no higher than `--dock-line`. */
 .dock {
   position: absolute;
   left: calc(var(--safe-left) + 8px);
@@ -585,28 +585,36 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 8px 0 20px;
-  min-height: 52px;
+  padding: 0 0 0 16px;
+  height: var(--dock-line);
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: var(--panel);
   backdrop-filter: blur(14px);
   color: var(--ink);
   font-size: 0.9rem;
+  white-space: nowrap;
   pointer-events: auto;
 }
 
 .toast.link-notice {
-  padding: 0 20px;
+  padding: 0 16px;
 }
 
+/* As tall as any target, but only the part inside its line is seen: the rest is clear border. */
 .toast-action {
-  min-height: 44px;
+  --reach: calc((44px - var(--dock-line)) / 2 + 1px);
+  --ring-drawn: var(--ring-inside);
+  --ring-offset: calc(-1 * var(--ring-width) - var(--reach));
+
+  height: 44px;
   min-width: 44px;
+  margin: calc(-1 * var(--reach)) 0;
   padding: 0 16px;
-  border: 1px solid rgba(255, 244, 230, 0.16);
-  border-radius: 999px;
-  background: transparent;
+  border: 0 solid transparent;
+  border-width: var(--reach) 0;
+  border-radius: calc(22px - var(--reach)) / 22px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent) padding-box;
   color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
@@ -631,8 +639,47 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   border-radius: 14px;
   background: rgba(32, 25, 30, 0.96);
   color: var(--ink);
-  /* The controls layer lets taps through; the panel and its backdrop take them. */
+  /* Over the other controls for the moment it fades, where it has already left the top layer. */
+  z-index: 1;
+}
+
+/* The controls layer lets taps through; the open panel and its backdrop take them. */
+.menu[open] {
   pointer-events: auto;
+}
+
+/* It fades in as it rises a little and fades out where it is. A browser that cannot keep a closed
+   dialog on the screen just takes it away. */
+@media (prefers-reduced-motion: no-preference) {
+  .menu,
+  .menu::backdrop {
+    opacity: 0;
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: var(--menu-close);
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .menu[open],
+  .menu[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--menu-open);
+  }
+
+  .menu[open] {
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .menu[open],
+    .menu[open]::backdrop {
+      opacity: 0;
+    }
+
+    .menu[open] {
+      translate: 0 var(--menu-rise);
+    }
+  }
 }
 
 @media (max-width: 899px) and (min-height: 480px) {
@@ -651,6 +698,29 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The pressed tile's picture on its way to the table (src/ui/landing.ts), over everything. */
+.landing {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.landing svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* Start a new snowflake: the words beside the close button, the shape switch, the tiles. */
@@ -819,6 +889,49 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   display: flex;
   justify-content: flex-end;
   padding-top: 8px;
+}
+
+/* A phone on its side: a wider, lower panel, so its end shows without scrolling on all but the
+   smallest: everything a little closer, and the sound switch beside the pictures. */
+@media (max-height: 479px) {
+  .menu[data-view='home'] {
+    width: min(440px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
+  }
+
+  .menu .segmented {
+    margin: 4px 0 6px;
+  }
+
+  .points-tile {
+    padding: 14px 0 4px;
+  }
+
+  .menu-end {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .menu-saved,
+  .menu-foot {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .menu-saved {
+    flex: 1;
+  }
+
+  .shelf-recent .shelf-thumb {
+    width: 56px;
+  }
+
+  .menu-foot {
+    padding-bottom: 10px;
+  }
 }
 
 /* The controls that belong to cutting fade out for the reveal and back in after.
@@ -1545,9 +1658,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   flex-direction: column;
 }
 
-/* Its heading stands beside the close button, as high as it. */
-.menu .menu-shelf .menu-title {
-  padding: 8px 48px 12px 4px;
+.menu .menu-shelf .menu-line {
+  padding-bottom: 12px;
 }
 
 .menu .shelf-grid {

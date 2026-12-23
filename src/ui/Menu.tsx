@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
+import type { Place } from '../core/drawing.ts';
 import { OFFERED_ORDERS } from '../core/symmetry.ts';
 import { selectNextShape, useStore } from '../state/store.ts';
 import { ShapeThumb } from './ShapeThumb.tsx';
@@ -9,6 +10,7 @@ import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
 import { playFan } from './fan.ts';
 import { CloseIcon, MenuIcon } from './icons.tsx';
 import { arrowFocus } from './input/arrowFocus.ts';
+import { liftPicture } from './landing.ts';
 import { PointsTile } from './PointsTile.tsx';
 import { Segmented } from './Segmented.tsx';
 import { ESCAPE, tip } from './tips.ts';
@@ -35,8 +37,19 @@ function isOutside(event: MouseEvent<HTMLDialogElement>): boolean {
   return x < left || x > right || y < top || y > bottom;
 }
 
-/** Starting a new snowflake: a switch holds the starting shape, and a tap on a tile starts one. */
-function NewSheet({ first, done }: { first: Ref<HTMLButtonElement>; done: () => void }) {
+/**
+ * Starting a new snowflake: a switch holds the starting shape, and a tap on a tile starts one, whose
+ * picture goes from the tile to the table.
+ */
+function NewSheet({
+  first,
+  table,
+  done,
+}: {
+  first: Ref<HTMLButtonElement>;
+  table: () => Place | null;
+  done: () => void;
+}) {
   const startNew = useStore((s) => s.startNew);
   const setNextShape = useStore((s) => s.setNextShape);
   const shape = useStore(selectNextShape);
@@ -60,9 +73,11 @@ function NewSheet({ first, done }: { first: Ref<HTMLButtonElement>; done: () => 
               shape={shape}
               now={n === order}
               action={NEW_SHEET.action}
-              onPress={() => {
+              onPress={(tile) => {
+                const land = liftPicture(tile);
                 startNew(n, shape);
                 done();
+                land(table());
               }}
             />
           </li>
@@ -78,13 +93,15 @@ function NewSheet({ first, done }: { first: Ref<HTMLButtonElement>; done: () => 
  * the starting shape and a tile for each number of points, drawn as the sheet unfolds, where one
  * tap starts it and closes the panel. Under them, the newest of the snowflakes saved on this device,
  * and See all, which shows every one in the same panel (opening one closes it); last, the page's own
- * sound switch.
+ * sound switch. `table` says where the stage shows the paper now.
  */
-export function Menu() {
+export function Menu({ table }: { table: () => Place | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const firstTile = useRef<HTMLButtonElement>(null);
   /** The first tile has shown, once since the page opened, how its sheet folds. */
   const shown = useRef(false);
+  /** The press under way began beside the panel: only such a one closes it as it ends there. */
+  const pressedOutside = useRef(false);
   const refreshShelf = useStore((s) => s.refreshShelf);
   const saved = useStore((s) => (s.shelf?.length ?? 0) > 0);
   const [view, setView] = useState<'home' | 'shelf'>('home');
@@ -96,8 +113,11 @@ export function Menu() {
   const close = () => dialog.current?.close();
   const open = () => {
     void refreshShelf();
+    // Not as it closes: the view it closes on is still seen fading out.
+    flushSync(() => setView('home'));
     dialog.current?.showModal();
-    firstTile.current?.focus();
+    dialog.current?.scrollTo(0, 0);
+    firstTile.current?.focus({ preventScroll: true });
     if (!shown.current && firstTile.current) playFan(firstTile.current);
     shown.current = true;
   };
@@ -125,8 +145,8 @@ export function Menu() {
         data-view={view}
         aria-label="Menu"
         onKeyDown={ignoreHeldEnter}
-        onClick={(event) => isOutside(event) && close()}
-        onClose={() => setView('home')}
+        onPointerDown={(event) => (pressedOutside.current = isOutside(event))}
+        onClick={(event) => pressedOutside.current && isOutside(event) && close()}
       >
         <button
           type="button"
@@ -140,6 +160,7 @@ export function Menu() {
         {view === 'shelf' ? (
           <section aria-labelledby="menu-shelf" className="menu-shelf">
             <ShelfTitle id="menu-shelf" />
+            {saved && <p className="menu-line">{SHELF.where}</p>}
             <ShelfGrid />
             <button
               type="button"
@@ -151,24 +172,26 @@ export function Menu() {
           </section>
         ) : (
           <>
-            <NewSheet first={firstTile} done={close} />
-            <section aria-labelledby="menu-saved" className="menu-saved">
-              <div className="menu-saved-head">
-                <ShelfTitle id="menu-saved" />
-                {saved && (
-                  <button
-                    type="button"
-                    className="control menu-see-all"
-                    onClick={() => show('shelf', '.shelf-flake')}
-                  >
-                    {SHELF.seeAll}
-                  </button>
-                )}
+            <NewSheet first={firstTile} table={table} done={close} />
+            <div className="menu-end">
+              <section aria-labelledby="menu-saved" className="menu-saved">
+                <div className="menu-saved-head">
+                  <ShelfTitle id="menu-saved" />
+                  {saved && (
+                    <button
+                      type="button"
+                      className="control menu-see-all"
+                      onClick={() => show('shelf', '.shelf-flake')}
+                    >
+                      {SHELF.seeAll}
+                    </button>
+                  )}
+                </div>
+                <ShelfRow />
+              </section>
+              <div className="menu-foot">
+                <SoundToggle />
               </div>
-              <ShelfRow />
-            </section>
-            <div className="menu-foot">
-              <SoundToggle />
             </div>
           </>
         )}

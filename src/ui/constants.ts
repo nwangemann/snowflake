@@ -61,6 +61,8 @@ export const SHELF = {
   title: 'Saved snowflakes',
   seeAll: 'See all',
   empty: 'Every snowflake you unfold is saved here, on this device.',
+  /** Under the title of the view that shows them all. */
+  where: 'They stay on this device.',
   noStorage: 'This browser is not saving your snowflakes.',
   remove: 'Delete',
   back: 'Back to your paper',
@@ -73,8 +75,19 @@ export const SHELF = {
   pictureDelayMs: 600,
 } as const;
 
-/** A new fold order replaces the sheet with a cross-fade of this many milliseconds (S6.8). */
+/** Another sheet takes the place of the one on the table with a cross-fade of this many milliseconds (S6.8). */
 export const POINTS_FADE_MS = 400;
+
+/**
+ * The pressed tile's picture takes POINTS_FADE_MS to reach the table, folding up over the first
+ * `motion.foldMs` while it is still small (`ease` holds it back at first), and starts to fade into the
+ * new sheet at `fadeFrom` of that time. Its creases are thinned in `creaseSteps` steps as it grows.
+ */
+export const LANDING = {
+  ease: 'cubic-bezier(0.7, 0, 0.3, 1)',
+  fadeFrom: 0.6,
+  creaseSteps: 12,
+} as const;
 
 /** The order marked "classic" on its tile; the first sheet is folded to it. */
 export const CLASSIC_ORDER = 6;
@@ -146,6 +159,9 @@ export const STATE_VARS = {
   '--ring-reach': `${controlStates.focus.gapPx + controlStates.focus.widthPx}px`,
   '--ring-width': `${controlStates.focus.widthPx}px`,
   '--thumb-slide': `${motion.thumbMs}ms`,
+  '--menu-open': `${motion.controlMs}ms`,
+  '--menu-close': `${motion.menuCloseMs}ms`,
+  '--menu-rise': `${motion.menuRisePx}px`,
   '--halo': `0 0 ${halo.blurPx}px ${halo.spreadPx}px color-mix(in srgb, ${colors.amber} ${halo.alpha * 100}%, transparent)`,
   '--scissors-cursor': SCISSORS_CURSOR,
 } as CSSProperties;

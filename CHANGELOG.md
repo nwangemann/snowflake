@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The menu fades in and out, and the picture on the tile you press folds up and lands on the table as the new sheet. With reduced motion everything is simply there.
+- On a phone on its side the whole menu fits without scrolling, saved snowflakes and sound switch included.
+- "Started a new one." and "Your other paper was put away." no longer cover the tip of the paper on a phone.
+- A press that slides off a tile and is let go beside the menu leaves the menu open.
+- See all says that your saved snowflakes stay on this device.
 - Your paper can no longer be lost by keeping a saved snowflake to cut and then starting a new sheet or keeping another one: each Undo goes back one paper and offers the one before it. The Undo button and `Cmd/Ctrl+Z` also bring back the paper that Keep cutting put away.
 - The menu shows your saved snowflakes: how many there are and the newest four as pictures, each a tap from open, with See all for every one.
 - The sound switch is quieter to look at, no longer amber when sound is on: waves mean on, a cross means off. The same button is the last control in the menu.

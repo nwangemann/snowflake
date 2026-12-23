@@ -32,7 +32,8 @@ export function PointsTile({
   shape: StartingShape;
   now: boolean;
   action: string;
-  onPress: () => void;
+  /** Given the button itself. */
+  onPress: (tile: HTMLElement) => void;
   ref?: Ref<HTMLButtonElement> | undefined;
 }) {
   const { layers, wedge } = useMemo(() => {
@@ -56,7 +57,7 @@ export function PointsTile({
       onFocus={(event) =>
         event.currentTarget.matches(':focus-visible') && playFan(event.currentTarget)
       }
-      onClick={onPress}
+      onClick={(event) => onPress(event.currentTarget)}
     >
       <svg
         className="points-tile-sheet"
