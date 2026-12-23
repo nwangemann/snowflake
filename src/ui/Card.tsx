@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { currentPaper, hasUserCuts } from '../core/history.ts';
+import { startingShape } from '../core/shapes.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import { countOf, useStore } from '../state/store.ts';
@@ -11,14 +12,28 @@ import {
   GLYPHS,
   LABEL,
   PICTURE,
+  PLAY,
+  POINTS_TILE,
   PRINT,
   SHARE,
   SHARED_CARD,
   SHELF,
   TWIN_LABEL,
 } from './constants.ts';
-import { BackIcon, DeleteIcon, PictureIcon, ScissorsIcon, ShareIcon, SheetIcon } from './icons.tsx';
+import {
+  BackIcon,
+  DeleteIcon,
+  OutlineIcon,
+  PictureIcon,
+  PrinterIcon,
+  ScissorsIcon,
+  ShareIcon,
+  SheetIcon,
+  TwinIcon,
+  WallpaperIcon,
+} from './icons.tsx';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
+import { PointsTile } from './PointsTile.tsx';
 import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 import { dateText, keepShown } from './shelf.ts';
@@ -61,29 +76,73 @@ function Tile({
 }
 
 /**
+ * One row of the card's group: a glyph, a name and a short line under it. With `checked` given it
+ * is a switch, and shows which way it is set at its end.
+ */
+function Row({
+  glyph,
+  label,
+  line,
+  checked,
+  onPress,
+}: {
+  glyph: ReactNode;
+  label: string;
+  line: string;
+  checked?: boolean;
+  onPress: () => void;
+}) {
+  const id = useId();
+  return (
+    <button
+      type="button"
+      className="card-button card-row"
+      role={checked === undefined ? undefined : 'switch'}
+      aria-checked={checked}
+      aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-line`}
+      onClick={onPress}
+    >
+      {glyph}
+      <span className="card-row-words">
+        <span id={`${id}-label`}>{label}</span>
+        <span id={`${id}-line`} className="card-row-line">
+          {line}
+        </span>
+      </span>
+      {checked !== undefined && <span className="card-switch" aria-hidden="true" />}
+    </button>
+  );
+}
+
+/**
  * The card shown with the open flake: its label (`CardLabel`), the actions as tiles (`Tile`), and
- * a More disclosure. It is a non-modal panel, so the flake behind it stays turnable. A bottom sheet
- * on a phone, a panel at the right on a wide screen or a phone on its side. The top (`.card-grip`:
- * the handle, the sound switch in its corner and the label) stays put, and only what is under it
- * (`.card-body`) scrolls. Swiping the top down (or the handle) hides the card; a small handle
- * brings it back. A sheet with nothing cut but its starting shape gets a short line and
+ * the group "Play with it". It is a non-modal panel, so the flake behind it stays turnable. A
+ * bottom sheet on a phone, a panel at the right on a wide screen or a phone on its side. The top
+ * (`.card-grip`: the handle, the sound switch in its corner and the label) stays put, and only what
+ * is under it (`.card-body`) scrolls. Swiping the top down (or the handle) hides the card; a small
+ * handle brings it back. A sheet with nothing cut but its starting shape gets a short line and
  * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
  * reads "Someone made this for you." and offers Make your own (which folds it back and brings the
- * visitor's own work) and Save picture. Save picture (on both cards) saves the open flake as a
- * square picture, and Save wallpaper under More as a phone wallpaper, drawn by `snapshot`. Print
- * template under More opens the browser's print dialog on the template, which stands in for the
- * screen in print for as long as the card is open; Save drawing downloads the flake's outline as an
- * SVG file. A flake opened from the shelf offers Save picture, Share, Keep cutting (it becomes the
- * paper being cut), Delete, and Back to your paper. A flake on the shelf shows the date it was first
- * unfolded, any other today's. Points under More shows the same cuts folded to each offered order,
- * the flake staying open: the name, the number, Share, the pictures, the drawing and the template
- * all follow the order on show. Save this one puts the order on show on the shelf with its picture
- * and is dimmed once it is there; the paper being cut is never replaced by the dial. An order the
- * cuts cannot make is dimmed. Twin under More shows or hides a second, ice-blue copy of the flake
- * behind it; the pictures include it while it shows, the drawing, the template, the link and the
- * shelf never do.
+ * visitor's own work) and Save picture. Save picture (on every card) saves the open flake as a
+ * square picture, drawn by `snapshot`. A flake opened from the shelf offers Save picture, Share,
+ * Keep cutting (it becomes the paper being cut), Delete, and Back to your paper. A flake on the
+ * shelf shows the date it was first unfolded, any other today's.
+ *
+ * "Play with it" is a titled disclosure on the visitor's own card, a list of sections; opened, it
+ * is brought to the top of the scrolling part. First the points dial: the same cuts folded to each
+ * offered order as five small `PointsTile`s in the flake's starting shape, the flake staying open.
+ * The name, the number, Share, the pictures, the drawing and the template all follow the order on
+ * show. Save this one puts the order on show on the shelf with its picture and is dimmed once it
+ * is there; the paper being cut is never replaced by the dial. An order the cuts cannot make is
+ * dimmed, and says so when pressed. Then Twin, a switch that shows or hides a second, ice-blue
+ * copy of the flake behind it: the pictures include it while it shows, the drawing, the template,
+ * the link and the shelf never do. Then three keepsakes, each a row (`Row`) with a glyph and a
+ * line: Save wallpaper (the picture as a phone wallpaper), Print template (the browser's print
+ * dialog on the template, which stands in for the screen in print for as long as the card is
+ * open) and Save drawing (the flake's outline as an SVG file).
  */
 export function Card({ snapshot }: { snapshot: Snapshot }) {
   const mode = useStore((s) => s.mode);
@@ -106,12 +165,15 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const closeFlake = useStore((s) => s.closeFlake);
   const deleteFlake = useStore((s) => s.deleteFlake);
   const [hidden, setHidden] = useState(false);
-  const [more, setMore] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
   const grip = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const reopen = useRef<HTMLButtonElement>(null);
   const keepOrder = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // The dial's tiles show the sheet the flake was cut from, at each order.
+  const shape = useMemo(() => startingShape(work.doc), [work.doc]);
   const empty = !hasUserCuts(history);
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
@@ -135,7 +197,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
   const [message, setMessage] = useState<{ text: string } | null>(null);
 
-  // Each opening starts with the card shown and More closed (state reset during render, React's
+  // Each opening starts with the card shown and the group shut (state reset during render, React's
   // pattern for it) and Keep cutting focused.
   // Today's date is read afresh at each opening and kept while closed, so the card's size does not
   // change as it opens (the stage frames the open flake clear of it).
@@ -156,15 +218,15 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
       setDate(today());
     } else {
       setMessage(null);
-      setMore(false);
+      setPlaying(false);
     }
   }
 
-  // With More open, the flake's other orders are worked out ahead of the dial, so one that
+  // With the group open, the flake's other orders are worked out ahead of the dial, so one that
   // cannot be made is dimmed before it is pressed.
   useEffect(() => {
-    if (open && more && hasUserCuts(work)) void prepareOrders();
-  }, [open, more, work, prepareOrders]);
+    if (open && playing && hasUserCuts(work)) void prepareOrders();
+  }, [open, playing, work, prepareOrders]);
 
   useEffect(() => {
     if (!open || empty || shared) return;
@@ -198,6 +260,17 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
 
   const savePictureNow = () => void save('square');
 
+  // Opened, the group comes to the top of the scrolling part, so what it holds is in view on a
+  // sheet too short to show it under the actions.
+  const togglePlay = (group: HTMLDetailsElement) => {
+    setPlaying(group.open);
+    const scroller = body.current;
+    if (!group.open || !scroller) return;
+    const edge =
+      scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop);
+    scroller.scrollTop += group.getBoundingClientRect().top - edge;
+  };
+
   const printTemplate = () => {
     if (typeof window.print === 'function') window.print();
     else setMessage({ text: PRINT.failed });
@@ -209,12 +282,17 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
 
   const dial = (n: SymmetryOrder) => {
     if (orders?.[n] === null) setMessage({ text: DIAL.refused(n) });
-    else {
-      void showOrder(n);
-      // On a short sheet the item that keeps the order comes into view under the dial.
-      keepOrder.current?.scrollIntoView({ block: 'nearest' });
-    }
+    else void showOrder(n);
   };
+
+  // Once another order is on show, the dial is in view on a short sheet, and the button that
+  // keeps the order in any case. This waits for the order: its name can be longer or shorter and
+  // leave the scrolling part less room, or more.
+  useEffect(() => {
+    if (history === work) return;
+    keepOrder.current?.parentElement?.scrollIntoView({ block: 'nearest' });
+    keepOrder.current?.scrollIntoView({ block: 'nearest' });
+  }, [history, work]);
 
   const keepThisOne = () => {
     if (!dialled || onShelf) return;
@@ -284,7 +362,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
             />
           )}
         </div>
-        <div className="card-body">
+        <div ref={body} className="card-body">
           {shared ? (
             <div className="card-actions" data-shared="true">
               <Tile
@@ -331,74 +409,65 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
           {!empty && !shared && !fromShelf && (
             <details
               className="card-more"
-              open={more}
-              onToggle={(event) => setMore(event.currentTarget.open)}
+              open={playing}
+              onToggle={(event) => togglePlay(event.currentTarget)}
             >
-              <summary>More</summary>
-              <div className="card-dial" role="group" aria-label={DIAL.label}>
-                <span className="card-dial-label" aria-hidden="true">
-                  {DIAL.label}
-                </span>
-                {OFFERED_ORDERS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    className="card-button card-dial-order"
-                    aria-label={`${n} points`}
-                    aria-pressed={n === doc.n}
-                    aria-disabled={orders?.[n] === null}
-                    onClick={() => dial(n)}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-              <ul>
-                <li>
+              <summary>{PLAY.title}</summary>
+              <div className="card-play">
+                <div className="card-dial" role="group" aria-label={DIAL.label}>
+                  <span className="card-dial-label" aria-hidden="true">
+                    {DIAL.label}
+                  </span>
+                  {OFFERED_ORDERS.map((n) => (
+                    <PointsTile
+                      key={n}
+                      n={n}
+                      shape={shape}
+                      size={POINTS_TILE.bare}
+                      pressed={n === doc.n}
+                      disabled={orders?.[n] === null}
+                      fan={false}
+                      onPress={() => dial(n)}
+                    />
+                  ))}
                   <button
                     type="button"
                     ref={keepOrder}
-                    className="card-button"
+                    className="card-button card-keep"
                     aria-disabled={!dialled || onShelf}
                     onClick={keepThisOne}
                   >
                     {DIAL.keep}
                   </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="card-button"
-                    onClick={() => void save('wallpaper')}
-                  >
-                    {PICTURE.wallpaperLabel}
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="card-button card-twin"
-                    aria-pressed={twin}
-                    onClick={() => setTwin(!twin)}
-                  >
-                    {TWIN_LABEL}
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="card-button" onClick={printTemplate}>
-                    {PRINT.label}
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="card-button"
-                    onClick={() => saveDrawing(history.plan, currentPaper(history), title.name)}
-                  >
-                    {DRAWING_LABEL}
-                  </button>
-                </li>
-              </ul>
+                </div>
+                <Row
+                  glyph={<TwinIcon />}
+                  label={TWIN_LABEL}
+                  line={PLAY.twin}
+                  checked={twin}
+                  onPress={() => setTwin(!twin)}
+                />
+                <div className="card-keepsakes">
+                  <Row
+                    glyph={<WallpaperIcon />}
+                    label={PICTURE.wallpaperLabel}
+                    line={PLAY.wallpaper}
+                    onPress={() => void save('wallpaper')}
+                  />
+                  <Row
+                    glyph={<PrinterIcon />}
+                    label={PRINT.label}
+                    line={PLAY.print}
+                    onPress={printTemplate}
+                  />
+                  <Row
+                    glyph={<OutlineIcon />}
+                    label={DRAWING_LABEL}
+                    line={PLAY.drawing}
+                    onPress={() => saveDrawing(history.plan, currentPaper(history), title.name)}
+                  />
+                </div>
+              </div>
             </details>
           )}
         </div>

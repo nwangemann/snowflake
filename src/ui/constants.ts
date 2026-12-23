@@ -367,11 +367,23 @@ export const SEAL = { size: 28 } as const;
 /** The outline the seal and the copies in the snow share: the decimals in its path (paper units). */
 export const OUTLINE = { decimals: 4 } as const;
 
-/** The twin's switch under the card's More disclosure (S10.2). */
+/**
+ * The card's group of things to try and to keep (S17.4): its title, and the line under the name of
+ * each of its rows.
+ */
+export const PLAY = {
+  title: 'Play with it',
+  twin: 'A second sheet behind it',
+  wallpaper: "For your phone's lock screen",
+  print: 'Fold and cut it from real paper',
+  drawing: 'The outline, for a cutter or a printer',
+} as const;
+
+/** The twin's switch in the card's group (S10.2). */
 export const TWIN_LABEL = 'Twin';
 
 /**
- * The points dial under More (S10.1): the open flake's cuts shown at each offered order, under a
+ * The points dial in the card's group (S10.1): the open flake's cuts shown at each offered order, under a
  * cross-fade of `fadeMs`. Save this one puts the order on show on the shelf; the paper being
  * cut is not replaced.
  */
@@ -384,7 +396,7 @@ export const DIAL = {
   refused: (n: number): string => `This one falls apart at ${n} points.`,
 } as const;
 
-/** Save drawing (S9.2): its item under More. The file is named as a picture is, ending in .svg. */
+/** Save drawing (S9.2): its row in the card's group. The file is named as a picture is, ending in .svg. */
 export const DRAWING_LABEL = 'Save drawing (SVG)';
 
 /**

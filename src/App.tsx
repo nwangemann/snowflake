@@ -360,7 +360,7 @@ export function App() {
     const host = canvas.parentElement;
     const stopPerf = perfWanted() && host ? attachPerfReadout(host, view.stats) : () => {};
     // The open flake is framed clear of the card: the stage follows the card's box (as laid
-    // out, whether shown or not). With More open the card grows over the flake's edge for as
+    // out, whether shown or not). With its group open the card grows over the flake's edge for as
     // long as it is open, rather than move the flake.
     const card = document.querySelector<HTMLElement>('.card');
     const measureCard = () => {

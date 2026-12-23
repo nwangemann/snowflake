@@ -123,7 +123,7 @@ body,
   border: 0;
 }
 
-/* Control states: one definition for every button, for the summary of More, and for the sliding
+/* Control states: one definition for every button, for the title of the card's group, and for the sliding
    thumb of a two-position switch, which wears "on" for the half it is under. The numbers are
    `controlStates` in src/design/tokens.ts, set as custom properties on .app.
    A class sets a control's own fill, border and shape; the states are laid over them as inset
@@ -1345,15 +1345,23 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   color: inherit;
 }
 
+/* "Play with it": a titled group under the actions, set off by a hairline. Its title opens and
+   shuts it. */
+.card-more {
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
 .card-more summary {
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 0 4px;
+  padding: 0 10px;
   border-radius: 10px;
-  color: var(--ink-soft);
+  color: var(--ink);
   font-size: 0.9rem;
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
 }
@@ -1366,6 +1374,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   content: '';
   width: 6px;
   height: 6px;
+  margin-right: 4px;
   border-right: 1.75px solid currentColor;
   border-bottom: 1.75px solid currentColor;
   rotate: 45deg;
@@ -1377,50 +1386,117 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   translate: 0 2px;
 }
 
-.card-more ul {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.card-more .card-button {
-  width: 100%;
-}
-
-/* The points dial: its label, then one round button for each order, the one on show filled. */
-.card-dial {
+/* The group's sections, one under another. */
+.card-play {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* The points dial: its name, and at the end of the same line the button that keeps the order on
+   show; under them a small tile for each order, the one on show marked under its number. The
+   button comes after the tiles for the keyboard and a screen reader. */
+.card-dial {
+  --mark-at: var(--mark-below);
+  --mark-size: var(--mark-flat);
+
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
-  margin-bottom: 8px;
 }
 
 .card-dial-label {
-  flex: 1 1 auto;
-  padding-left: 4px;
+  order: -2;
+  grid-column: span 2;
+  padding-left: 10px;
   color: var(--ink-soft);
-  font-size: 0.9rem;
+  font-size: 0.8rem;
+  line-height: 1.3;
 }
 
-.card-more .card-dial-order {
+.card-keep {
+  order: -1;
+  grid-column: span 3;
+  justify-self: end;
+  padding: 4px 16px;
+}
+
+/* A row of the group: a glyph, a name, and a line under the name. */
+.card-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-color: transparent;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.card-row-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.card-row-line {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.card-keepsakes {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A switch at the end of its row: a thumb that slides, amber when it is on. */
+.card-switch {
+  position: relative;
   flex: none;
-  width: 44px;
-  padding: 0;
-  font-variant-numeric: tabular-nums;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  transition:
+    background-color var(--press-return) ease-out,
+    box-shadow var(--press-return) ease-out;
 }
 
-.card-dial-order[aria-pressed='true'],
-.card-twin[aria-pressed='true'] {
-  font-weight: 600;
+.card-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition:
+    translate var(--press-return) ease-out,
+    background-color var(--press-return) ease-out;
 }
 
-/* A last item alone in its row takes the whole row. */
-.card-more li:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+[aria-checked='true'] > .card-switch {
+  background: color-mix(in srgb, var(--amber) var(--on-fill), transparent);
+  box-shadow: inset 0 0 0 var(--on-outline) var(--amber);
+}
+
+[aria-checked='true'] > .card-switch::after {
+  translate: 16px 0;
+  background: var(--amber);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-switch,
+  .card-switch::after {
+    transition-duration: 0s;
+  }
 }
 
 /* The handle left when the card is swiped down; it brings the card back. */
@@ -1548,6 +1624,28 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
     gap: 2px;
   }
 
+  /* The narrow panel has room for three of the dial's tiles in a row, so the button that keeps an
+     order takes the place left beside the last two. The dial's name is left out there: with it
+     the two rows would not fit under the tallest label, and a pressed tile or the button would
+     be out of view. */
+  .card-dial {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .card-dial-label {
+    display: none;
+  }
+
+  .card-keep {
+    order: 0;
+    grid-column: span 1;
+    justify-self: stretch;
+    padding: 4px;
+    border-radius: 14px;
+    font-size: 0.8rem;
+  }
+
   /* On the narrow panel the words over the name keep clear of the sound switch. */
   .card-over {
     padding: 0 30px;
@@ -1600,6 +1698,11 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   .card-actions {
     grid-template-columns: repeat(4, 1fr);
     gap: 6px;
+  }
+
+  /* A shared flake's card has two actions: they share the row. */
+  .card-actions[data-shared='true'] {
+    grid-template-columns: 1fr 1fr;
   }
 
   .card-tile {
