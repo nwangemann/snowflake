@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
 import type { Place } from './core/drawing.ts';
 import { currentPaper, hasUserCuts, type TriedCut } from './core/history.ts';
+import { pickOf } from './core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
@@ -24,7 +25,7 @@ import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
-import { attachMuteKey, attachSoundPrepare, sound } from './ui/sound.ts';
+import { attachMuteKey, attachSoundPrepare, BELL_CHIMES, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
 import {
   ARRIVAL_LINE,
@@ -345,7 +346,12 @@ export function App() {
     const stopRevealFeed = driver ? view.onReveal(driver.onReveal) : () => {};
     const stopPoseFeed = driver ? view.onPose(driver.onPose) : () => {};
     const stopSnowfall = driver && fixture === null ? connectSnowfall(driver, view) : () => {};
-    const stopSoundFeed = view.onReveal(sound.cue);
+    // The bell is the flake's own: the sound layer learns which as the flake starts to open.
+    const stopSoundFeed = view.onReveal((event) => {
+      if (event.type === 'cue' && event.cue.type === 'hush')
+        sound.setChime(pickOf(store().history.doc, BELL_CHIMES.length, 'second'));
+      sound.cue(event);
+    });
     const stopMuteKey = attachMuteKey();
     const stopSoundPrepare = attachSoundPrepare();
     exposeDebug('sound', sound);

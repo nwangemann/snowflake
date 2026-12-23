@@ -61,4 +61,6 @@
 
 A soft snip for each cut, the same sound turned round and quieter for Undo and a quieter snip for Redo, a tick when a stroke, stamp or pattern cuts nothing, and for the unfold a low chime, a swish and a settle at each fold, and a small bell when the flake is open. It is quiet and starts after your first action. The speaker button beside the menu (top right on a wide screen or a phone on its side), the same button at the foot of the menu and the `M` key turn it off and on; the choice is remembered on this device. The button shows sound waves when sound is on and a cross when it is off. When the unfold is skipped, or motion is reduced, only the bell sounds. Undo or Redo held down sounds once, as it starts.
 
+The bell is the snowflake's own: three rising notes out of one gentle scale of five, chosen by the snowflake itself, so there are ten bells that all belong together. The same snowflake always rings the same bell, on any device and from its link.
+
 Where the browser can vibrate the device (Android), a cut, Undo, Redo and Unfold also give a very light tick in the hand. Turning the sound off turns it off too.

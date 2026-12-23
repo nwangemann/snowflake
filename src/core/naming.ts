@@ -6,6 +6,9 @@
 // 1 + h2 % 99999. When the adjective and the noun come out the same word, the
 // next noun in the list is taken. Both lists are a file format: changing one
 // renames every flake.
+//
+// A flake also carries picks among a few things (`pickOf`): the first from the
+// first hash, the second from the second, so the two do not go together.
 
 import { documentBytes } from './codec.ts';
 import type { FlakeDocument } from './document.ts';
@@ -153,9 +156,17 @@ export function documentId(doc: FlakeDocument): string {
   return `${h1}-${h2}-${bytes.length.toString(16)}`;
 }
 
-/** Which of `count` things a document carries, 0 to count − 1: always the same one. */
-export function pickOf(doc: FlakeDocument, count: number): number {
-  return (fnv1a(documentBytes(doc), NAMING.seeds[0]) >>> NAMING.pickShift) % count;
+/**
+ * Which of `count` things a document carries, 0 to count − 1: always the same one. The `second`
+ * pick is read from the other hash, so it does not follow the first.
+ */
+export function pickOf(
+  doc: FlakeDocument,
+  count: number,
+  which: 'first' | 'second' = 'first',
+): number {
+  const seed = NAMING.seeds[which === 'first' ? 0 : 1];
+  return (fnv1a(documentBytes(doc), seed) >>> NAMING.pickShift) % count;
 }
 
 /** The name and number of a document. */

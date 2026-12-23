@@ -11,6 +11,9 @@
 //   timers of their own. Cues that arrive together (a skip, or the reduced-motion reveal, which
 //   publishes them all at one frame) would pile their sounds up, so a batch plays only the voice
 //   of its last cue: the Present bell.
+// - The bell is the open flake's own: its three notes are one of the ten rising threes of a
+//   five-note scale (`BELL_CHIMES`), told to the layer as the flake starts to open (`setChime`).
+//   The same flake always rings the same; no flake rings a note outside the scale.
 // - The tick (`tick`) is the one thing here that is felt, not heard: a short vibration where the
 //   browser has one, behind the same switch.
 // - Mute ramps the master gain to 0 over `MUTE_RAMP_S` and is kept in localStorage.
@@ -52,7 +55,12 @@ export const VOICE = {
   settle: { hz: 160, seconds: 0.08, level: 0.4, attack: 0.004 },
   chime: { hz: 392, fifthHz: 588, fifthDb: -8, attack: 0.02, seconds: 1.6, level: 0.6 },
   bell: {
-    hz: [523, 659, 784],
+    /** One gentle scale, low to high: C, D, E, G and A (C major pentatonic from C5). */
+    scale: [523, 587, 659, 784, 880],
+    /** How many of its notes a bell rings, always rising. */
+    notes: 3,
+    /** The bell before any flake has opened: C, E, G. */
+    plain: [0, 2, 3],
     gapSeconds: 0.11,
     partial: 2.76,
     partialDb: -14,
@@ -192,19 +200,47 @@ const chime: Voice = (ctx, out, at) => {
   tone(ctx, fifthHz, at, seconds, fifth);
 };
 
-const bell: Voice = (ctx, out, at) => {
-  const { hz, gapSeconds, partial, partialDb, seconds, level, attack } = VOICE.bell;
-  hz.forEach((note, index) => {
-    const start = at + index * gapSeconds;
-    const gain = envelope(ctx, start, level, attack, seconds, 'exponential');
-    gain.connect(out);
-    tone(ctx, note, start, seconds, gain);
-    const upper = ctx.createGain();
-    upper.gain.value = dbToGain(partialDb);
-    upper.connect(gain);
-    tone(ctx, note * partial, start, seconds, upper);
-  });
-};
+/** Every way to pick `count` of the places 0 to `of` − 1 in rising order, lowest first. */
+function risingSets(of: number, count: number, from = 0): number[][] {
+  if (count === 0) return [[]];
+  const sets: number[][] = [];
+  for (let first = from; first <= of - count; first++)
+    for (const rest of risingSets(of, count - 1, first + 1)) sets.push([first, ...rest]);
+  return sets;
+}
+
+/**
+ * The bells there are: every rising three of the scale's notes, as places in `VOICE.bell.scale`.
+ * A flake rings the one its hash picks, so the order of this list is a file format.
+ */
+export const BELL_CHIMES: readonly (readonly number[])[] = risingSets(
+  VOICE.bell.scale.length,
+  VOICE.bell.notes,
+);
+
+/** The place of the plain bell (C, E, G) among `BELL_CHIMES`. */
+export const PLAIN_CHIME = BELL_CHIMES.findIndex((set) => set.join() === VOICE.bell.plain.join());
+
+/** The bell that rings the notes of `BELL_CHIMES[which]` (the plain one for a number outside it). */
+export function bellOf(which: number): Voice {
+  const places = BELL_CHIMES[which] ?? VOICE.bell.plain;
+  return (ctx, out, at) => {
+    const { scale, gapSeconds, partial, partialDb, seconds, level, attack } = VOICE.bell;
+    places.forEach((place, index) => {
+      const note = scale[place]!;
+      const start = at + index * gapSeconds;
+      const gain = envelope(ctx, start, level, attack, seconds, 'exponential');
+      gain.connect(out);
+      tone(ctx, note, start, seconds, gain);
+      const upper = ctx.createGain();
+      upper.gain.value = dbToGain(partialDb);
+      upper.connect(gain);
+      tone(ctx, note * partial, start, seconds, upper);
+    });
+  };
+}
+
+const bell = bellOf(PLAIN_CHIME);
 
 /** The voices by name. */
 export const VOICES = { snip, undo, redo, noCut, swish, settle, chime, bell } as const;
@@ -226,7 +262,7 @@ export function voiceLength(name: VoiceName): number {
     case 'chime':
       return VOICE.chime.seconds;
     case 'bell':
-      return VOICE.bell.seconds + VOICE.bell.gapSeconds * (VOICE.bell.hz.length - 1);
+      return VOICE.bell.seconds + VOICE.bell.gapSeconds * (VOICE.bell.notes - 1);
   }
 }
 
@@ -305,6 +341,8 @@ export interface Sound {
   noCut: () => void;
   /** The reveal passed a cue; cues arriving together play only the last one's voice. */
   cue: (event: RevealEvent) => void;
+  /** Which of `BELL_CHIMES` the bell rings from now on: the flake that is opening's own. */
+  setChime: (which: number) => void;
   muted: () => boolean;
   setMuted: (muted: boolean) => void;
   toggle: () => void;
@@ -322,6 +360,7 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
   let noise: AudioBuffer | null = null;
   const listeners = new Set<() => void>();
   let batch: RevealEvent[] = [];
+  let ring = PLAIN_CHIME;
 
   const ramp = (): void => {
     if (!ctx || !master) return;
@@ -353,7 +392,10 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
     if (muted) return;
     const context = ensure();
     if (!context || !master || !noise) return;
-    for (const name of names) VOICES[name](context, master, context.currentTime, noise);
+    for (const name of names) {
+      const voice = name === 'bell' ? bellOf(ring) : VOICES[name];
+      voice(context, master, context.currentTime, noise);
+    }
   };
 
   const flush = (): void => {
@@ -394,6 +436,9 @@ export function createSound(deps: SoundDeps = browserDeps()): Sound {
       if (event.type !== 'cue') return;
       batch.push(event);
       if (batch.length === 1) queueMicrotask(flush);
+    },
+    setChime: (next) => {
+      ring = next;
     },
     muted: () => muted,
     setMuted,

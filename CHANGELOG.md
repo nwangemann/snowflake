@@ -10,6 +10,7 @@
 - A snowflake keeps its number for good: "Your 5th snowflake" is still the 5th after another one is deleted, and the number of a deleted snowflake is not used again. Another number of points saved with Save this one no longer takes a number, so the next new snowflake does not skip one.
 - Deleting a folded paper that had been unfolded in another tab meanwhile no longer offers an Undo that would put the folded paper back over that snowflake.
 - Your snowflake falls in its own snow: small copies of it drift behind the open snowflake, and the burst of snow as it lifts is made of them. With reduced motion the copies stand still.
+- Each snowflake has its own bell: the three notes that ring when it opens are chosen by the snowflake from one gentle scale, and the same snowflake always rings the same.
 - The open snowflake's card is a proper label: which of your snowflakes it is, its name set large beside a small seal of its own outline, its number and date, how many points, cuts and windows it has, and a line of its own that it always keeps. The name sets in letter by letter with the bell.
 - A saved picture or wallpaper carries the same label as the card: the snowflake's name in the serif, and its number in small capitals.
 - The menu fades in and out, and the picture on the tile you press folds up and lands on the table as the new sheet. With reduced motion everything is simply there.
