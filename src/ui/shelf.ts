@@ -88,8 +88,8 @@ async function pictureFolded(paper: ShelfFlake, known: History | null): Promise<
  * Keeps each flake once its reveal has ended. A sheet with nothing cut but its starting shape, a flake opened from a link or from
  * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
  * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
- * when the stage is about to show another paper (another order dialled, a new sheet), which is
- * why this listens to the store before the conductor does.
+ * when the stage is about to show another paper (another order dialed, an earlier step of the
+ * flake, a new sheet), which is why this listens to the store before the conductor does.
  *
  * Each paper put away folded that has no picture gets one, SHELF.pictureDelayMs after it is seen
  * on the shelf, so the drawing shares no frame with the new sheet's arrival. Each record is tried
@@ -126,7 +126,11 @@ export function connectShelf(snapshot: Snapshot): () => void {
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.shelf !== prev.shelf) drawFolded(state.shelf, state.discarded);
     // The stage still shows the waiting flake's paper while this runs: draw it before it goes.
-    if (waiting && (state.history !== waiting.history || state.variant !== null)) keep();
+    if (
+      waiting &&
+      (state.history !== waiting.history || state.variant !== null || state.step !== null)
+    )
+      keep();
     if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
     const { history } = state;
     if (!hasUserCuts(history)) return;

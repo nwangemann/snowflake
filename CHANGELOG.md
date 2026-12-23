@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- How it grew: the open snowflake's card has a row of dots, one for each of your cuts. Touch one, or move the pointer along the row, and the snowflake shows as it was after that cut; let go and it is finished again. The arrow keys step through the cuts too. Nothing saved or shared changes.
 - A link is now held to the work it takes to open, not only to its number of cuts. A snowflake with too much in it for a link gets "Too detailed to fit in a link." from Share, and a link that holds too much is turned away at once with "That snowflake was too detailed to open.", leaving your own paper as it was. Only a very heavily worked snowflake meets the limit: one with two dozen or more of the largest, densest pattern patches, for example.
 - The menu's width follows the window: it grows smoothly from a phone's sheet to the desktop's panel, pictures included, instead of changing size at one width. On a tablet or a desktop the paper on the table steps aside while the menu is open, so the menu no longer covers it in a small window.
 - Save this one, under Points on the card, makes the snowflake on show your paper as well as saving it: Keep cutting then folds up the snowflake you see, not the one you dialed from. "Now cutting the 8-point one." offers Undo, which brings the paper you had back with all its cuts; it was saved when you unfolded it. "Saved." is now said once the browser has saved the snowflake, not before.

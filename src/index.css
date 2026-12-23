@@ -1284,6 +1284,75 @@ button[data-quiet]:focus-visible {
   flex: none;
 }
 
+/* How it grew: one slider drawn as a row of dots, a finger high, under a small caption. Its
+   height never changes, so nothing under it moves while a step is on show. It is the first thing
+   in the scrolling part: a phone's sheet keeps its height, and the group's title is scrolled to. */
+.card-steps {
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.card-steps:focus-visible {
+  outline: var(--ring-width) solid transparent;
+  outline-offset: var(--ring-offset);
+  box-shadow: var(--ring-drawn);
+}
+
+.card-steps-caption {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card-steps[data-held='true'] .card-steps-caption {
+  color: var(--ink);
+}
+
+.card-steps-track {
+  display: flex;
+}
+
+/* Each dot has a place up to 24 px wide; forty cuts' worth still fit the narrow panel. */
+.card-step {
+  flex: 0 1 24px;
+  min-width: 0;
+  height: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-step::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 26%, transparent);
+}
+
+.card-step[data-made='true']::before {
+  background: var(--ink);
+}
+
+.card-steps[data-held='true'] .card-step[data-on='true']::before {
+  width: 8px;
+  height: 8px;
+  background: var(--amber);
+}
+
 .card-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1679,6 +1748,16 @@ button[data-quiet]:focus-visible {
     font-size: 0.72rem;
   }
 
+  /* The narrow panel: twenty-four dots still stand apart. */
+  .card-steps {
+    padding: 0 2px;
+  }
+
+  .card-step::before {
+    width: 5px;
+    height: 5px;
+  }
+
   .card-line {
     font-size: 0.8rem;
   }
@@ -1708,8 +1787,9 @@ button[data-quiet]:focus-visible {
     font-size: var(--name-tight);
   }
 
-  /* The four actions come before the facts here. */
-  .card-facts {
+  /* The four actions come before the facts here, and before the row of dots. */
+  .card-facts,
+  .card-steps {
     display: none;
   }
 

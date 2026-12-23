@@ -8,6 +8,8 @@
 // - While the flake is open, the paper on show is the dialled order if there is one, else the
 //   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
 //   Leaving the open flake with another order on show puts the store's paper back first.
+//   An earlier step of the flake (the card's row of dots) is shown the same way, from the papers
+//   the history holds, under its own shorter cross-fade.
 // - It shows or hides the open flake's twin as the store's flag changes, under a short
 //   cross-fade, and before a fold-back starts.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
@@ -22,9 +24,16 @@ import type { Region } from '../core/paper.ts';
 import { startingShape } from '../core/shapes.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
-import { useStore, type AppState, type Mode, type ToolId } from '../state/store.ts';
+import {
+  selectShown,
+  selectShownPaper,
+  useStore,
+  type AppState,
+  type Mode,
+  type ToolId,
+} from '../state/store.ts';
 import { TWIN } from '../scene/layout.ts';
-import { DIAL, POINTS_FADE_MS } from './constants.ts';
+import { DIAL, POINTS_FADE_MS, STEPS } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
 import type { DragFocus, Tool } from './tools/tool.ts';
 
@@ -169,18 +178,21 @@ export function createConductor(deps: ConductorDeps): Conductor {
   };
 
   /**
-   * The open flake changing to another open flake: the dial turned, the dialled order kept or
-   * put back, or left behind by Keep cutting or New. True when the stage has been dealt with.
-   * A twin that goes or comes with it shares the one cross-fade; alone it has its own.
+   * The open flake changing to another open flake: the dial turned, the dialed order kept or
+   * put back, an earlier step of the flake shown or let go, or any of these left behind by Keep
+   * cutting or New. True when the stage has been dealt with. A twin that goes or comes with it
+   * shares the one cross-fade; alone it has its own.
    */
   const showOpenChange = (state: AppState, prev: AppState): boolean => {
     if (prev.mode !== 'present') return false;
-    const was = prev.variant ?? prev.history;
-    const now = state.variant ?? state.history;
+    const was = selectShown(prev);
+    const now = selectShown(state);
     const staying = state.mode === 'present';
-    const shown = was !== now && (staying || prev.variant !== null);
+    const paper = selectShownPaper(state);
+    const changed = was !== now || paper !== selectShownPaper(prev);
+    const shown = changed && (staying || prev.variant !== null || prev.step !== null);
     if (shown) {
-      stage.showOpen(currentPaper(now), now.plan, DIAL.fadeMs);
+      stage.showOpen(paper, now.plan, was === now ? STEPS.fadeMs : DIAL.fadeMs);
       if (staying) stage.beginPresent();
     }
     if (state.twin !== prev.twin) stage.setTwin(state.twin, shown ? 0 : TWIN.fadeMs);

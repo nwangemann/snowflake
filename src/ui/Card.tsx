@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { currentPaper, hasUserCuts } from '../core/history.ts';
-import { startingShape } from '../core/shapes.ts';
+import { startingShape, userCuts } from '../core/shapes.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import { countOf, useStore } from '../state/store.ts';
@@ -18,8 +18,10 @@ import {
   SHARE,
   SHARED_CARD,
   SHELF,
+  STEPS,
   TWIN_LABEL,
 } from './constants.ts';
+import { GrowthDots } from './GrowthDots.tsx';
 import {
   BackIcon,
   DeleteIcon,
@@ -131,6 +133,11 @@ function Row({
  * Keep cutting (it becomes the paper being cut), Delete, and Back to your paper. A flake on the
  * shelf shows the date it was first unfolded, any other today's.
  *
+ * How it grew (`GrowthDots`), on the visitor's own card from two cuts: a row of dots at the top of
+ * the scrolling part, one slider over the cuts, that shows the open flake as it was after each.
+ * The name, the number, the link, the pictures, the drawing and the template stay the finished
+ * flake's while a step shows.
+ *
  * "Play with it" is a titled disclosure on the visitor's own card, a list of sections; opened, it
  * is brought to the top of the scrolling part. First the points dial: the same cuts folded to each
  * offered order as five small `PointsTile`s in the flake's starting shape, the flake staying open.
@@ -157,6 +164,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const keepAsPaper = useStore((s) => s.keepAsPaper);
   const twin = useStore((s) => s.twin);
   const setTwin = useStore((s) => s.setTwin);
+  const step = useStore((s) => s.step);
+  const showStep = useStore((s) => s.showStep);
   const { doc } = history;
   const keepCutting = useStore((s) => s.keepCutting);
   const newSnowflake = useStore((s) => s.newSnowflake);
@@ -176,6 +185,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // The dial's tiles show the sheet the flake was cut from, at each order.
   const shape = useMemo(() => startingShape(work.doc), [work.doc]);
   const empty = !hasUserCuts(history);
+  const cuts = useMemo(() => userCuts(doc), [doc]);
   const title = useMemo(() => nameOf(doc), [doc]);
   const id = useMemo(() => documentId(doc), [doc]);
   const shelf = useStore((s) => s.shelf);
@@ -251,6 +261,8 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const save = async (size: PictureSize) => {
     if (saving.current) return;
     saving.current = true;
+    // A picture is of the finished flake, whatever step the dots show.
+    showStep(null);
     try {
       const outcome = await savePicture(snapshot, size, title.name, title.label, twin);
       if (outcome === 'failed') setMessage({ text: PICTURE.failed });
@@ -299,6 +311,7 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // shown; "Saved." waits for storage to answer, and is not said to a card that has closed.
   const keepThisOne = () => {
     if (!dialled || onShelf) return;
+    showStep(null);
     const saved = keeps ? keepShown(snapshot, doc) : Promise.resolve(false);
     keepAsPaper();
     void saved.then((ok) => {
@@ -370,6 +383,9 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
           )}
         </div>
         <div ref={body} className="card-body">
+          {!shared && !fromShelf && cuts >= STEPS.fromCuts && (
+            <GrowthDots cuts={cuts} step={step} />
+          )}
           {shared ? (
             <div className="card-actions" data-shared="true">
               <Tile

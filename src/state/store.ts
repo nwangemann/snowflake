@@ -22,6 +22,8 @@
 // new sheet.
 // The twin (`twin`) is a view too: one flag for the open flake, off again whenever a flake opens
 // or is left, so nothing saved, kept or shared carries it.
+// So is the step on show (`step`): the open flake as it was after one of the visitor's earlier
+// cuts, read from the papers the history already holds. It is cleared with the dial's order.
 
 import { create } from 'zustand';
 import { decodeLink } from '../core/codec.ts';
@@ -190,6 +192,13 @@ export interface AppState {
    * Present only in `present` with origin `work`.
    */
   variant: History | null;
+  /**
+   * How many of the visitor's own cuts the open flake is shown with, while an earlier moment of
+   * it is looked at; null when it shows finished. A view only, as `variant` is: never saved, cut
+   * or shared, present only in `present` with origin `work`, and null again once the flake is left
+   * or another order is dialed.
+   */
+  step: number | null;
   /** What the dial has worked out for the open flake. */
   orders: Orders | null;
   /**
@@ -254,6 +263,11 @@ export interface AppState {
   showOrder: (n: SymmetryOrder) => Promise<void>;
   /** Shows or hides the open flake's twin (the visitor's own open flake only). */
   setTwin: (on: boolean) => void;
+  /**
+   * Shows the visitor's open flake as it was after `cuts` of their own cuts; null, or the count of
+   * all of them, shows it finished. Changes nothing that is saved.
+   */
+  showStep: (cuts: number | null) => void;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
@@ -406,11 +420,11 @@ async function orderOf(source: History, n: SymmetryOrder): Promise<History | nul
 
 /**
  * Leaving the open flake ends its views: whatever the dial shows, any order still on its way,
- * and the twin.
+ * an earlier step of the flake, and the twin.
  */
-function dialOff(): Pick<AppState, 'variant' | 'twin'> {
+function dialOff(): Pick<AppState, 'variant' | 'twin' | 'step'> {
   dialRequest += 1;
-  return { variant: null, twin: false };
+  return { variant: null, twin: false, step: null };
 }
 
 export const useStore = create<AppState>()((set, get) => ({
@@ -431,6 +445,7 @@ export const useStore = create<AppState>()((set, get) => ({
   surpriseMisses: 0,
   history: newHistory(DEFAULT_ORDER),
   variant: null,
+  step: null,
   orders: null,
   twin: false,
   origin: 'work',
@@ -484,11 +499,19 @@ export const useStore = create<AppState>()((set, get) => ({
     const mine = dialRequest;
     const made = n === source.doc.n ? null : await orderOf(source, n);
     if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return;
-    if (n === source.doc.n) set({ variant: null });
-    else if (made) set({ variant: made });
+    // Another order starts from its finished flake.
+    if (n === source.doc.n) set({ variant: null, step: null });
+    else if (made) set({ variant: made, step: null });
   },
   setTwin: (on) => {
     if (dialOpen(get())) set({ twin: on });
+  },
+  showStep: (cuts) => {
+    const state = get();
+    if (!dialOpen(state)) return;
+    const all = userCuts((state.variant ?? state.history).doc);
+    const step = cuts === null || !(cuts < all) ? null : Math.max(1, Math.round(cuts));
+    if (step !== state.step) set({ step });
   },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
@@ -554,6 +577,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set({
       history: after,
       variant: null,
+      step: null,
       // They were worked out for the paper that leaves.
       orders: null,
       discarded: replacing('kept', before, after, offer),
@@ -820,6 +844,20 @@ const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.histor
  * of them, so Undo never turns a round or pointed sheet plain. Bringing the old paper back is one
  * step, whatever that sheet holds.
  */
+/** The flake on show while it is open: the dialed order if there is one, else the work. */
+export const selectShown = (s: AppState): History => s.variant ?? s.history;
+
+/**
+ * The paper the open flake shows: the flake on show after `step` of the visitor's own cuts, or
+ * finished. A starting shape is the sheet, so it comes before the first of them.
+ */
+export const selectShownPaper = (s: AppState): Region => {
+  const shown = selectShown(s);
+  const all = shown.doc.cuts.length;
+  const at = s.step === null ? all : Math.min(all, all - userCuts(shown.doc) + s.step);
+  return shown.papers[at]!;
+};
+
 export const selectUndoSteps = (s: AppState): number =>
   undoBringsBack(s) ? 1 : userCuts(s.history.doc);
 export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
