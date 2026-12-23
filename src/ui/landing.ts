@@ -7,7 +7,7 @@ import type { Vec2 } from '../core/symmetry.ts';
 import { DRAWING, placing, type Place } from '../core/drawing.ts';
 import { motion } from '../design/tokens.ts';
 import { OPEN_SPIN } from '../scene/layout.ts';
-import { LANDING, POINTS_FADE_MS, POINTS_TILE } from './constants.ts';
+import { LANDING, POINTS_FADE_MS } from './constants.ts';
 import { FOLDED } from './fan.ts';
 import { reducedMotion } from './reducedMotion.ts';
 
@@ -32,17 +32,6 @@ const transformOf = ({ at, turn, scale }: Lie): string =>
 /** `turn` as the same direction within half a turn of `from`. */
 const nearest = (turn: number, from: number): number =>
   turn - Math.round((turn - from) / (2 * Math.PI)) * 2 * Math.PI;
-
-/**
- * The creases' width in paper units as the picture grows, so that they stay as thin on the screen.
- * (`non-scaling-stroke` would do it, but at this size a layer seen edge-on as it turns over then
- * stops the browser's drawing for seconds.)
- */
-const creaseWidths = (from: number, to: number): number[] =>
-  Array.from({ length: LANDING.creaseSteps + 1 }, (_, i) => {
-    const scale = from + ((to - from) * i) / LANDING.creaseSteps;
-    return POINTS_TILE.creasePx / scale;
-  });
 
 /**
  * Takes the picture in `host` as it looks now. The function returned lands it where the table holds
@@ -73,6 +62,10 @@ export function liftPicture(host: Element): (table: Place | null) => void {
     flight.setAttribute('popover', 'manual');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const copy = sheet.cloneNode(true) as SVGGElement;
+    // The copy flies without the creases: stroking every layer as it turns over costs late frames,
+    // even for as long as a short fade of them would take.
+    copy.setAttribute('stroke', 'none');
+    copy.removeAttribute('stroke-width');
     svg.append(copy);
     flight.append(svg);
     app.append(flight);
@@ -81,7 +74,6 @@ export function liftPicture(host: Element): (table: Place | null) => void {
     const timing = { duration: POINTS_FADE_MS, easing: LANDING.ease, fill: 'forwards' } as const;
     const folding = { duration: motion.foldMs, easing: 'ease-in-out', fill: 'forwards' } as const;
     copy.animate({ transform: [transformOf(from), transformOf(to)] }, timing);
-    copy.animate({ strokeWidth: creaseWidths(from.scale, to.scale) }, timing);
     [...copy.children].forEach((layer, k, all) => {
       const fold = layer.animate({ transform: [layers[k]!, FOLDED] }, folding);
       // Folded, the layers lie exactly on each other: only the top one is still worth drawing.

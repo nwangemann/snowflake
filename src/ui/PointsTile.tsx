@@ -16,16 +16,30 @@ const AT_REST = (() => {
 
 /**
  * One number of points as a button: the uncut sheet of that order and shape, unfolded, with its
- * creases showing, over the number. The picture folds up and fans out again under the mouse and on
- * keyboard focus (`playFan`); under reduced motion the folded wedge sits in the corner instead.
- * `now` marks the order in use, and `action` says what a press does, for the button's name. The
- * picture is `size` pixels a side; without one the style sheet sizes it by the screen
- * (`TILE_VARS`), and the drawing scales to whichever it is.
+ * creases showing, over the number. It is the same tile wherever a number of points is chosen, so
+ * the same picture means the same thing in each place.
+ *
+ * The picture is `size` pixels a side; without one the style sheet sizes it by the screen
+ * (`TILE_VARS`), and the drawing scales to whichever it is. At `POINTS_TILE.bare` pixels or under
+ * the tile is the picture and the number alone, with none of the words.
+ *
+ * `now` marks the order in use where the tiles start something (`aria-current`). Where they are a
+ * choice among shown things, `pressed` says which is on show (`aria-pressed`, and then `now` is not
+ * said). `disabled` dims an order that cannot be offered: the tile stays focusable and is still
+ * pressed, so its owner can say why.
+ *
+ * The picture folds up and fans out again under the mouse and on keyboard focus (`playFan`), and
+ * under reduced motion the folded wedge sits in the corner instead; `fan={false}` leaves both out,
+ * for a place where something else is already moving. `action` says what a press does and ends
+ * the button's name.
  */
 export function PointsTile({
   n,
   shape,
-  now,
+  now = false,
+  pressed,
+  disabled = false,
+  fan = true,
   action,
   size,
   onPress,
@@ -33,8 +47,15 @@ export function PointsTile({
 }: {
   n: SymmetryOrder;
   shape: StartingShape;
-  now: boolean;
-  action: string;
+  now?: boolean | undefined;
+  /** Whether this order is the one on show, where the tiles are a choice. */
+  pressed?: boolean | undefined;
+  /** An order that cannot be offered. */
+  disabled?: boolean | undefined;
+  /** Whether the picture folds and fans under the mouse and on focus. */
+  fan?: boolean | undefined;
+  /** What a press does, to end the button's name; without it the name is the number of points. */
+  action?: string | undefined;
   /** The side of the picture in pixels, where the screen's size is not to decide it. */
   size?: number | undefined;
   /** Given the button itself. */
@@ -53,17 +74,24 @@ export function PointsTile({
   const { corner } = POINTS_TILE;
   const side = size ?? POINTS_TILE.picture;
   const sized = size === undefined ? undefined : ({ '--tile-size': `${size}px` } as CSSProperties);
+  const bare = size !== undefined && size <= POINTS_TILE.bare;
+  const name = [`${n} points`, !bare && classic && 'classic', action].filter(Boolean).join(', ');
   return (
     <button
       ref={ref}
       type="button"
       className="control points-tile"
       style={sized}
-      aria-label={`${n} points${classic ? ', classic' : ''}, ${action}`}
-      aria-current={now || undefined}
-      onPointerEnter={(event) => event.pointerType === 'mouse' && playFan(event.currentTarget)}
+      data-bare={bare ? '' : undefined}
+      aria-label={name}
+      aria-current={(pressed === undefined && now) || undefined}
+      aria-pressed={pressed}
+      aria-disabled={disabled || undefined}
+      onPointerEnter={(event) =>
+        fan && event.pointerType === 'mouse' && playFan(event.currentTarget)
+      }
       onFocus={(event) =>
-        event.currentTarget.matches(':focus-visible') && playFan(event.currentTarget)
+        fan && event.currentTarget.matches(':focus-visible') && playFan(event.currentTarget)
       }
       onClick={(event) => onPress(event.currentTarget)}
     >
@@ -86,19 +114,21 @@ export function PointsTile({
           ))}
         </g>
       </svg>
-      <svg
-        className="points-tile-wedge"
-        width={corner.width}
-        height={corner.height}
-        viewBox={corner.viewBox}
-        aria-hidden="true"
-      >
-        <path d={wedge} transform={AT_REST} fill="currentColor" />
-      </svg>
-      {now && <span className="points-tile-now">now</span>}
+      {fan && (
+        <svg
+          className="points-tile-wedge"
+          width={corner.width}
+          height={corner.height}
+          viewBox={corner.viewBox}
+          aria-hidden="true"
+        >
+          <path d={wedge} transform={AT_REST} fill="currentColor" />
+        </svg>
+      )}
+      {now && pressed === undefined && !bare && <span className="points-tile-now">now</span>}
       <span className="points-tile-number">{n}</span>
-      <span className="points-tile-unit">points</span>
-      {classic && <span className="points-tile-note">classic</span>}
+      {!bare && <span className="points-tile-unit">points</span>}
+      {!bare && classic && <span className="points-tile-note">classic</span>}
     </button>
   );
 }

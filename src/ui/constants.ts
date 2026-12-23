@@ -107,12 +107,11 @@ export const POINTS_FADE_MS = 400;
 /**
  * The pressed tile's picture takes POINTS_FADE_MS to reach the table, folding up over the first
  * `motion.foldMs` while it is still small (`ease` holds it back at first), and starts to fade into the
- * new sheet at `fadeFrom` of that time. Its creases are thinned in `creaseSteps` steps as it grows.
+ * new sheet at `fadeFrom` of that time.
  */
 export const LANDING = {
   ease: 'cubic-bezier(0.7, 0, 0.3, 1)',
   fadeFrom: 0.6,
-  creaseSteps: 12,
 } as const;
 
 /** The order marked "classic" on its tile; the first sheet is folded to it. */
@@ -295,13 +294,15 @@ export const SHAPE_THUMB = { size: 18, stroke: 1.5, decimals: 3 } as const;
 
 /**
  * A points tile: the side of its picture in pixels, in the menu on a phone and on a wide screen, the
- * width of the creases in pixels, the decimals in the path, and the folded wedge in the corner under
- * reduced motion (its box is in paper units: the widest wedge, the 4-point one, as it stands with
- * its tip down).
+ * side at or under which a tile given its size shows the picture and the number alone, the width of
+ * the creases in pixels, the decimals in the path, and the folded wedge in the corner under reduced
+ * motion (its box is in paper units: the widest wedge, the 4-point one, as it stands with its tip
+ * down).
  */
 export const POINTS_TILE = {
   picture: 52,
   pictureWide: 76,
+  bare: 44,
   creasePx: 0.75,
   decimals: 3,
   corner: { width: 10, height: 17, viewBox: '-0.6 -1.03 0.63 1.06' },

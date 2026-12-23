@@ -808,6 +808,25 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   line-height: 1.1;
 }
 
+/* Small, where the tiles are a choice among things shown: the picture and the number alone, with no
+   room kept for "now", and room under the number for the mark of the one that is on. */
+.points-tile[data-bare] {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 4px 8px;
+}
+
+/* One that cannot be offered: its picture dims with its number, as a glyph does. */
+.points-tile[aria-disabled='true'] .points-tile-sheet {
+  opacity: var(--unavailable);
+}
+
+.points-tile[data-bare] .points-tile-number {
+  margin-top: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .points-tile-unit,
 .points-tile-note {
   color: var(--ink-soft);
