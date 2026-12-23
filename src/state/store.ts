@@ -15,7 +15,7 @@
 // close, without losing it. Such a record is never shown open: `openFlake` puts it back on the
 // table to be cut, and it leaves the shelf whenever its paper is on the table again.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
-// is held in `variant`, never in `history`, so nothing dialled is saved or cut, until Save this
+// is held in `variant`, never in `history`, so nothing dialed is saved or cut, until Save this
 // one: that puts it on the shelf beside the others (`keepBeside`), where it takes no entry's
 // place, and makes it the paper (`keepAsPaper`), so Keep cutting folds the flake that is shown.
 // The paper it displaces was unfolded, so it is saved already, and can be brought back as after a
@@ -367,6 +367,13 @@ export interface Orders {
  */
 const session = new Map<string, FlakeDocument>();
 
+/**
+ * The orders made the paper since the page opened (`keepAsPaper`), by shelf id, each with the
+ * number of the flake it is an order of. Its saved record says the same; this holds while the
+ * write is on its way, and when storage refused it, so the card's number never changes under it.
+ */
+const keptFrom = new Map<string, number | null>();
+
 /** True once the browser has been asked, since the page opened, to keep what is saved. */
 let protectAsked = false;
 
@@ -513,6 +520,11 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   keepOnShelf: async (doc, thumb) => {
     const id = documentId(doc);
+    // An order made the paper and unfolded again as it is: still an order, with no number.
+    if (keptFrom.has(id)) {
+      await get().keepBeside(doc, thumb, keptFrom.get(id));
+      return;
+    }
     const { name, number } = nameOf(doc);
     const replaces = carriesOn(doc, session);
     const flake = { id, doc, name, number, createdAt: Date.now(), thumb };
@@ -533,13 +545,11 @@ export const useStore = create<AppState>()((set, get) => ({
     return saved !== null;
   },
   keepAsPaper: () => {
-    const { history: before, variant: after, discarded: offer, shelf } = get();
+    const { history: before, variant: after, discarded: offer } = get();
     if (!dialOpen(get()) || !after) return;
-    // Its save is on its way: it is among the saved ones at once, with no picture yet, so the
-    // card's number does not change for the moment the write takes. The shelf is read again when
-    // the write has answered, which takes it out if storage refused.
-    const known = shelf?.some((flake) => flake.id === documentId(after.doc)) ?? true;
-    const record = known ? null : keptOrder(after.doc, null, selectKeptMark(get()));
+    // Its save is on its way and may be refused: its flake's number is noted here, so the card's
+    // number is the same before the write, after it, and without it.
+    keptFrom.set(documentId(after.doc), selectKeptMark(get()));
     dialRequest += 1;
     set({
       history: after,
@@ -547,7 +557,6 @@ export const useStore = create<AppState>()((set, get) => ({
       // They were worked out for the paper that leaves.
       orders: null,
       discarded: replacing('kept', before, after, offer),
-      ...(shelf && record ? { shelf: [record, ...shelf] } : {}),
     });
     // The paper that leaves was unfolded, so it is saved already and nothing is put away.
     shelve(before, after, offer);
@@ -834,7 +843,13 @@ export const countOf = (
   doc: FlakeDocument,
   shelf: readonly ShelfFlake[],
   highest: number,
-): number | null => ordinalOf(doc, shelf, carriesOn(doc, session), highest);
+): number | null => {
+  const id = documentId(doc);
+  // An order made the paper whose record is not there (yet): the number of its flake.
+  const from = keptFrom.get(id);
+  if (from !== undefined && !shelf.some((flake) => flake.id === id && !flake.folded)) return from;
+  return ordinalOf(doc, shelf, carriesOn(doc, session), highest);
+};
 
 /**
  * The number an order kept from the dial now would be marked with: that of the open flake it is an

@@ -62,7 +62,7 @@ async function open(): Promise<History> {
 }
 
 /** The dial is turned to `n` and that order is on show. */
-async function dialled(n: 8 | 12): Promise<History> {
+async function dialed(n: 8 | 12): Promise<History> {
   await s().showOrder(n);
   const { variant } = s();
   if (!variant) throw new Error(`no order at ${n} points`);
@@ -95,9 +95,9 @@ beforeEach(async () => {
 });
 
 describe('an order saved from the points dial', () => {
-  it('is the paper from then on: Keep cutting folds it, not the paper it was dialled from', async () => {
+  it('is the paper from then on: Keep cutting folds it, not the paper it was dialed from', async () => {
     const paper = await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     expect(s().history).toBe(paper);
     expect(await saveThisOne(order)).toBe(true);
     expect(s().mode).toBe('present');
@@ -117,7 +117,7 @@ describe('an order saved from the points dial', () => {
     ['the Undo button and keys', () => s().undo()],
   ] as const)('gives the old paper back with all its cuts by %s', async (_, back) => {
     const paper = await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     await saveThisOne(order);
     s().keepCutting();
     s().foldedBack();
@@ -142,7 +142,7 @@ describe('an order saved from the points dial', () => {
 
   it('lets the dial work from the new paper', async () => {
     const paper = await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     await saveThisOne(order);
     await s().showOrder(12);
     expect(s().history).toBe(order);
@@ -160,7 +160,7 @@ describe('an order saved from the points dial', () => {
 
   it('loses nothing when storage refuses the save: the order is the paper all the same', async () => {
     const paper = await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     disk.refuses = true;
     expect(await saveThisOne(order)).toBe(false);
     expect(s().history).toBe(order);
@@ -176,7 +176,7 @@ describe('an order saved from the points dial', () => {
   it('has no number of its own and shows that of the flake it came from, before and after the save', async () => {
     const paper = await open();
     expect(shown(paper.doc)).toBe(1);
-    const order = await dialled(12);
+    const order = await dialed(12);
     const saved = saveThisOne(order);
     expect(shown(order.doc)).toBe(1);
     await saved;
@@ -190,7 +190,7 @@ describe('an order saved from the points dial', () => {
 
   it('is marked with the number of its flake though Keep cutting came before the write', async () => {
     await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     const saved = saveThisOne(order);
     s().keepCutting();
     s().foldedBack();
@@ -199,9 +199,38 @@ describe('an order saved from the points dial', () => {
     expect(s().highest).toBe(1);
   });
 
+  it('keeps the number of its flake when storage refuses the save', async () => {
+    const paper = await open();
+    const order = await dialed(8);
+    disk.refuses = true;
+    expect(await saveThisOne(order)).toBe(false);
+    expect(record(order.doc)).toBeUndefined();
+    expect(shown(order.doc)).toBe(1);
+    expect(shown(paper.doc)).toBe(1);
+    // Unfolded again once storage answers, it is saved as the order it is, with no number.
+    disk.refuses = false;
+    await s().keepOnShelf(order.doc, null);
+    expect(record(order.doc)).toMatchObject({ variantOf: 1 });
+    expect(record(order.doc)?.ordinal).toBeUndefined();
+    expect(s().highest).toBe(1);
+    expect(shown(order.doc)).toBe(1);
+  });
+
+  it('is not among the saved ones until storage has answered', async () => {
+    await open();
+    const order = await dialed(8);
+    const saved = saveThisOne(order);
+    expect(s().history).toBe(order);
+    expect(s().shelf).toHaveLength(1);
+    expect(record(order.doc)).toBeUndefined();
+    await saved;
+    expect(s().shelf).toHaveLength(2);
+    expect(record(order.doc)).toMatchObject({ variantOf: 1 });
+  });
+
   it('comes back after a new sheet, and the first paper after it', async () => {
     const paper = await open();
-    const order = await dialled(8);
+    const order = await dialed(8);
     await saveThisOne(order);
     s().newSnowflake();
     s().foldedBack();
@@ -213,12 +242,12 @@ describe('an order saved from the points dial', () => {
     expect(s().history).toBe(paper);
   });
 
-  it('is not made the paper with no order dialled, or once the flake has been left', async () => {
+  it('is not made the paper with no order dialed, or once the flake has been left', async () => {
     const paper = await open();
     s().keepAsPaper();
     expect(s().history).toBe(paper);
     expect(s().discarded).toBeNull();
-    const order = await dialled(8);
+    const order = await dialed(8);
     useStore.setState({ mode: 'cutting' });
     s().keepAsPaper();
     expect(s().history).toBe(paper);
