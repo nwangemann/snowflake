@@ -173,8 +173,11 @@ const windowed: CutSource[] = [
   },
   { tool: 'stamp', placement: { ...starPlace(0.1), x: 0.78, y: 0.16 }, keep: 0 },
 ];
-/** The styles the link fixtures wear: the four the format began with. */
-const FIXTURE_STYLES: readonly DecorStyle[] = ['beads', 'scallops', 'echo', 'graded'];
+/**
+ * The styles whose numbers are still free to change: no link fixture wears one, so no paper of
+ * theirs is held fast. Every other style is worn by a fixture.
+ */
+const FREE_STYLES: readonly string[] = ['pinking', 'waves', 'fringe', 'picots', 'deckle'];
 /** The edge treatments: each reshapes the rim, so one paper wears one of them at a time. */
 const EDGES = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
 /** The styles one paper wears together: every border and fill, and the one edge treatment. */
@@ -614,7 +617,13 @@ describe('codec', () => {
       }
       // every decoration style, every place one goes and every lattice, and one kept to patches
       const worn = all.flatMap((s) => (s.tool === 'decor' ? [s.spec] : []));
-      for (const style of FIXTURE_STYLES) expect(worn.some((d) => d.style === style)).toBe(true);
+      // a style is worn by a fixture or named as still free to change: one of the two, never both
+      for (const style of DECOR_STYLES) {
+        const pinned = worn.some((d) => d.style === style);
+        expect(pinned, style).toBe(!FREE_STYLES.includes(style));
+      }
+      for (const style of FREE_STYLES)
+        expect((DECOR_STYLES as readonly string[]).includes(style), style).toBe(true);
       for (const place of DECOR_PLACES) expect(worn.some((d) => d.where === place)).toBe(true);
       for (const lattice of DECOR_LATTICES)
         expect(worn.some((d) => d.lattice === lattice)).toBe(true);

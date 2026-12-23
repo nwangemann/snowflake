@@ -1649,7 +1649,7 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
       if (!oneBay(outside, x, y, reach + numbers.bridge, chord, facing)) continue;
       const unit = unitOf(at, r);
       // The unit in every other wedge. At an end of a stretch that runs from fold to fold, a
-      // tiling unit meets its own mirror image on the fold as it meets its neighbour.
+      // tiling unit meets its own mirror image on the fold as it meets its neighbor.
       const others: Unit[] = [];
       let free = true;
       for (let k = 1; k < images.length && free; k++) {
