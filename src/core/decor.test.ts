@@ -10,9 +10,25 @@ import {
 } from './decor.ts';
 import { QUANT, quantise, type CutSource } from './document.ts';
 import { currentPaper, newHistory, tryCut, type History } from './history.ts';
-import { applyCut, joined, regionArea, sheetRegion, type Region } from './paper.ts';
+import {
+  GRID,
+  applyCut,
+  containsPoint,
+  joined,
+  regionArea,
+  sheetRegion,
+  toRegion,
+  type Region,
+} from './paper.ts';
 import { PATTERN } from './patterns.ts';
-import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
+import { STARTING_SHAPES } from './shapes.ts';
+import {
+  flatSymmetry,
+  foldPlan,
+  type FoldPlan,
+  type SymmetryOrder,
+  type Vec2,
+} from './symmetry.ts';
 
 const TAU = Math.PI * 2;
 const circle = (x: number, y: number, r: number, n = 24): Vec2[] =>
@@ -44,6 +60,35 @@ function cutByHand(n: SymmetryOrder): { plan: FoldPlan; paper: Region } {
 }
 
 const RANK = { whole: 2, pairs: 1, loose: 0 } as const;
+const ORDERS = [3, 4, 5, 6, 8, 12] as const;
+
+/** The round sheet with its rim cut into a comb of thin fingers. */
+function comb(n: SymmetryOrder): { plan: FoldPlan; paper: Region } {
+  const plan = foldPlan(n);
+  const w = plan.omega;
+  const fingers = Math.max(2, Math.round(w / 0.09));
+  const half = 0.012 / 0.62;
+  const slots = Array.from({ length: fingers }, (_, i): Vec2[] => {
+    const mid = (w * (i + 0.5)) / fingers;
+    return [on(2, mid - half), on(2, mid + half), on(0.62, mid + half), on(0.62, mid - half)];
+  });
+  const sheet = currentPaper(newHistory(n, 'round'));
+  return { plan, paper: applyCut(plan, sheet, toRegion(slots)).paper };
+}
+
+/** The middles of a decoration's holes as they lie on the open flake, in paper units. */
+function unfolded(plan: FoldPlan, removal: Region): Vec2[] {
+  const out: Vec2[] = [];
+  for (const ring of removal) {
+    const x = ring.reduce((sum, p) => sum + p.x, 0) / ring.length / GRID;
+    const y = ring.reduce((sum, p) => sum + p.y, 0) / ring.length / GRID;
+    for (let k = 0; k < plan.layers; k++) {
+      const [a, b, c, d] = flatSymmetry(plan, k);
+      out.push([a * x + c * y, b * x + d * y]);
+    }
+  }
+  return out;
+}
 
 /** Every style at every place it offers, at its usual numbers and at both ends of each. */
 function everyAsk(): DecorSpec[] {
@@ -83,11 +128,159 @@ describe('decorations', () => {
         expect(RANK[joined(plan, after.paper)]).toBeGreaterThanOrEqual(RANK[joined(plan, paper)]);
         const share = (regionArea(paper) - regionArea(after.paper)) / sheet;
         const cap = DECOR_STYLE[ask.style].shelf === 'edges' ? DECOR.edgeCap : DECOR.cap;
-        // The clean-up after a cut may take a sliver more than the holes themselves.
-        expect(share).toBeLessThan(cap + 0.004);
+        expect(share).toBeLessThanOrEqual(cap);
       }
     }
     expect(cut).toBeGreaterThan(40);
+  });
+
+  it('measures an edge treatment by what cutting it takes, the clean-up included', () => {
+    const { plan, paper } = comb(12);
+    const sheet = regionArea(sheetRegion(plan));
+    let cut = 0;
+    for (const depth of DECOR_STYLE.scallops.depth)
+      for (const amount of [0, 0.5, 1]) {
+        const made = decorate(plan, paper, { style: 'scallops', where: 'rim', amount, depth });
+        if (made.removal.length === 0) continue;
+        cut++;
+        const after = applyCut(plan, paper, made.removal);
+        expect((regionArea(paper) - regionArea(after.paper)) / sheet).toBeLessThanOrEqual(
+          DECOR.edgeCap,
+        );
+      }
+    expect(cut).toBeGreaterThan(3);
+  });
+
+  it('lays a fill that runs on across both folds at every number of points', () => {
+    for (const n of ORDERS)
+      for (const lattice of ['honeycomb', 'dots'] as const) {
+        const plan = foldPlan(n);
+        const amount = DECOR_STYLE.graded.amount;
+        const made = decorate(plan, sheetRegion(plan), {
+          style: 'graded',
+          where: 'open',
+          amount,
+          depth: 0,
+          lattice,
+        });
+        const spacing =
+          DECOR.graded.spacing[0] + (DECOR.graded.spacing[1] - DECOR.graded.spacing[0]) * amount;
+        const dots = unfolded(plan, made.removal);
+        // No row doubled at a fold: apart from a dot on a fold line meeting itself, no two dots
+        // of the open flake stand much nearer than the lattice puts them.
+        let nearest = Infinity;
+        for (let i = 0; i < dots.length; i++)
+          for (let j = i + 1; j < dots.length; j++) {
+            const d = Math.hypot(dots[i]![0] - dots[j]![0], dots[i]![1] - dots[j]![1]);
+            if (d > DECOR.bridge) nearest = Math.min(nearest, d);
+          }
+        expect(nearest).toBeGreaterThan(0.6 * spacing);
+        // No bare strip along a fold: every place on either fold line has a dot nearby.
+        for (const fold of [0, plan.omega])
+          for (let r = 0.2; r <= 0.6; r += 0.004) {
+            const [x, y] = on(r, fold);
+            let near = Infinity;
+            for (const dot of dots) near = Math.min(near, Math.hypot(dot[0] - x, dot[1] - y));
+            expect(near).toBeLessThan(0.85 * spacing);
+          }
+      }
+  });
+
+  it('keeps the honeycomb at six points and the square lattice at four', () => {
+    for (const [n, lattice, turns] of [
+      [6, 'honeycomb', 6],
+      [4, 'dots', 4],
+    ] as const) {
+      const plan = foldPlan(n);
+      const made = decorate(plan, sheetRegion(plan), {
+        style: 'graded',
+        where: 'open',
+        amount: 1,
+        depth: 0,
+        lattice,
+      });
+      const spacing =
+        DECOR.graded.spacing[0] + (DECOR.graded.spacing[1] - DECOR.graded.spacing[0]) * made.amount;
+      // Every dot away from the rim has its ring of nearest neighbours at one spacing.
+      const dots = unfolded(plan, made.removal);
+      let inner = 0;
+      for (const dot of dots) {
+        if (Math.hypot(dot[0], dot[1]) > 0.5) continue;
+        inner++;
+        const ring = new Set<number>();
+        for (const other of dots) {
+          const d = Math.hypot(other[0] - dot[0], other[1] - dot[1]);
+          if (d < DECOR.bridge || d > 1.2 * spacing) continue;
+          expect(Math.abs(d - spacing)).toBeLessThan(2 / DECOR.grid);
+          const turn = Math.atan2(other[1] - dot[1], other[0] - dot[0]) / TAU;
+          ring.add((Math.round(turn * 2 * turns) + 2 * turns) % (2 * turns));
+        }
+        expect(ring.size).toBe(turns);
+      }
+      expect(inner).toBeGreaterThan(100);
+    }
+  });
+
+  it('never rounds a row of a fill at the toss of a coin', () => {
+    // A row's count is its length in half steps, rounded: that length is never close to half way
+    // between two whole numbers, so every engine rounds it the same way.
+    for (const n of ORDERS)
+      for (const [row, along] of Object.values(DECOR.graded.lattices)) {
+        const halves = (2 * row * Math.tan(foldPlan(n).omega)) / along;
+        for (let k = 1; k * row * DECOR.graded.spacing[1] <= DECOR.graded.rows; k++) {
+          const part = k * halves - Math.floor(k * halves);
+          expect(Math.abs(part - 0.5)).toBeGreaterThan(1e-3);
+        }
+      }
+  });
+
+  it('bites the corner of the rim on a fold instead of leaving a sliver there', () => {
+    for (const n of [4, 5, 6, 8, 12] as const) {
+      const plan = foldPlan(n);
+      const paper = sheetRegion(plan);
+      const corner = plan.wedge[1]!;
+      const made = decorate(plan, paper, {
+        style: 'scallops',
+        where: 'rim',
+        amount: DECOR_STYLE.scallops.amount,
+        depth: DECOR_STYLE.scallops.depth[2],
+      });
+      // The corner is bitten off, or it is too sharp for a bite and none stands within a bite's
+      // width of it: either way no sliver is left between a bite and its mirror image.
+      const after = applyCut(plan, paper, made.removal).paper;
+      const inside: Vec2 = [corner[0] - made.depth / 2, DECOR.scallops.skin];
+      expect(containsPoint(paper, inside)).toBe(true);
+      if (containsPoint(after, inside)) {
+        expect(n).toBe(4);
+        for (const [x, y] of unfolded(plan, made.removal))
+          expect(Math.hypot(x - corner[0], y - corner[1])).toBeGreaterThan(2 * made.depth);
+      }
+    }
+  });
+
+  it('keeps every bite clear of its own mirror images or squarely on a fold', () => {
+    for (const n of [4, 5, 6, 8, 12] as const)
+      for (const shape of STARTING_SHAPES) {
+        const plan = foldPlan(n);
+        const paper = currentPaper(newHistory(n, shape));
+        for (const amount of [0, 0.5, 1]) {
+          const made = decorate(plan, paper, {
+            style: 'scallops',
+            where: 'rim',
+            amount,
+            depth: DECOR_STYLE.scallops.depth[2],
+          });
+          const bites = unfolded(plan, made.removal);
+          for (let i = 0; i < bites.length; i++)
+            for (let j = i + 1; j < bites.length; j++) {
+              // Two images of one bite: the same place, or a whole bite and a bridge apart.
+              if (Math.floor(i / plan.layers) !== Math.floor(j / plan.layers)) continue;
+              const d = Math.hypot(bites[i]![0] - bites[j]![0], bites[i]![1] - bites[j]![1]);
+              if (d > DECOR.scallops.skin)
+                expect(d).toBeGreaterThanOrEqual(2 * made.depth + DECOR.bridge - 1e-9);
+            }
+        }
+      }
   });
 
   it('works the same decoration out twice', () => {

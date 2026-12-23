@@ -34,11 +34,21 @@
 //   the centre (the larger x, then the larger y, between equals) and runs counter-clockwise; one
 //   that runs from fold to fold starts at its end with the smaller x (then y). Contours are taken
 //   in the order of those first points. A closed row has a unit on its first point; a row from
-//   fold to fold has half a gap at each end, so a whole gap lies on the fold. Units are judged
-//   in that order, and one that fails a guard is left out without moving the others.
+//   fold to fold has half a gap at each end, so a whole gap lies on the fold. A row of bites out
+//   of the rim is the one exception: it has a bite on each fold, half of it in the wedge, so no
+//   sliver of rim is left standing on a fold between a bite and its mirror image. Units are
+//   judged in that order, and one that fails a guard is left out without moving the others.
+// - A fill's lattice. Rows run square to fold B, a row gap apart from the centre out, each from
+//   fold B to fold A. Row k holds a whole number of half steps, the nearest to its length, and
+//   its dots stand every second half step: from fold B itself when k is even, from half a step
+//   off it when k is odd. So both fold lines are mirror lines of the lattice at every number of
+//   points, a dot on a fold is a whole dot, and the last dot of a row is either on fold A or
+//   half a step short of it.
 // - Easing. A decoration over its share of the sheet is worked out again at an amount lower by
 //   `DECOR.ease`, as often as it takes; an edge treatment that would harm the flake is tried at
-//   the shares of its depth in `DECOR.scallops.tries`.
+//   the shares of its depth in `DECOR.scallops.tries`. A decoration's share is what cutting it
+//   takes from the paper, the clean-up after the cut included: an edge treatment is always
+//   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
 // - No seed. None of these styles draws a random number.
 // - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
 //   library works in whole numbers, so every engine places the same units.
@@ -95,6 +105,11 @@ export interface DecorNumbers {
   readonly shortest: number;
   /** The corner limit handed to the polygon library; round corners take no notice of it. */
   readonly miter: number;
+  /**
+   * The paper's mirror images are widened by this many times the grid's on-edge margin before
+   * the thin-neck test, so they join the paper across the fold lines.
+   */
+  readonly lap: number;
   /** The least and the greatest depth a contour is worked out at; outside them there is none. */
   readonly depths: readonly [number, number];
   /** Sizes and places are rounded to this many steps a paper unit: the document's length grid. */
@@ -104,6 +119,11 @@ export interface DecorNumbers {
   /** The most of the sheet one decoration may take, and one edge treatment. */
   readonly cap: number;
   readonly edgeCap: number;
+  /**
+   * Holes that come this near their cap, as a share of the sheet, are measured again on a cut
+   * copy of the paper: the clean-up after a cut can take a hair more than the holes themselves.
+   */
+  readonly capNear: number;
   /** A decoration over its cap is worked out again with its amount lowered by this, until it fits. */
   readonly ease: number;
   /** Beads: a row of round holes. */
@@ -125,6 +145,11 @@ export interface DecorNumbers {
      * circle's two crossings of the rim is at least this many radii: no bite on a point's tip.
      */
     readonly chord: number;
+    /**
+     * When the middle of the two crossings is nearer the bite's centre than this many grid units,
+     * the crossings face each other and the paper has half the circle.
+     */
+    readonly facing: number;
     /** The shares of the depth tried in turn when a row of bites would harm the flake. */
     readonly tries: readonly number[];
   };
@@ -142,11 +167,25 @@ export interface DecorNumbers {
     /** Two slits are told apart by points along their middles this far apart, with this to spare. */
     readonly sample: number;
     readonly slack: number;
+    /**
+     * A slit bends back beside itself when two of its points come within a width and a bridge
+     * of each other though they are more than this many times that far apart along it.
+     */
+    readonly bend: number;
   };
   /** Graded fill: dots on a lattice, small beside the edges and full in the open. */
   readonly graded: {
     readonly sides: number;
+    /** From a dot to its nearest neighbours. */
     readonly spacing: Curve;
+    /**
+     * Each lattice as shares of the spacing: from one row to the next, and from dot to dot along
+     * a row. Rows are staggered, so the first pair is a honeycomb and the second a square lattice
+     * seen corner on.
+     */
+    readonly lattices: Record<FillLattice, readonly [number, number]>;
+    /** No row farther than this from the centre: beyond any sheet. */
+    readonly rows: number;
     /** A dot's full radius. */
     readonly radius: Curve;
     /** A dot beside an edge is this share of full size. */
@@ -156,6 +195,11 @@ export interface DecorNumbers {
     readonly full: number;
     /** The grading is spread over at least this much distance. */
     readonly span: number;
+    /**
+     * A place on a fold line is asked about this share of the margin inside the wedge, where
+     * whether it is paper is plain.
+     */
+    readonly inside: number;
   };
 }
 
@@ -168,11 +212,13 @@ export const DECOR: DecorNumbers = {
   beside: 3,
   shortest: 0.002,
   miter: 2,
+  lap: 2,
   depths: [0.0005, 0.25],
   grid: 16384,
   bridge: 0.01,
   cap: 0.04,
   edgeCap: 0.05,
+  capNear: 0.002,
   ease: 0.125,
   beads: { sides: 14, radius: [0.006, 0.016], gap: [0.04, 0.016] },
   scallops: {
@@ -180,6 +226,7 @@ export const DECOR: DecorNumbers = {
     land: [0.04, 0.008],
     skin: 0.001,
     chord: 1.6,
+    facing: 1,
     tries: [1, 0.5, 0.25],
   },
   echo: {
@@ -191,15 +238,19 @@ export const DECOR: DecorNumbers = {
     shortest: 0.02,
     sample: 0.003,
     slack: 0.0005,
+    bend: 2,
   },
   graded: {
     sides: 14,
     spacing: [0.085, 0.05],
+    lattices: { honeycomb: [Math.sqrt(3) / 2, 1], dots: [Math.SQRT1_2, Math.SQRT2] },
+    rows: 1.25,
     radius: [0.0045, 0.0095],
     least: 0.4,
     margin: 0.02,
     full: 0.1,
     span: 0.04,
+    inside: 0.5,
   },
 };
 
@@ -573,9 +624,12 @@ function pointAt(line: Line, s: number): Vec2 {
  * How many units a stretch holds and where their middles are, as lengths along it: evenly, the
  * count fitted so the row closes. The units stand at `pitch` or wider, never closer.
  */
-function placesAlong(line: Line, pitch: number, numbers: DecorNumbers): number[] {
+function placesAlong(line: Line, pitch: number, numbers: DecorNumbers, onFolds = false): number[] {
   const count = Math.floor(steps(line.length, numbers) / steps(pitch, numbers));
   if (!(count >= 1)) return [];
+  // A row of bites from fold to fold has a unit on each fold, shared with its mirror image.
+  if (onFolds && !line.closed)
+    return Array.from({ length: count + 1 }, (_, i) => (i * line.length) / count);
   // A closed row has a unit on its first point. A row from fold to fold has half a gap at each
   // end: it meets its mirror image with a whole gap on the fold, never half a unit.
   return Array.from(
@@ -770,7 +824,14 @@ function crossings(
  * paper, on the other the outside, and nothing else within reach. With `chord`, the paper's part
  * of the circle may not be a narrow one either (the tip of a point).
  */
-function oneBay(outside: Region, x: number, y: number, r: number, chord?: number): boolean {
+function oneBay(
+  outside: Region,
+  x: number,
+  y: number,
+  r: number,
+  chord?: number,
+  facing = 0,
+): boolean {
   const cx = x * GRID;
   const cy = y * GRID;
   const radius = r * GRID;
@@ -780,7 +841,7 @@ function oneBay(outside: Region, x: number, y: number, r: number, chord?: number
   const mx = (met.x1 + met.x2) / 2 - cx;
   const my = (met.y1 + met.y2) / 2 - cy;
   const m = hypot(mx, my);
-  if (m < 1) return true; // the crossings face each other: half the circle is paper
+  if (m < facing) return true; // the crossings face each other: half the circle is paper
   // The middle of the lesser arc. If it is outside, the paper has the greater arc.
   if (containsPoint(outside, [(cx + (mx / m) * radius) / GRID, (cy + (my / m) * radius) / GRID]))
     return true;
@@ -796,7 +857,7 @@ function shrunk(job: Job, region: Region): Region {
   const { plan, numbers } = job;
   const images = inflatePaths(
     [...copyTo(plan, region, 1), ...copyTo(plan, region, plan.layers - 1)],
-    2 * ON_EDGE,
+    numbers.lap * ON_EDGE,
     JoinType.Miter,
     EndType.Polygon,
     numbers.miter,
@@ -814,12 +875,11 @@ function shrunk(job: Job, region: Region): Region {
 }
 
 /**
- * True when cutting `removal` leaves the flake as whole as it was: no piece falls, it is joined
+ * True when a cut copy of the paper is as whole as the paper was: no piece falls, it is joined
  * across as many folds as before, and no neck is thinned under a bridge.
  */
-function holds(job: Job, removal: Region): boolean {
+function holds(job: Job, cut: { paper: Region; fallen: Region[] }): boolean {
   const { plan, paper } = job;
-  const cut = applyCut(plan, paper, removal);
   if (cut.fallen.length > 0) return false;
   if (hold(pieces(plan, cut.paper)[0]) < hold(pieces(plan, paper)[0])) return false;
   const thinWas = pieces(plan, shrunk(job, paper));
@@ -869,7 +929,7 @@ function beads(job: Job, where: Where, depth: number, amount: number): Row {
  */
 function echo(job: Job, where: Where, depth: number, amount: number): Row {
   const { numbers } = job;
-  const { width, step, shortest, sample, slack } = numbers.echo;
+  const { width, step, shortest, sample, slack, bend } = numbers.echo;
   const dash = curve(numbers.echo.dash, amount, numbers);
   const gap = curve(numbers.echo.gap, amount, numbers);
   const half = width / 2;
@@ -915,7 +975,7 @@ function echo(job: Job, where: Where, depth: number, amount: number): Row {
       for (let i = 0; i <= n && !bent; i++)
         for (let j = i + 1; j <= n && !bent; j++)
           bent =
-            (j - i) * spaced > 2 * (width + numbers.bridge) &&
+            (j - i) * spaced > bend * (width + numbers.bridge) &&
             (at[2 * i]! - at[2 * j]!) ** 2 + (at[2 * i + 1]! - at[2 * j + 1]!) ** 2 < own;
       if (bent) continue;
       const unit = unitOf(at, half);
@@ -938,44 +998,73 @@ function echo(job: Job, where: Where, depth: number, amount: number): Row {
 }
 
 /**
- * Scallops at one radius: half-round bites centred on the rim. A bite is cut only where the rim
+ * Scallops at one radius: half-round bites centred on the rim. A row from fold to fold has a bite
+ * on each fold, so the rim's corner there is bitten off and never left as a sliver between two
+ * bites; where that bite is refused, the nearest ones stand a whole pitch away. A bite is cut only where the rim
  * is one plain run of edge within its reach, with paper behind it: clear of every window, no
  * other stretch of rim within a bridge of it, not on the tip of a point, and a bridge clear of
- * every bite but its two neighbours in the row.
+ * every bite in every wedge, its own mirror images among them, but its two neighbours in the row.
  */
 function bites(job: Job, r: number, amount: number): Row {
   const { plan, numbers } = job;
-  const { sides, skin, chord } = numbers.scallops;
+  const { sides, skin, chord, facing } = numbers.scallops;
   const pitch = 2 * r + curve(numbers.scallops.land, amount, numbers);
   const reach = r + numbers.bridge;
   const outside = grown(plan, job.edges.outside, skin, numbers, reach + skin);
   const windows = grown(plan, job.edges.windows, reach, numbers);
   const images = Array.from({ length: plan.layers }, (_, k) => flatSymmetry(plan, k));
   const clear = (2 * r + numbers.bridge) ** 2;
-  // Every bite taken, in every wedge of the open sheet: x, y, its stretch and its place in it.
+  // Every bite taken, in every wedge of the open sheet: x, y, its stretch, its place in it, and
+  // 1 for the bite itself or 0 for one of its mirror images.
   const taken: number[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
   const rim = stretches(job.edges, 'rim', skin, numbers);
   for (let l = 0; l < rim.length; l++) {
     const line = rim[l]!;
-    const middles = placesAlong(line, pitch, numbers);
+    const middles = placesAlong(line, pitch, numbers, true);
     for (let i = 0; i < middles.length; i++) {
       const [px, py] = pointAt(line, middles[i]!);
-      const x = rounded(px, numbers);
-      const y = rounded(py, numbers);
+      let x = rounded(px, numbers);
+      let y = rounded(py, numbers);
+      const onFold = !line.closed && (i === 0 || i === middles.length - 1);
+      if (onFold) {
+        // The stretch ends on a fold line: the bite's middle is put on that line exactly.
+        if (Math.abs(py) <= Math.abs(fromFoldB(job, px, py))) {
+          y = 0;
+        } else {
+          const along = px * job.cos + py * job.sin;
+          x = rounded(along * job.cos, numbers);
+          y = rounded(along * job.sin, numbers);
+        }
+      }
       if (!job.here(x, y)) continue;
       row.placed++;
       if (containsPoint(windows, [x, y])) continue;
-      if (!oneBay(outside, x, y, r) || !oneBay(outside, x, y, reach, chord)) continue;
+      if (!oneBay(outside, x, y, r) || !oneBay(outside, x, y, reach, chord, facing)) continue;
+      // The bite in every other wedge. A bite on a fold is its own mirror image there, within
+      // the skin; any other image has to stand clear of the bite as a stranger would.
+      const others: number[] = [];
       let free = true;
-      for (let t = 0; t < taken.length && free; t += 4) {
+      for (let k = 1; k < images.length && free; k++) {
+        const [a, b, c, d] = images[k]!;
+        const ix = a * x + c * y;
+        const iy = b * x + d * y;
+        const apart2 = (ix - x) ** 2 + (iy - y) ** 2;
+        if (onFold && apart2 < skin * skin) continue;
+        free = apart2 >= clear;
+        others.push(ix, iy);
+      }
+      for (let t = 0; t < taken.length && free; t += 5) {
         const step = Math.abs(taken[t + 3]! - i);
         const beside =
-          taken[t + 2]! - l === 0 && (step <= 1 || (line.closed && step === middles.length - 1));
+          taken[t + 4]! - 1 === 0 &&
+          taken[t + 2]! - l === 0 &&
+          (step === 1 || (line.closed && step === middles.length - 1));
         free = beside || (taken[t]! - x) ** 2 + (taken[t + 1]! - y) ** 2 >= clear;
       }
       if (!free) continue;
-      for (const [a, b, c, d] of images) taken.push(a * x + c * y, b * x + d * y, l, i);
+      taken.push(x, y, l, i, 1);
+      for (let t = 0; t < others.length; t += 2) taken.push(others[t]!, others[t + 1]!, l, i, 0);
       row.removal.push(roundHole(x, y, r, sides));
       row.kept++;
     }
@@ -988,17 +1077,18 @@ export type FillLattice = 'dots' | 'honeycomb';
 
 /**
  * Graded fill: dots on a lattice over the open paper, small beside the true edges and full size
- * where the paper is most open. The lattice belongs to the sheet: it starts at the centre. A dot
- * whose place falls on a fold line is cut there whole, half in this wedge; every other dot stands
- * clear of the folds.
+ * where the paper is most open. The lattice belongs to the sheet and has both fold lines as
+ * mirror lines (the header says how it is laid), so it runs on across every fold of the open
+ * flake. A dot whose place is on a fold line is cut there whole, half in this wedge; every other
+ * dot stands clear of the folds.
  */
-function graded(job: Job, amount: number, lattice: FillLattice, angle: number): Row {
+function graded(job: Job, amount: number, lattice: FillLattice): Row {
   const { plan, numbers } = job;
-  const { sides, least, margin, full, span } = numbers.graded;
+  const { sides, least, margin, full, span, inside } = numbers.graded;
   const spacing = curve(numbers.graded.spacing, amount, numbers);
   const radius = curve(numbers.graded.radius, amount, numbers);
-  const rowGap = lattice === 'honeycomb' ? spacing * (Math.sqrt(3) / 2) : spacing;
-  const onFold = 1 / numbers.grid;
+  const [rowShare, alongShare] = numbers.graded.lattices[lattice];
+  const rowGap = spacing * rowShare;
   // The true edges within reach of the grading, as plain line segments.
   const near = around(plan, job.voids, full, numbers);
   const distance = (x: number, y: number): number => {
@@ -1020,62 +1110,62 @@ function graded(job: Job, amount: number, lattice: FillLattice, angle: number): 
     }
     return Math.min(full, Math.sqrt(best) / GRID);
   };
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const rows = Math.ceil(1 / rowGap) + 1;
-  const cols = Math.ceil(1 / spacing) + 1;
   const spots: { x: number; y: number; open: number; a: boolean; b: boolean }[] = [];
   let widest = 0;
-  for (let j = -rows; j <= rows; j++) {
-    const shift = lattice === 'honeycomb' && ((j % 2) + 2) % 2 === 1 ? spacing / 2 : 0;
-    for (let i = -cols; i <= cols; i++) {
-      const u = i * spacing + shift;
-      const v = j * rowGap;
-      let x = u * c - v * s;
-      let y = u * s + v * c;
-      const a = Math.abs(y) < onFold;
-      const b = Math.abs(fromFoldB(job, x, y)) < onFold;
-      if (!a && y < 0) continue;
-      if (!b && fromFoldB(job, x, y) < 0) continue;
-      if (a && !b && x < 0) continue; // on fold A's line, beyond the centre
-      if (b && !a && x * job.cos + y * job.sin < 0) continue;
-      if (a) y = 0;
-      if (b) {
-        const along = a ? 0 : x * job.cos + y * job.sin;
-        x = along * job.cos;
-        y = along * job.sin;
-      }
-      x = rounded(x, numbers);
-      y = rounded(y, numbers);
-      if (!job.here(x, y)) continue;
-      // A place on a fold line is asked about a step inside the wedge, where the answer is plain.
-      const step = margin / 2;
-      const inside: Vec2 =
-        a && b
-          ? [x + step, y + step * Math.tan(plan.omega / 2)]
-          : a
-            ? [x, y + step]
-            : b
-              ? [x + job.sin * step, y - job.cos * step]
-              : [x, y];
-      if (!containsPoint(job.paper, inside)) continue;
-      const open = distance(x, y);
-      if (open < margin) continue;
-      widest = Math.max(widest, open);
-      spots.push({ x, y, open, a, b });
+  const spot = (px: number, py: number, a: boolean, b: boolean): void => {
+    const x = rounded(px, numbers);
+    const y = rounded(py, numbers);
+    if (!job.here(x, y)) return;
+    // A place on a fold line is asked about a step inside the wedge, where the answer is plain.
+    const step = margin * inside;
+    const within: Vec2 =
+      a && b
+        ? [x + step, y + step * Math.tan(plan.omega / 2)]
+        : a
+          ? [x, y + step]
+          : b
+            ? [x + job.sin * step, y - job.cos * step]
+            : [x, y];
+    if (!containsPoint(job.paper, within)) return;
+    const open = distance(x, y);
+    if (open < margin) return;
+    widest = Math.max(widest, open);
+    spots.push({ x, y, open, a, b });
+  };
+  // The centre is on both folds.
+  spot(0, 0, true, true);
+  // A row's length from fold B to fold A, in half steps along it, is this for every row gap.
+  const halves = (2 * rowShare * Math.tan(plan.omega)) / alongShare;
+  const rows = Math.floor(numbers.graded.rows / rowGap);
+  for (let k = 1; k <= rows; k++) {
+    const count = Math.round(k * halves);
+    if (count < 1) continue;
+    const reach = k * rowGap;
+    // The row's end on fold B, and its end on fold A.
+    const bx = reach * job.cos;
+    const by = reach * job.sin;
+    const ax = reach / job.cos;
+    for (let j = k % 2; j <= count; j += 2) {
+      if (j === 0) spot(bx, by, false, true);
+      else if (j === count) spot(ax, 0, true, false);
+      else spot(bx + ((ax - bx) * j) / count, by - (by * j) / count, false, false);
     }
   }
   const top = Math.max(margin + span, widest);
+  const taken: Unit[] = [];
   const row: Row = { removal: [], placed: spots.length, kept: 0 };
-  for (const spot of spots) {
-    const t = Math.min(1, (spot.open - margin) / (top - margin));
+  for (const at of spots) {
+    const t = Math.min(1, (at.open - margin) / (top - margin));
     const r = rounded(radius * (least + (1 - least) * t), numbers);
-    if (spot.open < r + numbers.bridge) continue;
-    const clearA = spot.a || spot.y >= r + numbers.bridge / 2;
-    const clearB = spot.b || fromFoldB(job, spot.x, spot.y) >= r + numbers.bridge / 2;
+    if (at.open < r + numbers.bridge) continue;
+    const clearA = at.a || at.y >= r + numbers.bridge / 2;
+    const clearB = at.b || fromFoldB(job, at.x, at.y) >= r + numbers.bridge / 2;
     // A dot on one fold line stands clear of the other; the one at the centre is on both.
     if (!clearA || !clearB) continue;
-    row.removal.push(roundHole(spot.x, spot.y, r, sides));
+    const unit = unitOf([at.x, at.y], r);
+    if (!apart(taken, unit, numbers.bridge)) continue;
+    taken.push(unit);
+    row.removal.push(roundHole(at.x, at.y, r, sides));
     row.kept++;
   }
   return row;
@@ -1091,9 +1181,8 @@ export interface DecorSpec {
   readonly amount: number;
   /** How far in from the edge, within the style's range. A fill has none: 0. */
   readonly depth: number;
-  /** A fill's lattice and its turn in radians. */
+  /** A fill's lattice: a honeycomb when none is named. */
   readonly lattice?: FillLattice;
-  readonly angle?: number;
   /** Keep the decoration to these patches; none means the whole sheet. */
   readonly patches?: readonly Patch[];
 }
@@ -1154,8 +1243,8 @@ export function decorate(
   if (!style || !style.places.includes(spec.where)) return none('invalid');
   if (!(spec.amount >= 0 && spec.amount <= 1)) return none('invalid');
   if (!(spec.depth >= style.depth[0] && spec.depth <= style.depth[1])) return none('invalid');
-  const angle = spec.angle ?? 0;
-  if (!Number.isFinite(angle)) return none('invalid');
+  const lattice = spec.lattice ?? 'honeycomb';
+  if (!Object.hasOwn(numbers.graded.lattices, lattice)) return none('invalid');
   const patches = spec.patches ?? [];
   const job: Job = {
     plan,
@@ -1171,9 +1260,13 @@ export function decorate(
   const edge = style.shelf === 'edges';
   const most = (edge ? numbers.edgeCap : numbers.cap) * sheet;
   // A bite stands half off the paper and a dot on a fold line half outside the wedge: only what
-  // a decoration takes of the paper counts.
+  // a decoration takes of the paper counts. The clean-up after a cut takes a little more: next
+  // to nothing round a hole inside the paper, which has a bridge all round it, and whole slivers
+  // of rim between bites. So an edge treatment is always measured again on the cut copy, and
+  // anything else when its holes alone come near the cap.
   const taken = (removal: Region): number =>
     regionArea(intersect(removal, paper, FillRule.NonZero));
+  const whole = regionArea(paper);
   let harmed = false;
   for (const share of edge ? numbers.scallops.tries : [1]) {
     const depth = rounded(spec.depth * share, numbers);
@@ -1185,16 +1278,22 @@ export function decorate(
             ? echo(job, spec.where as Where, depth, amount)
             : spec.style === 'scallops'
               ? bites(job, depth, amount)
-              : graded(job, amount, spec.lattice ?? 'honeycomb', angle);
+              : graded(job, amount, lattice);
       if (row.kept === 0) break;
-      if (taken(row.removal) > most) {
+      const took = taken(row.removal);
+      let over = took > most;
+      if (!over && (edge || took > most - numbers.capNear * sheet)) {
+        const cut = applyCut(plan, paper, row.removal);
+        if (edge && !holds(job, cut)) {
+          harmed = true;
+          break;
+        }
+        over = whole - regionArea(cut.paper) > most;
+      }
+      if (over) {
         harmed = true;
         if (amount <= 0) break;
         continue;
-      }
-      if (edge && !holds(job, row.removal)) {
-        harmed = true;
-        break;
       }
       return { ...row, amount, depth };
     }
