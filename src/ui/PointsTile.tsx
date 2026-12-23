@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from 'react';
+import { useMemo, type CSSProperties, type Ref } from 'react';
 import { DRAWING, placing, regionPath } from '../core/drawing.ts';
 import { currentPaper, newHistory } from '../core/history.ts';
 import type { StartingShape } from '../core/shapes.ts';
@@ -18,13 +18,16 @@ const AT_REST = (() => {
  * One number of points as a button: the uncut sheet of that order and shape, unfolded, with its
  * creases showing, over the number. The picture folds up and fans out again under the mouse and on
  * keyboard focus (`playFan`); under reduced motion the folded wedge sits in the corner instead.
- * `now` marks the order in use, and `action` says what a press does, for the button's name.
+ * `now` marks the order in use, and `action` says what a press does, for the button's name. The
+ * picture is `size` pixels a side; without one the style sheet sizes it by the screen
+ * (`TILE_VARS`), and the drawing scales to whichever it is.
  */
 export function PointsTile({
   n,
   shape,
   now,
   action,
+  size,
   onPress,
   ref,
 }: {
@@ -32,6 +35,8 @@ export function PointsTile({
   shape: StartingShape;
   now: boolean;
   action: string;
+  /** The side of the picture in pixels, where the screen's size is not to decide it. */
+  size?: number | undefined;
   /** Given the button itself. */
   onPress: (tile: HTMLElement) => void;
   ref?: Ref<HTMLButtonElement> | undefined;
@@ -46,11 +51,14 @@ export function PointsTile({
   const classic = n === CLASSIC_ORDER;
   const { half } = DRAWING;
   const { corner } = POINTS_TILE;
+  const side = size ?? POINTS_TILE.picture;
+  const sized = size === undefined ? undefined : ({ '--tile-size': `${size}px` } as CSSProperties);
   return (
     <button
       ref={ref}
       type="button"
       className="control points-tile"
+      style={sized}
       aria-label={`${n} points${classic ? ', classic' : ''}, ${action}`}
       aria-current={now || undefined}
       onPointerEnter={(event) => event.pointerType === 'mouse' && playFan(event.currentTarget)}
@@ -61,8 +69,8 @@ export function PointsTile({
     >
       <svg
         className="points-tile-sheet"
-        width={POINTS_TILE.picture}
-        height={POINTS_TILE.picture}
+        width={side}
+        height={side}
         viewBox={`${-half} ${-half} ${2 * half} ${2 * half}`}
         aria-hidden="true"
       >

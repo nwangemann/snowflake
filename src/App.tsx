@@ -26,7 +26,14 @@ import { Menu } from './ui/Menu.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, attachSoundPrepare, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
-import { ARRIVAL_LINE, BAR_VARS, NAME_VARS, NO_WEBGL_LINE, STATE_VARS } from './ui/constants.ts';
+import {
+  ARRIVAL_LINE,
+  BAR_VARS,
+  NAME_VARS,
+  NO_WEBGL_LINE,
+  STATE_VARS,
+  TILE_VARS,
+} from './ui/constants.ts';
 import { attachPress } from './ui/input/press.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
@@ -54,7 +61,7 @@ import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, selectSurpriseReady, useStore } from './state/store.ts';
 
-const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS };
+const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS, ...TILE_VARS };
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {

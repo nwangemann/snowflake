@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a wide screen the menu is wider, with larger pictures of the sheets and of your saved snowflakes. On a phone it is as it was.
 - A paper with cuts that is replaced before it was unfolded, by a new sheet or by Keep cutting on a saved snowflake, is no longer gone once the eight seconds of Undo are over: it is put with your saved snowflakes at once, folded, and a tap brings it back to the table to go on cutting. It survives a reload. Among the saved snowflakes it is drawn as its folded wedge, without a name, and is not counted as a snowflake. In See all it has a Delete of its own, with Undo.
 - Starting a new sheet, unfolding or opening a saved snowflake with a stamp or pattern still waiting no longer drops the offer to bring an older paper back.
 - A snowflake keeps its number for good: "Your 5th snowflake" is still the 5th after another one is deleted, and the number of a deleted snowflake is not used again. Another number of points saved with Save this one no longer takes a number, so the next new snowflake does not skip one.

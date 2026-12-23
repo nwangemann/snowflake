@@ -623,7 +623,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
 /* The menu: a modal panel at the top left, one column that scrolls when the screen is too short for
    it. On a phone held upright it is a sheet across the screen under the top bar. Its padding and its
-   border come to 12 px, which leaves five tiles of 64 px across 360. */
+   border come to 12 px, which leaves five tiles of 64 px across 360, and of 88 px across the 480 of
+   a wide screen. */
 .menu {
   --menu-top: calc(var(--safe-top) + 8px);
 
@@ -679,6 +680,12 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
     .menu[open] {
       translate: 0 var(--menu-rise);
     }
+  }
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  .menu {
+    width: min(480px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
   }
 }
 
@@ -773,10 +780,21 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   line-height: 1.2;
 }
 
+/* The picture is as large as its tile was told, or else as the screen has room for: larger in the
+   wide panel. */
 .points-tile-sheet {
   display: block;
+  width: var(--tile-size, var(--tile-picture));
+  height: var(--tile-size, var(--tile-picture));
   overflow: visible;
   color: var(--paper);
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  .points-tile-sheet {
+    width: var(--tile-size, var(--tile-picture-wide));
+    height: var(--tile-size, var(--tile-picture-wide));
+  }
 }
 
 .points-tile-sheet path {

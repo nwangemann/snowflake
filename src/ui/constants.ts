@@ -294,16 +294,27 @@ export const SHAPE_CHOICES = [
 export const SHAPE_THUMB = { size: 18, stroke: 1.5, decimals: 3 } as const;
 
 /**
- * A points tile: the side of its picture and the width of the creases in pixels, the decimals in
- * the path, and the folded wedge in the corner under reduced motion (its box is in paper units: the
- * widest wedge, the 4-point one, as it stands with its tip down).
+ * A points tile: the side of its picture in pixels, in the menu on a phone and on a wide screen, the
+ * width of the creases in pixels, the decimals in the path, and the folded wedge in the corner under
+ * reduced motion (its box is in paper units: the widest wedge, the 4-point one, as it stands with
+ * its tip down).
  */
 export const POINTS_TILE = {
   picture: 52,
+  pictureWide: 76,
   creasePx: 0.75,
   decimals: 3,
   corner: { width: 10, height: 17, viewBox: '-0.6 -1.03 0.63 1.06' },
 } as const;
+
+/**
+ * The two sizes of a points tile's picture as CSS custom properties: the style sheet picks one by
+ * the screen for every tile that is not given a size of its own.
+ */
+export const TILE_VARS = {
+  '--tile-picture': `${POINTS_TILE.picture}px`,
+  '--tile-picture-wide': `${POINTS_TILE.pictureWide}px`,
+} as CSSProperties;
 
 /** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */
 export const CARD = {
