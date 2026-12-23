@@ -1,5 +1,7 @@
-// Decorations, the first stage: the paper's true edges and the contour that runs at a depth
-// inside them. A decoration is worked out from these; nothing here cuts anything yet.
+// Decorations: fine work the app cuts for you, worked out from the paper as it is. First the
+// paper's true edges and the contour that runs at a depth inside them; then the styles, each a
+// row or a field of small units placed from those contours, and the guard rails every unit has
+// to pass before it is cut.
 //
 // A fold edge is not an edge of the snowflake. The true edges are found from what is not paper:
 // the wedge's surroundings less the paper are the voids, and each void is the outside (it reaches
@@ -12,12 +14,34 @@
 // every other, so the part of the voids within reach of the centre is laid in all the other
 // wedges too.
 //
-// Everything is a pure function of the plan, the paper and the numbers in `DECOR`.
+// Everything is a pure function of the plan, the paper, what was asked for and the numbers in
+// `DECOR`.
 //
-// `DECOR` IS A FILE FORMAT. A saved flake stores what a decoration was asked to be, never its
-// holes: they are worked out again from the paper by these numbers every time it is opened. A
-// changed number here moves the contours, and with them every decoration on every saved flake
-// and link. Do not edit a number once flakes have been shared; add a new one beside it.
+// `DECOR`, `DECOR_STYLES` AND `DECOR_STYLE` ARE A FILE FORMAT. A saved flake stores what a
+// decoration was asked to be (style, where, amount, depth), never its holes: they are worked out
+// again from the paper by these numbers every time it is opened. A changed number here moves the
+// contours and the units, and with them every decoration on every saved flake and link. Do not
+// edit a number, a curve or the order of the style list once flakes have been shared; add a new
+// number, or a new style at the end of the list, beside the old one.
+//
+// What else shapes the holes, and so is format too:
+// - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,
+//   a unit's centre and a slit's two ends are rounded to `DECOR.grid` steps a paper unit (the
+//   document's length grid) before anything is built from them.
+// - Counts. A row's count is the whole number of pitches in the contour's length, both in whole
+//   `DECOR.grid` steps; the units then stand evenly, at the pitch or wider, never crowded.
+// - Anchors and order. A contour that closes inside the wedge starts at its point farthest from
+//   the centre (the larger x, then the larger y, between equals) and runs counter-clockwise; one
+//   that runs from fold to fold starts at its end with the smaller x (then y). Contours are taken
+//   in the order of those first points. A closed row has a unit on its first point; a row from
+//   fold to fold has half a gap at each end, so a whole gap lies on the fold. Units are judged
+//   in that order, and one that fails a guard is left out without moving the others.
+// - Easing. A decoration over its share of the sheet is worked out again at an amount lower by
+//   `DECOR.ease`, as often as it takes; an edge treatment that would harm the flake is tried at
+//   the shares of its depth in `DECOR.scallops.tries`.
+// - No seed. None of these styles draws a random number.
+// - Lengths are square roots of sums of squares (`hypot` from `geom/vec.ts`), and the polygon
+//   library works in whole numbers, so every engine places the same units.
 
 import {
   ClipType,
@@ -27,42 +51,192 @@ import {
   JoinType,
   PolyTree64,
   type PolyPath64,
+  area as ringArea,
   booleanOpWithPolyTree,
   inflatePaths,
   intersect,
+  union,
 } from 'clipper2-ts';
 import { hypot } from './geom/vec.ts';
 import {
   GRID,
   MIN_PIECE_AREA,
   ON_EDGE,
+  applyCut,
+  containsPoint,
+  pieces,
   regionArea,
+  sheetRegion,
   type GridPoint,
   type Region,
   type Ring,
 } from './paper.ts';
+import type { Patch } from './patterns.ts';
 import { flatSymmetry, type FoldPlan, type Vec2 } from './symmetry.ts';
 
-/** The numbers the true edges and their contours are worked out by. */
+/** A size that follows the amount: its value at amount 0 and at amount 1, straight between. */
+export type Curve = readonly [number, number];
+
+/** The numbers decorations are worked out by. */
 export interface DecorNumbers {
   /** How far a round corner of a contour may stray from a true arc. */
   readonly arc: number;
   /** How far from the centre the wedge's surroundings are taken: beyond any sheet. */
   readonly reach: number;
+  /** A void with a point farther than this from the centre is the outside. */
+  readonly beyond: number;
   /** The centre's reach is widened by this share, so nothing at its edge is missed. */
   readonly centreSlack: number;
   /** Sides of the many-sided disc the voids near the centre are gathered with. */
   readonly centreSides: number;
+  /** A wedge and its two mirror images: with more layers than this, the centre needs the rest. */
+  readonly beside: number;
   /** A stretch of contour shorter than this is dropped. */
   readonly shortest: number;
+  /** The corner limit handed to the polygon library; round corners take no notice of it. */
+  readonly miter: number;
+  /** The least and the greatest depth a contour is worked out at; outside them there is none. */
+  readonly depths: readonly [number, number];
+  /** Sizes and places are rounded to this many steps a paper unit: the document's length grid. */
+  readonly grid: number;
+  /** Paper always left between a unit and any true edge, and between two units. */
+  readonly bridge: number;
+  /** The most of the sheet one decoration may take, and one edge treatment. */
+  readonly cap: number;
+  readonly edgeCap: number;
+  /** A decoration over its cap is worked out again with its amount lowered by this, until it fits. */
+  readonly ease: number;
+  /** Beads: a row of round holes. */
+  readonly beads: {
+    readonly sides: number;
+    readonly radius: Curve;
+    /** Paper between two beads, along the contour. */
+    readonly gap: Curve;
+  };
+  /** Scallops: half-round bites out of the rim, their radius the depth asked for. */
+  readonly scallops: {
+    readonly sides: number;
+    /** Rim left standing between two bites. */
+    readonly land: Curve;
+    /** The bites are centred on the contour this far inside the rim. */
+    readonly skin: number;
+    /**
+     * Where the paper holds the lesser part of the circle about a bite, the chord between the
+     * circle's two crossings of the rim is at least this many radii: no bite on a point's tip.
+     */
+    readonly chord: number;
+    /** The shares of the depth tried in turn when a row of bites would harm the flake. */
+    readonly tries: readonly number[];
+  };
+  /** Echo: broken lines of slits parallel to the edge. */
+  readonly echo: {
+    readonly width: number;
+    /** A slit's length and the paper between two slits, along the contour. */
+    readonly dash: Curve;
+    readonly gap: Curve;
+    /** From one line to the next, and the most lines. */
+    readonly step: number;
+    readonly lines: number;
+    /** A slit cut short by a guard is kept when it is still this long. */
+    readonly shortest: number;
+    /** Two slits are told apart by points along their middles this far apart, with this to spare. */
+    readonly sample: number;
+    readonly slack: number;
+  };
+  /** Graded fill: dots on a lattice, small beside the edges and full in the open. */
+  readonly graded: {
+    readonly sides: number;
+    readonly spacing: Curve;
+    /** A dot's full radius. */
+    readonly radius: Curve;
+    /** A dot beside an edge is this share of full size. */
+    readonly least: number;
+    /** No dot nearer a true edge than this; full size from `full` on, or from the most open place. */
+    readonly margin: number;
+    readonly full: number;
+    /** The grading is spread over at least this much distance. */
+    readonly span: number;
+  };
 }
 
 export const DECOR: DecorNumbers = {
   arc: 0.0004,
   reach: 1.5,
+  beyond: 1.25,
   centreSlack: 0.05,
   centreSides: 24,
+  beside: 3,
   shortest: 0.002,
+  miter: 2,
+  depths: [0.0005, 0.25],
+  grid: 16384,
+  bridge: 0.01,
+  cap: 0.04,
+  edgeCap: 0.05,
+  ease: 0.125,
+  beads: { sides: 14, radius: [0.006, 0.016], gap: [0.04, 0.016] },
+  scallops: {
+    sides: 24,
+    land: [0.04, 0.008],
+    skin: 0.001,
+    chord: 1.6,
+    tries: [1, 0.5, 0.25],
+  },
+  echo: {
+    width: 0.006,
+    dash: [0.03, 0.06],
+    gap: [0.04, 0.02],
+    step: 0.025,
+    lines: 3,
+    shortest: 0.02,
+    sample: 0.003,
+    slack: 0.0005,
+  },
+  graded: {
+    sides: 14,
+    spacing: [0.085, 0.05],
+    radius: [0.0045, 0.0095],
+    least: 0.4,
+    margin: 0.02,
+    full: 0.1,
+    span: 0.04,
+  },
+};
+
+/**
+ * Every style, in a fixed order. A saved flake stores a style as its index here, so this list is
+ * a file format: append only, never reorder or remove.
+ */
+export const DECOR_STYLES = ['beads', 'scallops', 'echo', 'graded'] as const;
+export type DecorStyle = (typeof DECOR_STYLES)[number];
+
+/** Where a decoration goes: along true edges, or over the open paper away from them. */
+export type Place = Where | 'open';
+
+/** What each style may be asked for: where it goes, its depths (least, greatest, usual), its usual amount. */
+export const DECOR_STYLE: Record<
+  DecorStyle,
+  {
+    readonly shelf: 'edges' | 'borders' | 'fills';
+    readonly places: readonly Place[];
+    readonly depth: readonly [number, number, number];
+    readonly amount: number;
+  }
+> = {
+  beads: {
+    shelf: 'borders',
+    places: ['rim', 'windows', 'all'],
+    depth: [0.03, 0.09, 0.05],
+    amount: 0.5,
+  },
+  scallops: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.035], amount: 0.5 },
+  echo: {
+    shelf: 'borders',
+    places: ['rim', 'windows', 'all'],
+    depth: [0.03, 0.09, 0.03],
+    amount: 0.5,
+  },
+  graded: { shelf: 'fills', places: ['open'], depth: [0, 0, 0], amount: 0.5 },
 };
 
 /** Which true edges a decoration follows. */
@@ -117,7 +291,7 @@ export function trueEdges(plan: FoldPlan, paper: Region, numbers: DecorNumbers =
     tree,
     FillRule.NonZero,
   );
-  const beyond = (((1 + numbers.reach) / 2) * GRID) ** 2;
+  const beyond = (numbers.beyond * GRID) ** 2;
   const outside: Region = [];
   const windows: Region = [];
   const visit = (node: PolyPath64): void => {
@@ -185,7 +359,7 @@ function around(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumb
   // A point of a wedge two or more away is no nearer than its distance from the centre times
   // sin ω, so only what lies inside depth / sin ω of the centre can reach this wedge.
   const radius = (depth / Math.sin(plan.omega)) * (1 + numbers.centreSlack) * GRID;
-  if (plan.layers > 3 && nearCentre(voids, radius)) {
+  if (plan.layers > numbers.beside && nearCentre(voids, radius)) {
     const sides = numbers.centreSides;
     const corner = radius / Math.cos(Math.PI / sides);
     const disc: Ring = Array.from({ length: sides }, (_, i) => ({
@@ -198,14 +372,24 @@ function around(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumb
   return out;
 }
 
-/** The voids grown by `depth` all round, with round corners. */
-function grown(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumbers): Region {
+/**
+ * The voids grown by `depth` all round, with round corners. `reach` is how far from the wedge
+ * the result will be asked about, when that is farther than the depth.
+ */
+function grown(
+  plan: FoldPlan,
+  voids: Region,
+  depth: number,
+  numbers: DecorNumbers,
+  reach: number = depth,
+): Region {
+  if (voids.length === 0) return [];
   return inflatePaths(
-    around(plan, voids, depth, numbers),
+    around(plan, voids, reach, numbers),
     depth * GRID,
     JoinType.Round,
     EndType.Polygon,
-    2,
+    numbers.miter,
     numbers.arc * GRID,
   );
 }
@@ -257,23 +441,58 @@ function fan(plan: FoldPlan, reach: number): Ring {
   ];
 }
 
+/** One stretch of a contour on the grid, from its settled first point in its settled direction. */
+interface Line {
+  /** A closed stretch does not repeat its first point. */
+  readonly ring: Ring;
+  readonly closed: boolean;
+  /** The length walked to reach each point, in paper units; a closed stretch has one more, back at the start. */
+  readonly along: number[];
+  readonly length: number;
+}
+
+/** Whole numbers, so compared exactly: p before q by x, then by y. */
+const before = (p: GridPoint, q: GridPoint): number => p.x - q.x || p.y - q.y;
+
 /**
- * The contours at `depth` inside the true edges named by `where`, cut off at the two fold lines
- * and nowhere else. A contour is where the paper is `depth` from those edges and takes no notice
- * of what lies under it: a rim contour runs on over a window that stands nearer the rim than the
- * depth, and a window's contour runs on past the rim. So every stretch closes on itself inside
- * the wedge or runs from fold to fold, and on the open flake every contour is a closed ring.
- * Whether paper lies under a point of it is for the caller to ask.
- *
- * The stretches come in the clipper's order and direction, and a closed one starts wherever the
- * clipper began it.
+ * Give a stretch the first point and direction the header names: the polygon library's own
+ * depend on how it happened to walk the outline.
  */
-export function contours(
-  edges: TrueEdges,
-  where: Where,
-  depth: number,
-  numbers: DecorNumbers = DECOR,
-): Contour[] {
+function settled(ring: Ring, closed: boolean): Ring {
+  if (!closed) return before(ring[ring.length - 1]!, ring[0]!) < 0 ? ring.toReversed() : ring;
+  let first = 0;
+  let far = -1;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    // Whole numbers under 2^53: exact.
+    const d = p.x * p.x + p.y * p.y;
+    if (d > far || (d - far === 0 && before(p, ring[first]!) > 0)) {
+      far = d;
+      first = i;
+    }
+  }
+  const turned = [...ring.slice(first), ...ring.slice(0, first)];
+  return ringArea(turned) < 0 ? [turned[0]!, ...turned.slice(1).toReversed()] : turned;
+}
+
+function measured(ring: Ring, closed: boolean): Line {
+  const along = [0];
+  let walked = 0;
+  const last = closed ? ring.length : ring.length - 1;
+  for (let i = 0; i < last; i++) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    walked += hypot(q.x - p.x, q.y - p.y) / GRID;
+    along.push(walked);
+  }
+  return { ring, closed, along, length: walked };
+}
+
+/** The contours of `contours`, on the grid and in their settled order. */
+function stretches(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
+  // Under the least depth the outline is the fold lines themselves; over the greatest it passes
+  // the far side of the surroundings. Anything that is not a number fails both tests.
+  if (!(depth >= numbers.depths[0] && depth <= numbers.depths[1])) return [];
   const voids = voidsOf(edges, where);
   if (voids.length === 0) return [];
   const { plan } = edges;
@@ -283,16 +502,702 @@ export function contours(
   const closed: Region = [];
   const open: Region = [];
   clipper.execute(ClipType.Intersection, FillRule.NonZero, closed, open);
-  const out: Contour[] = [];
-  for (const line of stitch(open)) {
-    const ring = line.length > 2 && same(line[0]!, line[line.length - 1]!);
-    const points = (ring ? line.slice(0, -1) : line).map((p): Vec2 => [p.x / GRID, p.y / GRID]);
-    let length = 0;
-    for (let i = 1; i < line.length; i++)
-      length += hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y);
-    length /= GRID;
-    if (length < numbers.shortest) continue;
-    out.push({ points, closed: ring, length });
+  const out: Line[] = [];
+  for (const raw of stitch(open)) {
+    const ring = raw.length > 2 && same(raw[0]!, raw[raw.length - 1]!);
+    const line = measured(settled(ring ? raw.slice(0, -1) : raw, ring), ring);
+    if (line.length >= numbers.shortest) out.push(line);
   }
+  return out.toSorted(
+    (a, b) =>
+      before(a.ring[0]!, b.ring[0]!) ||
+      a.ring.length - b.ring.length ||
+      Number(a.closed) - Number(b.closed),
+  );
+}
+
+/**
+ * The contours at `depth` inside the true edges named by `where`, cut off at the two fold lines
+ * and nowhere else. A contour is where the paper is `depth` from those edges and takes no notice
+ * of what lies under it: a rim contour runs on over a window that stands nearer the rim than the
+ * depth, and a window's contour runs on past the rim. So every stretch closes on itself inside
+ * the wedge or runs from fold to fold, and on the open flake every contour is a closed ring.
+ * Whether paper lies under a point of it is for the caller to ask.
+ *
+ * Each stretch has the first point, the direction and the place in the list that the header
+ * names. A depth outside `DECOR.depths`, or one that is not a number, has no contour.
+ */
+export function contours(
+  edges: TrueEdges,
+  where: Where,
+  depth: number,
+  numbers: DecorNumbers = DECOR,
+): Contour[] {
+  return stretches(edges, where, depth, numbers).map((line) => ({
+    points: line.ring.map((p): Vec2 => [p.x / GRID, p.y / GRID]),
+    closed: line.closed,
+    length: line.length,
+  }));
+}
+
+// ------------------------------------------------------------------ placing
+
+/** A size or a place on the rounding grid. `+ 0` turns -0 into 0. */
+const rounded = (v: number, numbers: DecorNumbers): number =>
+  Math.round(v * numbers.grid) / numbers.grid + 0;
+/** The whole rounding steps a length stands for. */
+const steps = (v: number, numbers: DecorNumbers): number => Math.round(v * numbers.grid);
+/** A curve's value at an amount, on the rounding grid. */
+const curve = (c: Curve, amount: number, numbers: DecorNumbers): number =>
+  rounded(c[0] + (c[1] - c[0]) * amount, numbers);
+
+/** The point a length along the stretch, in paper units. A closed stretch goes round again. */
+function pointAt(line: Line, s: number): Vec2 {
+  const { ring, along, closed, length } = line;
+  const t = closed ? ((s % length) + length) % length : Math.min(length, Math.max(0, s));
+  let lo = 0;
+  let hi = along.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (along[mid]! <= t) lo = mid;
+    else hi = mid;
+  }
+  const p = ring[lo]!;
+  const q = ring[hi % ring.length]!;
+  const l = along[hi]! - along[lo]!;
+  const f = l > 0 ? (t - along[lo]!) / l : 0;
+  return [(p.x + (q.x - p.x) * f) / GRID, (p.y + (q.y - p.y) * f) / GRID];
+}
+
+/**
+ * How many units a stretch holds and where their middles are, as lengths along it: evenly, the
+ * count fitted so the row closes. The units stand at `pitch` or wider, never closer.
+ */
+function placesAlong(line: Line, pitch: number, numbers: DecorNumbers): number[] {
+  const count = Math.floor(steps(line.length, numbers) / steps(pitch, numbers));
+  if (!(count >= 1)) return [];
+  // A closed row has a unit on its first point. A row from fold to fold has half a gap at each
+  // end: it meets its mirror image with a whole gap on the fold, never half a unit.
+  return Array.from(
+    { length: count },
+    (_, i) => ((line.closed ? i : i + 0.5) * line.length) / count,
+  );
+}
+
+/** The stretch between two lengths along a line, its two ends on the rounding grid. */
+function cutOut(line: Line, from: number, to: number, numbers: DecorNumbers): Ring {
+  const { ring, along, closed, length } = line;
+  const out: Ring = [];
+  const push = (p: GridPoint): void => {
+    const last = out[out.length - 1];
+    if (!last || !same(last, p)) out.push(p);
+  };
+  const end = (s: number): GridPoint => {
+    const [x, y] = pointAt(line, s);
+    return onGrid(rounded(x, numbers) * GRID, rounded(y, numbers) * GRID);
+  };
+  if (!closed) {
+    const a = Math.max(0, from);
+    const b = Math.min(length, to);
+    push(end(a));
+    for (let i = 0; i < ring.length; i++) if (along[i]! > a && along[i]! < b) push(ring[i]!);
+    push(end(b));
+    return out;
+  }
+  const a = ((from % length) + length) % length;
+  const span = Math.min(length, to - from);
+  push(end(a));
+  let start = 0;
+  while (start < ring.length && along[start]! <= a) start++;
+  for (let t = 0; t < ring.length; t++) {
+    const i = (start + t) % ring.length;
+    const walked = along[i]! - a + (start + t >= ring.length ? length : 0);
+    if (walked >= span) break;
+    push(ring[i]!);
+  }
+  push(end(a + span));
   return out;
+}
+
+/** A many-sided disc on the grid, counter-clockwise. The centre and radius are in paper units. */
+function roundHole(x: number, y: number, r: number, sides: number): Ring {
+  return Array.from({ length: sides }, (_, i) =>
+    onGrid(
+      (x + r * Math.cos((i / sides) * TAU)) * GRID,
+      (y + r * Math.sin((i / sides) * TAU)) * GRID,
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ guard rails
+
+/** What a style placed. */
+interface Row {
+  /** The holes to cut. Empty when nothing fits. */
+  removal: Region;
+  /** How many places the style offered, and how many passed the guards. */
+  placed: number;
+  kept: number;
+}
+
+/** A unit as the other units see it: round blobs of one radius along its middle. */
+interface Unit {
+  /** x, y pairs in paper units. */
+  readonly at: number[];
+  readonly r: number;
+  readonly box: readonly [number, number, number, number];
+}
+
+function unitOf(at: number[], r: number): Unit {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < at.length; i += 2) {
+    x0 = Math.min(x0, at[i]!);
+    x1 = Math.max(x1, at[i]!);
+    y0 = Math.min(y0, at[i + 1]!);
+    y1 = Math.max(y1, at[i + 1]!);
+  }
+  return { at, r, box: [x0, y0, x1, y1] };
+}
+
+/** True when the unit keeps `gap` of paper between itself and every unit already taken. */
+function apart(taken: readonly Unit[], unit: Unit, gap: number): boolean {
+  for (const other of taken) {
+    const need = unit.r + other.r + gap;
+    if (
+      unit.box[0] - other.box[2] >= need ||
+      other.box[0] - unit.box[2] >= need ||
+      unit.box[1] - other.box[3] >= need ||
+      other.box[1] - unit.box[3] >= need
+    )
+      continue;
+    const need2 = need * need;
+    for (let i = 0; i < unit.at.length; i += 2)
+      for (let j = 0; j < other.at.length; j += 2)
+        if ((unit.at[i]! - other.at[j]!) ** 2 + (unit.at[i + 1]! - other.at[j + 1]!) ** 2 < need2)
+          return false;
+  }
+  return true;
+}
+
+/** What every style works from. */
+interface Job {
+  readonly plan: FoldPlan;
+  readonly paper: Region;
+  readonly edges: TrueEdges;
+  readonly numbers: DecorNumbers;
+  /** Every void, the outside and the windows. */
+  readonly voids: Region;
+  /** Fold B's direction: fold A is the x axis. */
+  readonly cos: number;
+  readonly sin: number;
+  /** True where the decoration was asked for: everywhere, or inside a patch. */
+  readonly here: (x: number, y: number) => boolean;
+}
+
+/** How far a point of the wedge stands from fold B. Fold A is the x axis: its distance is y. */
+const fromFoldB = (job: Job, x: number, y: number): number => x * job.sin - y * job.cos;
+
+/**
+ * True when a round unit stands clear of both fold lines by its radius and half a bridge, so a
+ * whole bridge lies between it and its mirror image. A point that clear of both folds is at
+ * least a bridge from its image in every other wedge too.
+ */
+const clearOfFolds = (job: Job, x: number, y: number, r: number): boolean =>
+  y >= r + job.numbers.bridge / 2 && fromFoldB(job, x, y) >= r + job.numbers.bridge / 2;
+
+/** A strip along each fold line, `half` to either side, counter-clockwise. */
+function foldStrips(job: Job, half: number): Region {
+  const far = job.numbers.reach * GRID;
+  const h = half * GRID;
+  const strip = (c: number, s: number): Ring => [
+    onGrid(-far * c + h * s, -far * s - h * c),
+    onGrid(far * c + h * s, far * s - h * c),
+    onGrid(far * c - h * s, far * s + h * c),
+    onGrid(-far * c - h * s, -far * s + h * c),
+  ];
+  return [strip(1, 0), strip(job.cos, job.sin)];
+}
+
+/** How a circle meets the outline of a region: how often it crosses, and its first two crossings. */
+function crossings(
+  region: Region,
+  cx: number,
+  cy: number,
+  radius: number,
+): { count: number; x1: number; y1: number; x2: number; y2: number } {
+  const r2 = radius * radius;
+  const found = { count: 0, x1: 0, y1: 0, x2: 0, y2: 0 };
+  for (const ring of region) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const px = ring[j]!.x - cx;
+      const py = ring[j]!.y - cy;
+      const qx = ring[i]!.x - cx;
+      const qy = ring[i]!.y - cy;
+      // Far off on one side: no need to look closer.
+      if ((px > radius && qx > radius) || (px < -radius && qx < -radius)) continue;
+      if ((py > radius && qy > radius) || (py < -radius && qy < -radius)) continue;
+      const pIn = px * px + py * py < r2;
+      const qIn = qx * qx + qy * qy < r2;
+      const dx = qx - px;
+      const dy = qy - py;
+      const a = dx * dx + dy * dy;
+      if (a === 0) continue; // a ring's point repeated: whole numbers, so exact
+      const b = px * dx + py * dy;
+      const c = px * px + py * py - r2;
+      const root = b * b - a * c;
+      const meet = (t: number): void => {
+        if (found.count === 0) [found.x1, found.y1] = [cx + px + dx * t, cy + py + dy * t];
+        else if (found.count === 1) [found.x2, found.y2] = [cx + px + dx * t, cy + py + dy * t];
+        found.count++;
+      };
+      if (pIn !== qIn) {
+        meet((-b + (pIn ? 1 : -1) * Math.sqrt(Math.max(0, root))) / a);
+      } else if (!pIn && root > 0 && -b > 0 && -b < a) {
+        // In and out again within one edge.
+        meet((-b - Math.sqrt(root)) / a);
+        meet((-b + Math.sqrt(root)) / a);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * True when a circle about a point of the rim crosses the rim twice and no more: on one side
+ * paper, on the other the outside, and nothing else within reach. With `chord`, the paper's part
+ * of the circle may not be a narrow one either (the tip of a point).
+ */
+function oneBay(outside: Region, x: number, y: number, r: number, chord?: number): boolean {
+  const cx = x * GRID;
+  const cy = y * GRID;
+  const radius = r * GRID;
+  const met = crossings(outside, cx, cy, radius);
+  if (met.count !== 2) return false;
+  if (chord === undefined) return true;
+  const mx = (met.x1 + met.x2) / 2 - cx;
+  const my = (met.y1 + met.y2) / 2 - cy;
+  const m = hypot(mx, my);
+  if (m < 1) return true; // the crossings face each other: half the circle is paper
+  // The middle of the lesser arc. If it is outside, the paper has the greater arc.
+  if (containsPoint(outside, [(cx + (mx / m) * radius) / GRID, (cy + (my / m) * radius) / GRID]))
+    return true;
+  return hypot(met.x2 - met.x1, met.y2 - met.y1) >= chord * radius;
+}
+
+/** How well a piece holds the flake together: 2 joined across both folds, 1 across one, 0 loose. */
+const hold = (piece: { touchesA: boolean; touchesB: boolean } | undefined): number =>
+  piece ? Number(piece.touchesA) + Number(piece.touchesB) : 0;
+
+/** The paper shrunk by half a bridge, beside its mirror images: what breaks here was a thin neck. */
+function shrunk(job: Job, region: Region): Region {
+  const { plan, numbers } = job;
+  const images = inflatePaths(
+    [...copyTo(plan, region, 1), ...copyTo(plan, region, plan.layers - 1)],
+    2 * ON_EDGE,
+    JoinType.Miter,
+    EndType.Polygon,
+    numbers.miter,
+  );
+  const whole = union(region, images, FillRule.NonZero);
+  const less = inflatePaths(
+    whole,
+    (-numbers.bridge / 2) * GRID,
+    JoinType.Round,
+    EndType.Polygon,
+    numbers.miter,
+    numbers.arc * GRID,
+  );
+  return intersect(less, sheetRegion(plan), FillRule.NonZero);
+}
+
+/**
+ * True when cutting `removal` leaves the flake as whole as it was: no piece falls, it is joined
+ * across as many folds as before, and no neck is thinned under a bridge.
+ */
+function holds(job: Job, removal: Region): boolean {
+  const { plan, paper } = job;
+  const cut = applyCut(plan, paper, removal);
+  if (cut.fallen.length > 0) return false;
+  if (hold(pieces(plan, cut.paper)[0]) < hold(pieces(plan, paper)[0])) return false;
+  const thinWas = pieces(plan, shrunk(job, paper));
+  const thinNow = pieces(plan, shrunk(job, cut.paper));
+  return thinNow.length <= thinWas.length && hold(thinNow[0]) >= hold(thinWas[0]);
+}
+
+// ------------------------------------------------------------------ the styles
+
+/**
+ * Beads: a row of round holes along the contours at `depth`. A bead is cut only where it lies
+ * wholly on the paper with a bridge to every true edge, to every other bead and to its own
+ * mirror images.
+ */
+function beads(job: Job, where: Where, depth: number, amount: number): Row {
+  const { numbers } = job;
+  const { sides } = numbers.beads;
+  const r = curve(numbers.beads.radius, amount, numbers);
+  const pitch = 2 * r + curve(numbers.beads.gap, amount, numbers);
+  // Where a bead's centre may not sit: nearer than its radius and a bridge to any true edge.
+  const guard = grown(job.plan, job.voids, r + numbers.bridge, numbers);
+  const taken: Unit[] = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  for (const line of stretches(job.edges, where, depth, numbers)) {
+    for (const s of placesAlong(line, pitch, numbers)) {
+      const [px, py] = pointAt(line, s);
+      const x = rounded(px, numbers);
+      const y = rounded(py, numbers);
+      if (!job.here(x, y)) continue;
+      row.placed++;
+      if (!clearOfFolds(job, x, y, r) || containsPoint(guard, [x, y])) continue;
+      const unit = unitOf([x, y], r);
+      if (!apart(taken, unit, numbers.bridge)) continue;
+      taken.push(unit);
+      row.removal.push(roundHole(x, y, r, sides));
+      row.kept++;
+    }
+  }
+  return row;
+}
+
+/**
+ * Echo: one to three broken lines of slits, parallel to the edge. Each line is laid out round
+ * its whole contour, then cut back to where a slit has paper under it with a bridge to every
+ * true edge and to its mirror image; what is left of a slit is kept when it is long enough and
+ * a bridge clear of the slits before it.
+ */
+function echo(job: Job, where: Where, depth: number, amount: number): Row {
+  const { numbers } = job;
+  const { width, step, shortest, sample, slack } = numbers.echo;
+  const dash = curve(numbers.echo.dash, amount, numbers);
+  const gap = curve(numbers.echo.gap, amount, numbers);
+  const half = width / 2;
+  const count = Math.min(numbers.echo.lines, 1 + Math.floor(amount * numbers.echo.lines));
+  const guard = [
+    ...grown(job.plan, job.voids, half + numbers.bridge, numbers),
+    ...foldStrips(job, half + numbers.bridge / 2),
+  ];
+  const taken: Unit[] = [];
+  const slits: Region = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  for (let k = 0; k < count; k++) {
+    const laid: Region = [];
+    for (const line of stretches(job.edges, where, rounded(depth + k * step, numbers), numbers)) {
+      const middles = placesAlong(line, dash + gap, numbers);
+      // The slit and the paper between keep their proportion as the row is fitted.
+      const long = ((line.length / Math.max(1, middles.length)) * dash) / (dash + gap);
+      for (const s of middles) laid.push(cutOut(line, s - long / 2, s + long / 2, numbers));
+    }
+    if (laid.length === 0) continue;
+    const clipper = new Clipper64();
+    clipper.addOpenSubject(laid);
+    clipper.addClip(guard);
+    const closed: Region = [];
+    const open: Region = [];
+    clipper.execute(ClipType.Difference, FillRule.NonZero, closed, open);
+    const left = open
+      .filter((piece) => piece.length > 1)
+      .map((piece) => measured(settled(piece, false), false))
+      .toSorted((a, b) => before(a.ring[0]!, b.ring[0]!) || a.ring.length - b.ring.length);
+    for (const piece of left) {
+      const [mx, my] = pointAt(piece, piece.length / 2);
+      if (!job.here(mx, my)) continue;
+      row.placed++;
+      if (piece.length < shortest) continue;
+      const at: number[] = [];
+      const n = Math.ceil(piece.length / sample);
+      for (let i = 0; i <= n; i++) at.push(...pointAt(piece, (piece.length * i) / n));
+      // A slit that comes back beside itself would all but cut out the paper it bends round.
+      const spaced = piece.length / n;
+      const own = (width + numbers.bridge + slack) ** 2;
+      let bent = false;
+      for (let i = 0; i <= n && !bent; i++)
+        for (let j = i + 1; j <= n && !bent; j++)
+          bent =
+            (j - i) * spaced > 2 * (width + numbers.bridge) &&
+            (at[2 * i]! - at[2 * j]!) ** 2 + (at[2 * i + 1]! - at[2 * j + 1]!) ** 2 < own;
+      if (bent) continue;
+      const unit = unitOf(at, half);
+      if (!apart(taken, unit, numbers.bridge + slack)) continue;
+      taken.push(unit);
+      slits.push(piece.ring);
+      row.kept++;
+    }
+  }
+  if (slits.length > 0)
+    row.removal = inflatePaths(
+      slits,
+      half * GRID,
+      JoinType.Round,
+      EndType.Round,
+      numbers.miter,
+      numbers.arc * GRID,
+    );
+  return row;
+}
+
+/**
+ * Scallops at one radius: half-round bites centred on the rim. A bite is cut only where the rim
+ * is one plain run of edge within its reach, with paper behind it: clear of every window, no
+ * other stretch of rim within a bridge of it, not on the tip of a point, and a bridge clear of
+ * every bite but its two neighbours in the row.
+ */
+function bites(job: Job, r: number, amount: number): Row {
+  const { plan, numbers } = job;
+  const { sides, skin, chord } = numbers.scallops;
+  const pitch = 2 * r + curve(numbers.scallops.land, amount, numbers);
+  const reach = r + numbers.bridge;
+  const outside = grown(plan, job.edges.outside, skin, numbers, reach + skin);
+  const windows = grown(plan, job.edges.windows, reach, numbers);
+  const images = Array.from({ length: plan.layers }, (_, k) => flatSymmetry(plan, k));
+  const clear = (2 * r + numbers.bridge) ** 2;
+  // Every bite taken, in every wedge of the open sheet: x, y, its stretch and its place in it.
+  const taken: number[] = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  const rim = stretches(job.edges, 'rim', skin, numbers);
+  for (let l = 0; l < rim.length; l++) {
+    const line = rim[l]!;
+    const middles = placesAlong(line, pitch, numbers);
+    for (let i = 0; i < middles.length; i++) {
+      const [px, py] = pointAt(line, middles[i]!);
+      const x = rounded(px, numbers);
+      const y = rounded(py, numbers);
+      if (!job.here(x, y)) continue;
+      row.placed++;
+      if (containsPoint(windows, [x, y])) continue;
+      if (!oneBay(outside, x, y, r) || !oneBay(outside, x, y, reach, chord)) continue;
+      let free = true;
+      for (let t = 0; t < taken.length && free; t += 4) {
+        const step = Math.abs(taken[t + 3]! - i);
+        const beside =
+          taken[t + 2]! - l === 0 && (step <= 1 || (line.closed && step === middles.length - 1));
+        free = beside || (taken[t]! - x) ** 2 + (taken[t + 1]! - y) ** 2 >= clear;
+      }
+      if (!free) continue;
+      for (const [a, b, c, d] of images) taken.push(a * x + c * y, b * x + d * y, l, i);
+      row.removal.push(roundHole(x, y, r, sides));
+      row.kept++;
+    }
+  }
+  return row;
+}
+
+/** Which lattice a fill's dots stand on. */
+export type FillLattice = 'dots' | 'honeycomb';
+
+/**
+ * Graded fill: dots on a lattice over the open paper, small beside the true edges and full size
+ * where the paper is most open. The lattice belongs to the sheet: it starts at the centre. A dot
+ * whose place falls on a fold line is cut there whole, half in this wedge; every other dot stands
+ * clear of the folds.
+ */
+function graded(job: Job, amount: number, lattice: FillLattice, angle: number): Row {
+  const { plan, numbers } = job;
+  const { sides, least, margin, full, span } = numbers.graded;
+  const spacing = curve(numbers.graded.spacing, amount, numbers);
+  const radius = curve(numbers.graded.radius, amount, numbers);
+  const rowGap = lattice === 'honeycomb' ? spacing * (Math.sqrt(3) / 2) : spacing;
+  const onFold = 1 / numbers.grid;
+  // The true edges within reach of the grading, as plain line segments.
+  const near = around(plan, job.voids, full, numbers);
+  const distance = (x: number, y: number): number => {
+    const gx = x * GRID;
+    const gy = y * GRID;
+    let best = Infinity;
+    for (const ring of near) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[j]!;
+        const b = ring[i]!;
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const l2 = vx * vx + vy * vy;
+        const t = l2 > 0 ? Math.min(1, Math.max(0, ((gx - a.x) * vx + (gy - a.y) * vy) / l2)) : 0;
+        const dx = gx - a.x - vx * t;
+        const dy = gy - a.y - vy * t;
+        best = Math.min(best, dx * dx + dy * dy);
+      }
+    }
+    return Math.min(full, Math.sqrt(best) / GRID);
+  };
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const rows = Math.ceil(1 / rowGap) + 1;
+  const cols = Math.ceil(1 / spacing) + 1;
+  const spots: { x: number; y: number; open: number; a: boolean; b: boolean }[] = [];
+  let widest = 0;
+  for (let j = -rows; j <= rows; j++) {
+    const shift = lattice === 'honeycomb' && ((j % 2) + 2) % 2 === 1 ? spacing / 2 : 0;
+    for (let i = -cols; i <= cols; i++) {
+      const u = i * spacing + shift;
+      const v = j * rowGap;
+      let x = u * c - v * s;
+      let y = u * s + v * c;
+      const a = Math.abs(y) < onFold;
+      const b = Math.abs(fromFoldB(job, x, y)) < onFold;
+      if (!a && y < 0) continue;
+      if (!b && fromFoldB(job, x, y) < 0) continue;
+      if (a && !b && x < 0) continue; // on fold A's line, beyond the centre
+      if (b && !a && x * job.cos + y * job.sin < 0) continue;
+      if (a) y = 0;
+      if (b) {
+        const along = a ? 0 : x * job.cos + y * job.sin;
+        x = along * job.cos;
+        y = along * job.sin;
+      }
+      x = rounded(x, numbers);
+      y = rounded(y, numbers);
+      if (!job.here(x, y)) continue;
+      // A place on a fold line is asked about a step inside the wedge, where the answer is plain.
+      const step = margin / 2;
+      const inside: Vec2 =
+        a && b
+          ? [x + step, y + step * Math.tan(plan.omega / 2)]
+          : a
+            ? [x, y + step]
+            : b
+              ? [x + job.sin * step, y - job.cos * step]
+              : [x, y];
+      if (!containsPoint(job.paper, inside)) continue;
+      const open = distance(x, y);
+      if (open < margin) continue;
+      widest = Math.max(widest, open);
+      spots.push({ x, y, open, a, b });
+    }
+  }
+  const top = Math.max(margin + span, widest);
+  const row: Row = { removal: [], placed: spots.length, kept: 0 };
+  for (const spot of spots) {
+    const t = Math.min(1, (spot.open - margin) / (top - margin));
+    const r = rounded(radius * (least + (1 - least) * t), numbers);
+    if (spot.open < r + numbers.bridge) continue;
+    const clearA = spot.a || spot.y >= r + numbers.bridge / 2;
+    const clearB = spot.b || fromFoldB(job, spot.x, spot.y) >= r + numbers.bridge / 2;
+    // A dot on one fold line stands clear of the other; the one at the centre is on both.
+    if (!clearA || !clearB) continue;
+    row.removal.push(roundHole(spot.x, spot.y, r, sides));
+    row.kept++;
+  }
+  return row;
+}
+
+// ------------------------------------------------------------------ a decoration
+
+/** What a decoration is asked to be. This, rounded, is what a saved flake keeps of it. */
+export interface DecorSpec {
+  readonly style: DecorStyle;
+  readonly where: Place;
+  /** 0 to 1: how many and how large, together. */
+  readonly amount: number;
+  /** How far in from the edge, within the style's range. A fill has none: 0. */
+  readonly depth: number;
+  /** A fill's lattice and its turn in radians. */
+  readonly lattice?: FillLattice;
+  readonly angle?: number;
+  /** Keep the decoration to these patches; none means the whole sheet. */
+  readonly patches?: readonly Patch[];
+}
+
+/** What a decoration came to. */
+export interface Decoration {
+  /** The holes to cut. Empty when it was refused. */
+  readonly removal: Region;
+  /** How many places the style offered, and how many passed the guards. */
+  readonly placed: number;
+  readonly kept: number;
+  /** The amount and depth it was cut at: lower than asked when the guards had to ease it. */
+  readonly amount: number;
+  readonly depth: number;
+  /**
+   * Why nothing was cut: `nothing` when the sheet has nothing the style applies to or no unit
+   * fits, `harm` when it would loosen the flake or take too much of it at any amount, `invalid`
+   * when what was asked is not something the style offers.
+   */
+  readonly refused?: 'nothing' | 'harm' | 'invalid';
+}
+
+function inPatches(patches: readonly Patch[], x: number, y: number): boolean {
+  for (const patch of patches) {
+    const dx = x - patch.x;
+    const dy = y - patch.y;
+    if (
+      patch.shape === 'circle'
+        ? dx * dx + dy * dy <= patch.size * patch.size
+        : Math.abs(dx) <= patch.size && Math.abs(dy) <= patch.size
+    )
+      return true;
+  }
+  return false;
+}
+
+/**
+ * Work a decoration out on a paper. Nothing is cut here: the holes come back as a region for
+ * `applyCut`, and they never leave the flake looser than it was. `edges` may be handed in when
+ * the same paper is decorated more than once.
+ */
+export function decorate(
+  plan: FoldPlan,
+  paper: Region,
+  spec: DecorSpec,
+  numbers: DecorNumbers = DECOR,
+  edges: TrueEdges = trueEdges(plan, paper, numbers),
+): Decoration {
+  const none = (refused: NonNullable<Decoration['refused']>): Decoration => ({
+    removal: [],
+    placed: 0,
+    kept: 0,
+    amount: spec.amount,
+    depth: spec.depth,
+    refused,
+  });
+  const style = DECOR_STYLES.includes(spec.style) ? DECOR_STYLE[spec.style] : undefined;
+  if (!style || !style.places.includes(spec.where)) return none('invalid');
+  if (!(spec.amount >= 0 && spec.amount <= 1)) return none('invalid');
+  if (!(spec.depth >= style.depth[0] && spec.depth <= style.depth[1])) return none('invalid');
+  const angle = spec.angle ?? 0;
+  if (!Number.isFinite(angle)) return none('invalid');
+  const patches = spec.patches ?? [];
+  const job: Job = {
+    plan,
+    paper,
+    edges,
+    numbers,
+    voids: voidsOf(edges, 'all'),
+    cos: Math.cos(plan.omega),
+    sin: Math.sin(plan.omega),
+    here: patches.length === 0 ? () => true : (x, y) => inPatches(patches, x, y),
+  };
+  const sheet = regionArea(sheetRegion(plan));
+  const edge = style.shelf === 'edges';
+  const most = (edge ? numbers.edgeCap : numbers.cap) * sheet;
+  // A bite stands half off the paper and a dot on a fold line half outside the wedge: only what
+  // a decoration takes of the paper counts.
+  const taken = (removal: Region): number =>
+    regionArea(intersect(removal, paper, FillRule.NonZero));
+  let harmed = false;
+  for (const share of edge ? numbers.scallops.tries : [1]) {
+    const depth = rounded(spec.depth * share, numbers);
+    for (let amount = spec.amount; ; amount = Math.max(0, amount - numbers.ease)) {
+      const row =
+        spec.style === 'beads'
+          ? beads(job, spec.where as Where, depth, amount)
+          : spec.style === 'echo'
+            ? echo(job, spec.where as Where, depth, amount)
+            : spec.style === 'scallops'
+              ? bites(job, depth, amount)
+              : graded(job, amount, spec.lattice ?? 'honeycomb', angle);
+      if (row.kept === 0) break;
+      if (taken(row.removal) > most) {
+        harmed = true;
+        if (amount <= 0) break;
+        continue;
+      }
+      if (edge && !holds(job, row.removal)) {
+        harmed = true;
+        break;
+      }
+      return { ...row, amount, depth };
+    }
+  }
+  return none(harmed ? 'harm' : 'nothing');
 }
