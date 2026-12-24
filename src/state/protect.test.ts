@@ -207,6 +207,48 @@ describe('asking the browser to keep what is saved', () => {
     expect(s().shelf?.map((f) => f.id)).toEqual([documentId(doc)]);
   });
 
+  it('is not done again on a later visit when the question was left with the visitor', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+    browser(
+      async () => false,
+      () => new Promise<boolean>(() => {}),
+    );
+    const first = await page();
+    await first.s().keepOnShelf(flake(0.2), null);
+    await settled();
+    expect(asked).toEqual(['persisted', 'persist']);
+    const second = await page();
+    await second.s().keepOnShelf(flake(0.4), null);
+    await settled();
+    expect(asked).toEqual(['persisted', 'persist']);
+  });
+
+  it('is done again on a later visit when the browser answered by itself', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+    browser(
+      async () => false,
+      async () => false,
+    );
+    const first = await page();
+    await first.s().keepOnShelf(flake(0.2), null);
+    await settled();
+    const second = await page();
+    await second.s().keepOnShelf(flake(0.4), null);
+    await settled();
+    expect(asked).toEqual(['persisted', 'persist', 'persisted', 'persist']);
+    expect(kept.size).toBe(0);
+  });
+
   it('changes nothing when the browser cannot say whether it keeps it', async () => {
     browser(
       () => Promise.reject(new Error('no')),

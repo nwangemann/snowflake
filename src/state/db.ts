@@ -11,7 +11,10 @@
 // store, so a number is never given twice, even after its flake was deleted.
 //
 // A browser may clear what a site keeps when the device runs short of room. `protect` asks it not
-// to, and nothing is said whatever it answers.
+// to, and nothing is said whatever it answers. Most browsers answer by themselves at once; one
+// (Firefox) puts the question to the visitor and answers when they do. A question the visitor has
+// seen is not put again on a later visit: a mark in localStorage is set before asking and taken
+// away only by an answer that came too fast to be a person's.
 
 import {
   validateCuts,
@@ -19,6 +22,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../core/document.ts';
+import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
 import { numbering, saving } from './shelf.ts';
 
 const DB_NAME = 'snowflake';
@@ -315,19 +319,42 @@ export async function pictureFolded(id: string, thumb: Blob): Promise<boolean> {
   return done !== null && written;
 }
 
+/** Whether an earlier visit left the browser's question with the visitor; failing storage says no. */
+function leftWithVisitor(): boolean {
+  try {
+    return localStorage.getItem(PROTECT_ASKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function noteAsked(asked: boolean): void {
+  try {
+    if (asked) localStorage.setItem(PROTECT_ASKED_KEY, '1');
+    else localStorage.removeItem(PROTECT_ASKED_KEY);
+  } catch {
+    // Storage that fails only means a browser that asks its visitor may ask on another visit.
+  }
+}
+
 /**
  * Asks the browser to keep what is saved here when the device runs short of room
  * (`navigator.storage.persist()`), where it can be asked and does not keep it already. Whatever
  * the answer, and whether or not the browser can be asked at all, nothing changes and nothing is
- * said.
+ * said. A browser that took the question to the visitor on an earlier visit is not asked again.
  */
 export async function protect(): Promise<void> {
+  let askedAt: number | null = null;
   try {
     const storage = globalThis.navigator?.storage;
     if (typeof storage?.persist !== 'function') return;
+    if (leftWithVisitor()) return;
     if (typeof storage.persisted === 'function' && (await storage.persisted())) return;
+    noteAsked(true);
+    askedAt = Date.now();
     await storage.persist();
   } catch {
     // A browser that refuses, or cannot answer, keeps the snowflakes as it did before.
   }
+  if (askedAt !== null && Date.now() - askedAt < PROTECT.quietMs) noteAsked(false);
 }

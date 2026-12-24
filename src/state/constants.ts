@@ -18,6 +18,18 @@ export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
 /** The localStorage key holding the sound choice, `on` or `off`. */
 export const SOUND_KEY = 'snowflake.sound';
 
+/** The localStorage key set while the browser has been asked to keep what is saved and has not answered. */
+export const PROTECT_ASKED_KEY = 'snowflake.protectAsked';
+
+/**
+ * Asking the browser to keep what is saved: an answer within `quietMs` is the browser's own (no
+ * visitor reads and answers a question that fast), and such a browser is asked again on a later
+ * visit. A slower answer, or none, means the question went to the visitor: it is not put twice.
+ */
+export const PROTECT = {
+  quietMs: 1000,
+} as const;
+
 /** The part of a share link's address that carries the document: `#f=` and the encoded text. */
 export const LINK_KEY = '#f=';
 

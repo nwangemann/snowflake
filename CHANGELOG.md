@@ -8,7 +8,7 @@
 - Save this one, under Points on the card, makes the snowflake on show your paper as well as saving it: Keep cutting then folds up the snowflake you see, not the one you dialed from. "Now cutting the 8-point one." offers Undo, which brings the paper you had back with all its cuts; it was saved when you unfolded it. "Saved." is now said once the browser has saved the snowflake, not before.
 - In Safari the menu's first tile no longer looks chosen after a tap or click, and closing the menu puts the focus back on its button.
 - The picture that lands on the table when you start a new snowflake no longer stutters on its way, which showed most at 12 points.
-- When your first snowflake of a visit is saved, the browser is asked to keep your saved snowflakes even when the device runs short of room.
+- When your first snowflake of a visit is saved, the browser is asked to keep your saved snowflakes even when the device runs short of room. A browser that puts that question to you (Firefox) asks on one visit only.
 - On a wide screen the menu is wider, with larger pictures of the sheets and of your saved snowflakes. On a phone it is as it was.
 - A paper with cuts that is replaced before it was unfolded, by a new sheet or by Keep cutting on a saved snowflake, is no longer gone once the eight seconds of Undo are over: it is put with your saved snowflakes at once, folded, and a tap brings it back to the table to go on cutting. It survives a reload. Among the saved snowflakes it is drawn as its folded wedge, without a name, and is not counted as a snowflake. In See all it has a Delete of its own, with Undo.
 - Starting a new sheet, unfolding or opening a saved snowflake with a stamp or pattern still waiting no longer drops the offer to bring an older paper back.
