@@ -66,6 +66,9 @@ const RANK = { whole: 2, pairs: 1, loose: 0 } as const;
 /** The seeded papers take some seconds on a quiet machine and many times that on a busy one. */
 const SEEDED_TIMEOUT_MS = 300_000;
 
+/** Every ask on three hand-cut papers: a second or more on a quiet machine, several on a busy one. */
+const HEAVY_TIMEOUT_MS = 20_000;
+
 /** A small seeded random source (mulberry32), the same numbers for the same seed. */
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -129,27 +132,31 @@ describe('decorations', () => {
     expect(DECOR.bridge).toBe(PATTERN.bridge);
   });
 
-  it('never leaves a paper looser, drops a piece or takes more than its share', () => {
-    let cut = 0;
-    for (const n of [5, 6, 12] as const) {
-      const { plan, paper } = cutByHand(n);
-      const sheet = regionArea(sheetRegion(plan));
-      const edges = trueEdges(plan, paper);
-      for (const ask of everyAsk()) {
-        const made = decorate(plan, paper, ask, DECOR, edges);
-        expect(made.refused).not.toBe('invalid');
-        if (made.removal.length === 0) continue;
-        cut++;
-        const after = applyCut(plan, paper, made.removal);
-        expect(after.fallen).toHaveLength(0);
-        expect(RANK[joined(plan, after.paper)]).toBeGreaterThanOrEqual(RANK[joined(plan, paper)]);
-        const share = (regionArea(paper) - regionArea(after.paper)) / sheet;
-        const cap = DECOR_STYLE[ask.style].shelf === 'edges' ? DECOR.edgeCap : DECOR.cap;
-        expect(share).toBeLessThanOrEqual(cap);
+  it(
+    'never leaves a paper looser, drops a piece or takes more than its share',
+    () => {
+      let cut = 0;
+      for (const n of [5, 6, 12] as const) {
+        const { plan, paper } = cutByHand(n);
+        const sheet = regionArea(sheetRegion(plan));
+        const edges = trueEdges(plan, paper);
+        for (const ask of everyAsk()) {
+          const made = decorate(plan, paper, ask, DECOR, edges);
+          expect(made.refused).not.toBe('invalid');
+          if (made.removal.length === 0) continue;
+          cut++;
+          const after = applyCut(plan, paper, made.removal);
+          expect(after.fallen).toHaveLength(0);
+          expect(RANK[joined(plan, after.paper)]).toBeGreaterThanOrEqual(RANK[joined(plan, paper)]);
+          const share = (regionArea(paper) - regionArea(after.paper)) / sheet;
+          const cap = DECOR_STYLE[ask.style].shelf === 'edges' ? DECOR.edgeCap : DECOR.cap;
+          expect(share).toBeLessThanOrEqual(cap);
+        }
       }
-    }
-    expect(cut).toBeGreaterThan(40);
-  });
+      expect(cut).toBeGreaterThan(40);
+    },
+    HEAVY_TIMEOUT_MS,
+  );
 
   it(
     'leaves none of 210 seeded papers looser and drops no piece, cut as a document cuts it',

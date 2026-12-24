@@ -88,6 +88,9 @@ function unfoldedPieces(plan: FoldPlan, paper: Region): number {
   return pieces(plan, unfold(plan, paper)).filter((p) => p.area > 1e-5).length;
 }
 
+/** A seeded run of many cuts: a second or more on a quiet machine, several on a busy one. */
+const HEAVY_TIMEOUT_MS = 20_000;
+
 describe('cutting', () => {
   it.each([4, 5, 6, 12] as SymmetryOrder[])(
     'order %i: 150 random cuts never grow the paper or leave it in two',
@@ -116,6 +119,7 @@ describe('cutting', () => {
       }
       expect(applied).toBeGreaterThan(10);
     },
+    HEAVY_TIMEOUT_MS,
   );
 
   it('a slit changes nothing, a short-ended stroke is carried over the edge, a loop makes a hole', () => {

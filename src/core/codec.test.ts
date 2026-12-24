@@ -213,36 +213,43 @@ function everyStyle(edge: DecorStyle): CutSource[] {
   return [...out.filter(first), ...out.filter((source) => !first(source))];
 }
 
+/** A seeded run of many cuts: a second or more on a quiet machine, several on a busy one. */
+const HEAVY_TIMEOUT_MS = 20_000;
+
 describe('codec', () => {
-  it('round-trips a document that wears every style, and replays it to the same paper', async () => {
-    for (const edge of EDGES) {
-      const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle(edge)] };
-      const expected = validateDocument(worn)!;
-      expect(expected).not.toBeNull();
-      expect(
-        new Set(expected.cuts.flatMap((c) => (c.tool === 'decor' ? [c.spec.style] : []))),
-      ).toEqual(new Set(wornWith(edge)));
-      const { papers } = replayDocument(expected);
-      // every style cut something, so the same paper twice means the same holes twice
-      for (const style of wornWith(edge)) {
-        const cut = expected.cuts.some(
-          (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
-        );
-        expect(cut, style).toBe(true);
+  it(
+    'round-trips a document that wears every style, and replays it to the same paper',
+    async () => {
+      for (const edge of EDGES) {
+        const worn: FlakeDocument = { version: 1, n: 6, cuts: [...windowed, ...everyStyle(edge)] };
+        const expected = validateDocument(worn)!;
+        expect(expected).not.toBeNull();
+        expect(
+          new Set(expected.cuts.flatMap((c) => (c.tool === 'decor' ? [c.spec.style] : []))),
+        ).toEqual(new Set(wornWith(edge)));
+        const { papers } = replayDocument(expected);
+        // every style cut something, so the same paper twice means the same holes twice
+        for (const style of wornWith(edge)) {
+          const cut = expected.cuts.some(
+            (c, i) => c.tool === 'decor' && c.spec.style === style && papers[i + 1] !== papers[i],
+          );
+          expect(cut, style).toBe(true);
+        }
+        for (const compress of [true, false]) {
+          const text = await encode(worn, { compress });
+          expect(text?.[0]).toBe(compress ? 'z' : 'r');
+          const back = await decode(text!);
+          expect(back).toEqual(expected);
+          expect(replayDocument(back!).papers).toEqual(papers);
+          expect(await encode(back!, { compress })).toBe(text);
+        }
+        expect(decodeBytes(encodeBytes(worn)!)).toEqual(expected);
+        // what is stored is what was asked, on the grid: a second pass changes nothing
+        expect(validateDocument(expected)).toEqual(expected);
       }
-      for (const compress of [true, false]) {
-        const text = await encode(worn, { compress });
-        expect(text?.[0]).toBe(compress ? 'z' : 'r');
-        const back = await decode(text!);
-        expect(back).toEqual(expected);
-        expect(replayDocument(back!).papers).toEqual(papers);
-        expect(await encode(back!, { compress })).toBe(text);
-      }
-      expect(decodeBytes(encodeBytes(worn)!)).toEqual(expected);
-      // what is stored is what was asked, on the grid: a second pass changes nothing
-      expect(validateDocument(expected)).toEqual(expected);
-    }
-  });
+    },
+    HEAVY_TIMEOUT_MS,
+  );
 
   it('round-trips a document with every tool, with and without compression', async () => {
     const expected = validateDocument(doc)!;

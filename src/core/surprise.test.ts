@@ -201,66 +201,73 @@ function middleOf(source: CutSource): Vec2 {
   ];
 }
 
+/** Twenty-four taps on every order and starting shape: seconds on a quiet machine, more on a busy one. */
+const HEAVY_TIMEOUT_MS = 20_000;
+
 describe('chooseSurprise', () => {
-  it('keeps every guard on every tap of seeded runs over the orders and starting shapes', () => {
-    const { guards, share, bands } = SURPRISE;
-    expect(bands).toBe(THIRDS);
-    for (const [i, n] of OFFERED_ORDERS.entries()) {
-      for (const [j, shape] of SHAPES.entries()) {
-        const random = seeded((37 + 4 * i + 22 * j) * 1000 + n);
-        let history: History = newHistory(n, shape);
-        const { plan } = history;
-        const start = currentPaper(history);
-        const sheet = { area: regionArea(start), ...outlineOf(plan, shape, start) };
-        const at = `${n} points, ${shape}`;
-        let lastKind: string | null = null;
-        let cuts = 0;
-        for (let tap = 1; tap <= 24; tap++) {
-          const paper = currentPaper(history);
-          const found = chooseSurprise(plan, paper, random, history);
-          // A sheet that is ready has had its cuts.
-          if (typeof found === 'string') {
-            expect(found, at).toBe('ready');
-            break;
+  it(
+    'keeps every guard on every tap of seeded runs over the orders and starting shapes',
+    () => {
+      const { guards, share, bands } = SURPRISE;
+      expect(bands).toBe(THIRDS);
+      for (const [i, n] of OFFERED_ORDERS.entries()) {
+        for (const [j, shape] of SHAPES.entries()) {
+          const random = seeded((37 + 4 * i + 22 * j) * 1000 + n);
+          let history: History = newHistory(n, shape);
+          const { plan } = history;
+          const start = currentPaper(history);
+          const sheet = { area: regionArea(start), ...outlineOf(plan, shape, start) };
+          const at = `${n} points, ${shape}`;
+          let lastKind: string | null = null;
+          let cuts = 0;
+          for (let tap = 1; tap <= 24; tap++) {
+            const paper = currentPaper(history);
+            const found = chooseSurprise(plan, paper, random, history);
+            // A sheet that is ready has had its cuts.
+            if (typeof found === 'string') {
+              expect(found, at).toBe('ready');
+              break;
+            }
+            const where = `${at}, tap ${tap}, ${found.kind}`;
+            // No two taps running make the same kind of cut.
+            expect(found.kind, where).not.toBe(lastKind);
+            lastKind = found.kind;
+            const tried = tryCut(history, found.source);
+            history = tried.history;
+            cuts++;
+            const after = currentPaper(history);
+            const left = regionArea(after) / sheet.area;
+            const took = regionArea(paper) / sheet.area - left;
+            const fell = tried.fallen.map(regionArea);
+            const open = found.source.tool === 'scissors' && !found.source.closed;
+            const loose = fell.reduce((sum, a) => sum + a, 0) - (open ? Math.max(0, ...fell) : 0);
+            const outline = outlineOf(plan, shape, after);
+            // Never a chunk, never a speck, nothing lopped off.
+            expect(took, where).toBeGreaterThanOrEqual(share[0]);
+            expect(took, where).toBeLessThanOrEqual(share[1]);
+            expect(loose / sheet.area, where).toBeLessThanOrEqual(guards.loose);
+            // The flake stays a flake: half its paper, its size, its silhouette, in one piece.
+            expect(left, where).toBeGreaterThanOrEqual(guards.floor);
+            if (left < guards.finishing.from)
+              expect(took, where).toBeLessThanOrEqual(guards.finishing.share[1]);
+            expect(outline.reach / sheet.reach, where).toBeGreaterThanOrEqual(guards.reach);
+            expect(outline.rimKept / sheet.rimKept, where).toBeGreaterThanOrEqual(guards.rim);
+            expect(joined(plan, after), where).toBe('whole');
+            // By the eighth cut no third of the wedge is left without a cut edge.
+            if (cuts >= 8) expect(outline.cutIn, where).toEqual([true, true, true]);
           }
-          const where = `${at}, tap ${tap}, ${found.kind}`;
-          // No two taps running make the same kind of cut.
-          expect(found.kind, where).not.toBe(lastKind);
-          lastKind = found.kind;
-          const tried = tryCut(history, found.source);
-          history = tried.history;
-          cuts++;
-          const after = currentPaper(history);
-          const left = regionArea(after) / sheet.area;
-          const took = regionArea(paper) / sheet.area - left;
-          const fell = tried.fallen.map(regionArea);
-          const open = found.source.tool === 'scissors' && !found.source.closed;
-          const loose = fell.reduce((sum, a) => sum + a, 0) - (open ? Math.max(0, ...fell) : 0);
-          const outline = outlineOf(plan, shape, after);
-          // Never a chunk, never a speck, nothing lopped off.
-          expect(took, where).toBeGreaterThanOrEqual(share[0]);
-          expect(took, where).toBeLessThanOrEqual(share[1]);
-          expect(loose / sheet.area, where).toBeLessThanOrEqual(guards.loose);
-          // The flake stays a flake: half its paper, its size, its silhouette, in one piece.
-          expect(left, where).toBeGreaterThanOrEqual(guards.floor);
-          if (left < guards.finishing.from)
-            expect(took, where).toBeLessThanOrEqual(guards.finishing.share[1]);
-          expect(outline.reach / sheet.reach, where).toBeGreaterThanOrEqual(guards.reach);
-          expect(outline.rimKept / sheet.rimKept, where).toBeGreaterThanOrEqual(guards.rim);
-          expect(joined(plan, after), where).toBe('whole');
-          // By the eighth cut no third of the wedge is left without a cut edge.
-          if (cuts >= 8) expect(outline.cutIn, where).toEqual([true, true, true]);
+          const end = currentPaper(history);
+          expect(cuts, at).toBeGreaterThanOrEqual(5);
+          expect(outlineOf(plan, shape, end).cutIn, at).toEqual([true, true, true]);
+          // No bridge is hair-thin: shrinking the unfolded flake's paper by just under half the
+          // narrowest bridge neither parts it nor joins two of its openings.
+          const thinned = flakeShape(plan, end, BRIDGE / 2 - 0.0012);
+          expect(thinned, at).toBe(flakeShape(plan, end, 0));
         }
-        const end = currentPaper(history);
-        expect(cuts, at).toBeGreaterThanOrEqual(5);
-        expect(outlineOf(plan, shape, end).cutIn, at).toEqual([true, true, true]);
-        // No bridge is hair-thin: shrinking the unfolded flake's paper by just under half the
-        // narrowest bridge neither parts it nor joins two of its openings.
-        const thinned = flakeShape(plan, end, BRIDGE / 2 - 0.0012);
-        expect(thinned, at).toBe(flakeShape(plan, end, 0));
       }
-    }
-  });
+    },
+    HEAVY_TIMEOUT_MS,
+  );
 
   it('cuts away from three hand cuts crowded in one third of the sheet', () => {
     for (const [i, n] of OFFERED_ORDERS.entries()) {
