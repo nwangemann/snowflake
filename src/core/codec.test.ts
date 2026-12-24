@@ -544,6 +544,16 @@ describe('codec', () => {
     expect(workOfCut(cuts[0]!)).toBe(3);
     expect(workOfCut(cuts[2]!)).toBe(3);
     expect(workOfCut(decor('echo'))).toBe(100);
+    // a row of a stamp weighs twice another decoration, whichever stamp it is of
+    expect(WORK.stamps).toBe(200);
+    for (const stamp of STAMP_IDS) expect(workOfCut(decor('stamps', { stamp }))).toBe(200);
+    const rows = (count: number): FlakeDocument => ({
+      version: 1,
+      n: 6,
+      cuts: Array.from({ length: count }, () => decor('stamps', { stamp: 'moon' })),
+    });
+    expect(encodeBytes(rows(20))).not.toBeNull();
+    expect(encodeBytes(rows(21))).toBeNull();
     // 400 of the usual tap of any motif fit, as they did before work was counted
     for (const motif of MOTIFS) {
       const taps: FlakeDocument = {

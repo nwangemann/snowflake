@@ -248,6 +248,8 @@ export const SHARE_LIMITS: DocumentLimits = {
  * `work` limit is counted with. They are measured, not exact, and lean high.
  * - A scissors or stamp cut costs the same wherever it is.
  * - A decoration is worked out from the whole paper, whatever was asked.
+ * - A row of a stamp is a decoration whose holes have a stamp's many corners, and the cut after
+ *   it is the dearer for them: it weighs twice the others.
  * - A pattern's work grows with the places of its lattice that its patches cover
  *   (`patternPlaces`): `made` for each place up to as many as cover the whole wedge, where a
  *   hole is built, tested and cut, and `tried` for every place, since one that makes no hole is
@@ -258,6 +260,7 @@ export const SHARE_LIMITS: DocumentLimits = {
 export const WORK = {
   cut: 3,
   decoration: 100,
+  stamps: 200,
   pattern: {
     dots: { made: 0.12, tried: 0.007 },
     honeycomb: { made: 0.12, tried: 0.007 },
@@ -277,7 +280,7 @@ export function workOfCut(source: CutSource): number {
     case 'stamp':
       return WORK.cut;
     case 'decor':
-      return WORK.decoration;
+      return takesStamp(source.spec.style) ? WORK.stamps : WORK.decoration;
     case 'pattern': {
       const spec = quantisePattern(source.spec);
       const { places, whole } = patternPlaces(spec);

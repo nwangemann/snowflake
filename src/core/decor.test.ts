@@ -456,6 +456,42 @@ describe('decorations', () => {
     }
   });
 
+  it(
+    'works a row of a stamp out a window at a time on a paper that wears rows of it',
+    () => {
+      // Eight rows of moons, one inside the other: some ninety windows of eighty points each.
+      const plan = foldPlan(6);
+      const [lo, hi] = depthSteps('stamps');
+      const moons = (row: number): DecorSpec => ({
+        style: 'stamps',
+        stamp: 'moon',
+        where: 'all',
+        amount: 1,
+        depth: (lo + Math.round(((hi - lo) * row) / 23)) / QUANT.length,
+      });
+      let paper = sheetRegion(plan);
+      for (let row = 0; row < 8; row++)
+        paper = applyCut(plan, paper, decorate(plan, paper, moons(row)).removal).paper;
+      expect(paper.length).toBeGreaterThan(50);
+      // The better of three, each on the paper's edges found afresh so that nothing is kept.
+      const best = (spec: DecorSpec): number => {
+        let least = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const from = performance.now();
+          decorate(plan, paper, spec);
+          least = Math.min(least, performance.now() - from);
+        }
+        return least;
+      };
+      // A row of beads has the same windows grown all in one call: the measure of that cost on
+      // this machine at this moment. A ninth row of moons must come to a small part of it.
+      const beads = best({ style: 'beads', where: 'all', amount: 1, depth: moons(8).depth });
+      expect(decorate(plan, paper, moons(8)).kept).toBeGreaterThan(0);
+      expect(best(moons(8))).toBeLessThan(beads / 3);
+    },
+    SEEDED_TIMEOUT_MS,
+  );
+
   it('has no contour at a depth that is nothing, next to nothing, negative or not a number', () => {
     const { plan, paper } = cutByHand(6);
     const edges = trueEdges(plan, paper);

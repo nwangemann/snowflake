@@ -77,6 +77,11 @@
 //   threes: a row of three or more holds a whole number of threes, the large one first in a
 //   closed row and second from each fold in a row from fold to fold, so the threes run on
 //   across a fold. Leaves stand to the edge's side and away from it in turn.
+// - The contour such a border follows is worked out a void at a time: each void is grown alone,
+//   a mirror image holds only the voids within the depth and `DECOR.row.beside` of its fold, and
+//   the grown outlines are joined in one call afterwards. It is the same contour as the others
+//   follow to within a grid unit here and there, at a small part of the cost on a paper of many
+//   windows; which of the two ways a style's contour is found is format like the rest.
 // - A row of a stamp takes its unit from the stamp's own outline (`stamps.ts`), first rounded to
 //   `DECOR.stamps.fine` steps of its unit square, its top toward the edge. Nothing else is kept
 //   for a stamp here, so a stamp added to the end of the stamp list has its row at once.
@@ -261,6 +266,11 @@ export interface DecorNumbers {
     readonly spare: number;
     /** Which side of the line the edge lies is asked this far to either side of it. */
     readonly probe: number;
+    /**
+     * A void is grown in a mirror image too when it comes within the depth and this of that
+     * image's fold line: one farther off cannot reach the wedge from there.
+     */
+    readonly beside: number;
   };
   /** Eyelets: round holes, one in every `every` larger. */
   readonly eyelets: {
@@ -418,7 +428,7 @@ export const DECOR: DecorNumbers = {
     seed: 0x5eed1e,
     stir: [0x9e3779b1, 0x85ebca6b, 0x6d2b79f5],
   },
-  row: { spare: 0.0001, probe: 0.004 },
+  row: { spare: 0.0001, probe: 0.004, beside: 0.001 },
   eyelets: {
     sides: 14,
     small: [0.005, 0.009],
@@ -728,13 +738,30 @@ function nearCentre(region: Region, radius: number): boolean {
 /**
  * The voids as they stand around the wedge on the open flake, as far as anything within `depth`
  * of the wedge can tell: the wedge's own, its two mirror images, and for the other wedges the
- * part near enough to the centre to matter.
+ * part near enough to the centre to matter. With `beside`, a mirror image holds only the rings
+ * that come within that of its fold line.
  */
-function around(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumbers): Region {
+function around(
+  plan: FoldPlan,
+  voids: Region,
+  depth: number,
+  numbers: DecorNumbers,
+  beside?: number,
+): Region {
+  let byA = voids;
+  let byB = voids;
+  if (beside !== undefined) {
+    const { cos, sin } = foldOf(plan, numbers);
+    const near = beside * GRID;
+    // The corner of a ring nearest a line is the ring's nearest point to it.
+    byA = voids.filter((ring) => ring.some((p) => p.y <= near));
+    byB = voids.filter((ring) => ring.some((p) => p.x * sin - p.y * cos <= near));
+  }
+  // Wedge 1 is the mirror image in fold B, the last wedge the one in fold A.
   const out: Region = [
     ...voids,
-    ...copyTo(plan, voids, 1, numbers),
-    ...copyTo(plan, voids, plan.layers - 1, numbers),
+    ...copyTo(plan, byB, 1, numbers),
+    ...copyTo(plan, byA, plan.layers - 1, numbers),
   ];
   // A point of a wedge two or more away is no nearer than its distance from the centre times
   // sin ω, so only what lies inside depth / sin ω of the centre can reach this wedge.
@@ -773,6 +800,31 @@ function grown(
     numbers.miter,
     numbers.arc * GRID,
   );
+}
+
+/**
+ * The same outline as `grown` gives, to within the polygon library's rounding, worked out a void
+ * at a time: each ring is grown alone and the grown rings are joined afterwards, and a void too
+ * far from a fold to reach the wedge from its mirror image is left out of that image. Growing
+ * many small windows in one call costs the library every crossing of every raw outline with
+ * every other, which on a paper that wears a dozen rows of an eighty-point stamp is most of a
+ * second; this way it is a few hundredths. A void with a hole in it is grown the plain way.
+ */
+function grownApart(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumbers): Region {
+  if (voids.length === 0) return [];
+  if (voids.some((ring) => ringArea(ring) < 0)) return grown(plan, voids, depth, numbers);
+  const parts: Region = [];
+  for (const ring of around(plan, voids, depth, numbers, depth + numbers.row.beside))
+    for (const part of inflatePaths(
+      [ring],
+      depth * GRID,
+      JoinType.Round,
+      EndType.Polygon,
+      numbers.miter,
+      numbers.arc * GRID,
+    ))
+      parts.push(part);
+  return union(parts, FillRule.Positive);
 }
 
 /**
@@ -924,22 +976,41 @@ function grownOf(
   );
 }
 
-/** The contours of `contours`, on the grid and in their settled order, kept for the paper. */
-function stretches(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
+/**
+ * The contours of `contours`, on the grid and in their settled order, kept for the paper. With
+ * `alone` the voids are grown one at a time (`grownApart`): the borders of small outlines ask
+ * for that.
+ */
+function stretches(
+  edges: TrueEdges,
+  where: Where,
+  depth: number,
+  numbers: DecorNumbers,
+  alone = false,
+): Line[] {
   // Under the least depth the outline is the fold lines themselves; over the greatest it passes
   // the far side of the surroundings. Anything that is not a number fails both tests.
   if (!(depth >= numbers.depths[0] && depth <= numbers.depths[1])) return [];
-  return keep(keptFor(edges, numbers).lines, `${where} ${depth}`, () =>
-    contoursAt(edges, where, depth, numbers),
+  return keep(keptFor(edges, numbers).lines, `${where} ${depth}${alone ? ' apart' : ''}`, () =>
+    contoursAt(edges, where, depth, numbers, alone),
   );
 }
 
-function contoursAt(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
+function contoursAt(
+  edges: TrueEdges,
+  where: Where,
+  depth: number,
+  numbers: DecorNumbers,
+  alone: boolean,
+): Line[] {
   const voids = voidsOf(edges, where);
   if (voids.length === 0) return [];
   const { plan } = edges;
   const clipper = new Clipper64();
-  clipper.addOpenSubject(grown(plan, voids, depth, numbers).map((ring) => [...ring, ring[0]!]));
+  const outline = alone
+    ? grownApart(plan, voids, depth, numbers)
+    : grown(plan, voids, depth, numbers);
+  clipper.addOpenSubject(outline.map((ring) => [...ring, ring[0]!]));
   clipper.addClip([fan(plan, numbers)]);
   const closed: Region = [];
   const open: Region = [];
@@ -2005,7 +2076,7 @@ function strung(
   const near: number[] = [];
   const taken: { ring: Ring; box: readonly [number, number, number, number] }[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
-  for (const line of stretches(job.edges, where, depth, numbers)) {
+  for (const line of stretches(job.edges, where, depth, numbers, true)) {
     const middles = placesAlong(line, pitch, numbers, false, every);
     for (let i = 0; i < middles.length; i++) {
       const [px, py] = pointAt(line, middles[i]!);
