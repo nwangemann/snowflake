@@ -34,6 +34,7 @@ import {
   TwinIcon,
   WallpaperIcon,
 } from './icons.tsx';
+import { attachMoreBelow } from './moreBelow.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PointsTile } from './PointsTile.tsx';
 import { PrintTemplate } from './PrintTemplate.tsx';
@@ -338,6 +339,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
       },
     });
   }, []);
+
+  useEffect(() => (body.current ? attachMoreBelow(body.current) : undefined), []);
 
   const hide = () => {
     setHidden(true);

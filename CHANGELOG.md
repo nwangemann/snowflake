@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A card that holds more than it shows fades at its lower edge, and on a phone the title Play with it is in view under the actions.
 - Decorate picks for you and stacks by itself. Three decorations chosen for the sheet as it is lead the tiles; a second border goes inside the first without touching Depth; Just here keeps a decoration to where you brush; and a style with no room says so.
 - The page has less to load before it shows: Surprise is fetched a moment afterwards. A tap on it before it has arrived still makes its cut, as soon as it lands.
 - Decorate, a new tool in the bar where Patterns was: tap a style and the whole sheet wears it at once (a row of beads round the rim, an echo of the edge, a field of dots, a scalloped or fringed rim), drawn as the holes it would cut. The check keeps it as one cut, the cross drops it. Its styles stand on three shelves, Edges, Borders and Fills. While a decoration waits, Amount and Depth tune it, and the arrow keys or a swipe along the tiles move through the styles with the sheet following. Patterns are now the last tile of Fills, Paint a patch; `P` opens Decorate.

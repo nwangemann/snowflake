@@ -1076,12 +1076,14 @@ button[data-quiet]:focus-visible {
   right: calc(var(--safe-right) + 8px);
   bottom: calc(var(--safe-bottom) + 8px);
   --card-gap: 12px;
+  --card-pad: 16px;
+  --card-fade: 20px;
 
   display: flex;
   flex-direction: column;
   gap: var(--card-gap);
   max-height: 40%;
-  padding: 0 16px 16px;
+  padding: 0 var(--card-pad) var(--card-pad);
   border: 1px solid var(--hairline);
   border-radius: 14px;
   background: var(--panel);
@@ -1270,20 +1272,27 @@ button[data-quiet]:focus-visible {
 }
 
 /* Everything under the name: the only part of the card that scrolls. Its edges lie a little
-   outside its place, so a focus ring at its side is not cut off. */
+   outside its place, so a focus ring at its side is not cut off, and it runs on to the card's
+   lower edge: the card's space there is inside it, and scrolls. */
 .card-body {
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--card-gap);
-  margin: -6px;
-  padding: 6px;
+  margin: -6px -6px calc(-1 * var(--card-pad));
+  padding: 6px 6px var(--card-pad);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .card-body > * {
   flex: none;
+}
+
+/* More below than shows (`data-more`, set by src/ui/moreBelow.ts): what is cut off fades away at
+   the card's edge. */
+.card-body[data-more] {
+  mask-image: linear-gradient(to top, transparent, #000 var(--card-fade));
 }
 
 /* How it grew: one slider drawn as a row of dots, a finger high, under a small caption. Its
@@ -1697,6 +1706,18 @@ button[data-quiet]:focus-visible {
   }
 }
 
+/* A phone held upright: the sheet's parts stand close, and the row of dots reaches into the gaps
+   around it, so the title of the group under the actions shows at the sheet's lower edge. */
+@media (max-width: 899px) and (min-height: 480px) {
+  .card {
+    --card-gap: 8px;
+  }
+
+  .card-steps {
+    margin: -4px 0;
+  }
+}
+
 /* A phone on its side: a narrower panel, so the flake stays clear of it. */
 @media (max-height: 479px) {
   .card {
@@ -1706,7 +1727,7 @@ button[data-quiet]:focus-visible {
     --card-gap: 8px;
 
     max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
-    padding: 0 12px 12px;
+    --card-pad: 12px;
   }
 
   .card-name {
@@ -1780,9 +1801,7 @@ button[data-quiet]:focus-visible {
    within its 40% of the height. */
 @media (max-width: 899px) and (min-height: 480px) and (max-height: 640px) {
   .card {
-    --card-gap: 8px;
-
-    padding: 0 12px 12px;
+    --card-pad: 12px;
   }
 
   .card-name {
