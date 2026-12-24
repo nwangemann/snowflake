@@ -210,7 +210,11 @@ export function createConductor(deps: ConductorDeps): Conductor {
     }
     if (patternOptionsChanged(state, prev)) tools.pattern.refresh();
     if (follow && !shownOpen && state.history !== prev.history) showChange(state, prev);
-    if (state.history !== prev.history) deps.loupe.refresh();
+    if (state.history !== prev.history) {
+      deps.loupe.refresh();
+      // A decoration is worked out from the whole paper: one still pending follows it.
+      tools.decor.refresh();
+    }
   });
 
   const stopView = stage.onViewChange(() => {

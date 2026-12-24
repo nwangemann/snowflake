@@ -215,7 +215,10 @@ export const STATE_VARS = {
   '--scissors-cursor': SCISSORS_CURSOR,
 } as CSSProperties;
 
-/** The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. */
+/**
+ * The cutting tools in bar order. A tool that is not `ready` shows dimmed and does nothing. The
+ * pattern tool has no entry: it is part of Decorate, and `KEYS.patterns` opens it.
+ */
 export const TOOLS: readonly {
   id: ToolId;
   label: string;
@@ -237,7 +240,7 @@ export const TOOLS: readonly {
     ready: true,
     hint: '',
   },
-  { id: 'pattern', label: 'Patterns', key: 'p', ready: true, hint: '' },
+  { id: 'decor', label: 'Decorate', key: 'd', ready: true, hint: '' },
 ];
 
 /** The scissors' two readings of a stroke, in switch order. */
@@ -247,7 +250,7 @@ export const SCISSORS_MODES = [
 ] as const;
 
 /** The single-letter keys that are not a tool's own. */
-export const KEYS = { unfold: 'u', mode: 'e', mute: 'm' } as const;
+export const KEYS = { unfold: 'u', mode: 'e', mute: 'm', patterns: 'p' } as const;
 
 /**
  * The one-tap random cut; it sits with the tools but is not a tool. `held` says why it rests

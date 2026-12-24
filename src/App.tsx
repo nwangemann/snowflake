@@ -59,6 +59,8 @@ import { answered, step, unfold } from './ui/answer.ts';
 import { createScissors } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
 import { createPattern } from './ui/tools/pattern.ts';
+import { createDecorate, type Decorate } from './ui/tools/decorate.ts';
+import { DecorOverlay } from './ui/tools/decorOverlay.ts';
 import { createSurprise } from './ui/tools/surprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
@@ -128,6 +130,7 @@ export function App() {
   const room = useCallback((panel: Area | null) => roomHandle.current?.set(panel), []);
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
+  const [decorTool, setDecorTool] = useState<Decorate | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
   const toolNames = useStore((s) => s.toolNames);
@@ -215,7 +218,18 @@ export function App() {
         setStampId: (id) => store().setStampId(id),
         arm: () => store().setTool('stamp'),
       });
+      const decor = createDecorate({
+        port,
+        overlay: new DecorOverlay(overlay.current, port),
+        host: chrome.current,
+        history,
+        commit,
+        setStyle: (style) => store().setDecorStyle(style),
+        reducedMotion,
+        onMiss,
+      });
       const tools = {
+        decor,
         scissors: createScissors({
           port,
           overlay: new ScissorsOverlay(overlay.current, port),
@@ -284,6 +298,7 @@ export function App() {
       });
       lens = conductor;
       setStampTool(stamp);
+      setDecorTool(decor);
       input = attachInput(
         overlay.current,
         {
@@ -446,7 +461,7 @@ export function App() {
           <Menu table={table} room={room} />
           <MuteButton />
           <Bar />
-          <OptionsStrip stamp={stampTool} />
+          <OptionsStrip stamp={stampTool} decorate={decorTool} />
           <UnfoldButton />
           <div className="dock">
             {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}

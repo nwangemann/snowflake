@@ -244,7 +244,7 @@ button[data-quiet]:focus-visible {
   outline: none;
 }
 
-:is(.stamp-tray, .pattern-options, .shelf-grid) {
+:is(.stamp-tray, .pattern-options, .decor-options, .shelf-grid) {
   --ring-drawn: var(--ring-inside);
   --ring-offset: calc(-1 * var(--ring-width));
 }
@@ -477,7 +477,9 @@ button[data-quiet]:focus-visible {
   font-size: 0.85rem;
 }
 
-.options:has(> span:empty):not(:has(> .segmented, > .stamp-tray, > .pattern-options)) {
+.options:has(> span:empty):not(
+    :has(> .segmented, > .stamp-tray, > .pattern-options, > .decor-options)
+  ) {
   visibility: hidden;
 }
 
@@ -2119,15 +2121,37 @@ button[data-quiet]:focus-visible {
   cursor: pointer;
 }
 
+/* The decorations: a row of tiles that scrolls sideways, each a small picture of its style. The
+   tiles take clicks, which the strip's layer would otherwise let through to the paper. */
+.decor-options {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  pointer-events: auto;
+}
+
+.decor-tile {
+  padding: 0;
+  border-radius: 12px;
+}
+
+.decor-tile svg {
+  flex: none;
+  border-radius: 8px;
+}
+
 /* The pattern options need more room than the other strips where the strip floats on top. */
 @media (min-width: 900px) and (min-height: 480px), (max-height: 479px) {
-  .options:has(> .pattern-options) {
+  .options:has(> :is(.pattern-options, .decor-options)) {
     width: min(720px, calc(100% - 520px));
   }
 }
 
 @media (max-height: 479px) {
-  .options:has(> .pattern-options) {
+  .options:has(> :is(.pattern-options, .decor-options)) {
     width: min(720px, calc(100% - 380px - var(--safe-left) - var(--safe-right)));
   }
 }

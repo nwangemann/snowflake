@@ -38,6 +38,7 @@ import {
   type History,
   type TriedCut,
 } from '../core/history.ts';
+import type { DecorStyle } from '../core/decor.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
@@ -101,7 +102,7 @@ function clearLink(): void {
     // An address that cannot be changed only means a reload opens the link again.
   }
 }
-export type ToolId = 'scissors' | 'stamp' | 'pattern';
+export type ToolId = 'scissors' | 'stamp' | 'pattern' | 'decor';
 
 /** The scissors mode kept from an earlier visit; storage that fails or holds nonsense gives the default. */
 function loadScissorsMode(): StrokeMode {
@@ -170,6 +171,8 @@ export interface AppState {
   patternDensity: number;
   patternShape: 'circle' | 'square';
   patternAngle: number;
+  /** The decoration style that is armed: the one last chosen, none before the first. */
+  decorStyle: DecorStyle | null;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
   settle: () => void;
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
@@ -349,6 +352,7 @@ export interface AppState {
   setHistory: (history: History) => void;
   setTool: (tool: ToolId) => void;
   setStampId: (id: StampId) => void;
+  setDecorStyle: (style: DecorStyle) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
   /**
@@ -438,6 +442,7 @@ export const useStore = create<AppState>()((set, get) => ({
   patternDensity: PATTERN.defaultDensity,
   patternShape: 'circle',
   patternAngle: 0,
+  decorStyle: null,
   settle: () => {},
   surprise: () => {},
   surpriseHeld: null,
@@ -719,6 +724,7 @@ export const useStore = create<AppState>()((set, get) => ({
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
   setStampId: (stampId) => set({ stampId }),
+  setDecorStyle: (decorStyle) => set({ decorStyle }),
   setSettle: (settle) => set({ settle }),
   setSurprise: (surprise) => set({ surprise }),
   surpriseMissed: (ready) => {

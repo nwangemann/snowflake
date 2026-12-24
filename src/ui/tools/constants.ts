@@ -1,5 +1,6 @@
 // Scissors numbers: sizes in CSS pixels, times in milliseconds, opacities 0 to 1.
 
+import type { DecorStyle } from '../../core/decor.ts';
 import type { StampId } from '../../core/stamps.ts';
 
 export const SCISSORS = {
@@ -82,6 +83,33 @@ export const PATTERNS = {
   /** The confirm and discard buttons, as for a stamp. */
   actions: STAMPS.actions,
 } as const;
+
+/** Decorate (S18.5): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+export const DECORATE = {
+  /** The holes a pending decoration would make show the night ground. */
+  hole: { opacity: PATTERNS.hole.opacity },
+  /** A decoration that turns out to cut nothing shakes sideways, then is dropped. */
+  shake: STAMPS.shake,
+  /** The confirm and discard buttons, as for a stamp, under the paper. */
+  actions: STAMPS.actions,
+  /**
+   * A style's tile: the picture is `picture` px a side and shows a square of an uncut six-point
+   * flake wearing the style at `amount`, `span` paper units a side, its middle `inset` in from
+   * the middle of a side of the rim (`fillInset` for a fill, which lies on the open paper).
+   */
+  tile: { picture: 36, span: 0.3, inset: 0.08, fillInset: 0.3, amount: 0.75, decimals: 4 },
+  /** The tile that opens the patterns: its name, and the motif its picture shows. */
+  patch: { label: 'Paint a patch', motif: 'honeycomb' },
+} as const;
+
+/** What a decoration style is called, where its name is not its id with a capital. */
+export const DECOR_NAMES: Partial<Record<DecorStyle, string>> = {
+  graded: 'Graded fill',
+};
+
+/** A style's name: the table's, else its id with a capital, so a style new to the list has one. */
+export const decorName = (style: DecorStyle): string =>
+  DECOR_NAMES[style] ?? style.charAt(0).toUpperCase() + style.slice(1);
 
 /** The paper guides (S6.6): the dashed line for a fold the paper has let go of, and the first-visit labels. */
 export const GUIDES = {

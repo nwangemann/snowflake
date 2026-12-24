@@ -1,10 +1,12 @@
 import { STAMP_IDS, stampOutline } from '../core/stamps.ts';
 import { useStore } from '../state/store.ts';
 import { KEYS, SCISSORS_MODES, TOOLS } from './constants.ts';
+import { DecorateOptions } from './DecorateOptions.tsx';
 import { PatternOptions } from './PatternOptions.tsx';
 import { Segmented } from './Segmented.tsx';
 import { letterKey, tip } from './tips.ts';
 import { STAMP_NAMES, STAMPS } from './tools/constants.ts';
+import type { Decorate } from './tools/decorate.ts';
 import type { Stamp } from './tools/stamp.ts';
 
 /** One stamp's outline as a path in the icon's box (the shape's y axis points up, the screen's down). */
@@ -17,8 +19,17 @@ function outlinePath(id: (typeof STAMP_IDS)[number]): string {
   return `M${pts.join('L')}Z`;
 }
 
-/** The strip for the active tool's options: the scissors' Smooth | Exact switch and a line of guidance. */
-export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
+/**
+ * The strip for the active tool's options: the scissors' Smooth | Exact switch and a line of
+ * guidance, the stamps' tray, the decorations' tiles, the patterns' options.
+ */
+export function OptionsStrip({
+  stamp,
+  decorate,
+}: {
+  stamp: Stamp | null;
+  decorate: Decorate | null;
+}) {
   const tool = useStore((s) => s.tool);
   const mode = useStore((s) => s.scissorsMode);
   const setMode = useStore((s) => s.setScissorsMode);
@@ -60,6 +71,7 @@ export function OptionsStrip({ stamp }: { stamp: Stamp | null }) {
           ))}
         </div>
       )}
+      {tool === 'decor' && <DecorateOptions decorate={decorate} />}
       {tool === 'pattern' && <PatternOptions />}
       {tool === 'scissors' && (
         <Segmented

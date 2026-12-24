@@ -1,4 +1,4 @@
-// The tool keys (S5): `S`, `T` and `P` pick a tool, `E` flips Smooth and Exact, `R` is Surprise, `U` unfolds. They act only when no text field
+// The tool keys (S5): `S`, `T` and `D` pick a tool, `P` the patterns inside Decorate, `E` flips Smooth and Exact, `R` is Surprise, `U` unfolds. They act only when no text field
 // has focus, no modifier is held and `enabled` allows (not while the flake plays, or a menu is open).
 
 import { KEYS, SURPRISE, TOOLS } from '../constants.ts';
@@ -37,6 +37,11 @@ export function attachToolKeys(actions: ToolKeyActions): () => void {
     if (key === KEYS.mode) {
       event.preventDefault();
       actions.toggleMode();
+      return;
+    }
+    if (key === KEYS.patterns) {
+      event.preventDefault();
+      actions.setTool('pattern');
       return;
     }
     const tool = TOOLS.find((t) => t.key === key && t.ready);

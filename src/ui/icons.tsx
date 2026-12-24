@@ -55,6 +55,17 @@ export const PatternIcon = () => (
   </Icon>
 );
 
+/** A round corner of paper with a row of beads set in from its edge, and its point folded over. */
+export const DecorateIcon = () => (
+  <Icon size={GLYPHS.tool}>
+    <path d="M3.5 20.5A17 17 0 0 1 20.5 3.5V15L15 20.5z" />
+    <path d="M20.5 15H15v5.5z" fill="currentColor" />
+    <circle cx="8.8" cy="17.2" r="1.3" />
+    <circle cx="11.9" cy="11.9" r="1.3" />
+    <circle cx="17.2" cy="8.8" r="1.3" />
+  </Icon>
+);
+
 /** A paper star creased along its middle. The last path is the glint that runs round it. */
 export const SurpriseIcon = () => (
   <Icon size={GLYPHS.tool}>

@@ -5,6 +5,7 @@ import { selectRedoSteps, selectSurpriseReady, selectUndoSteps, useStore } from 
 import { step } from './answer.ts';
 import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS, TWINKLE } from './constants.ts';
 import {
+  DecorateIcon,
   PatternIcon,
   RedoIcon,
   ScissorsIcon,
@@ -14,29 +15,19 @@ import {
 } from './icons.tsx';
 import { attachHoldRepeat } from './input/holdRepeat.ts';
 import { PRESS_START } from './input/press.ts';
+import { missFrames } from './missFrames.ts';
 import { reducedMotion } from './reducedMotion.ts';
 import { HISTORY_KEYS, letterKey, tip } from './tips.ts';
 import { attachTwinkle } from './twinkle.ts';
 
 const act = () => useStore.getState();
 
-/** The no-cut answer on a button: a sideways shake, or one dip of its opacity for reduced motion. */
-function missFrames(reduced: boolean): Keyframe[] {
-  const { distance, times, dip } = SURPRISE_MISS;
-  if (reduced) return [{ opacity: 1 }, { opacity: dip }, { opacity: 1 }];
-  const steps = times * 2;
-  const frames: Keyframe[] = [{ transform: 'translateX(0)', offset: 0 }];
-  for (let i = 1; i <= steps; i++) {
-    frames.push({
-      transform: `translateX(${(i % 2 === 1 ? 1 : -1) * distance}px)`,
-      offset: i / (steps + 1),
-    });
-  }
-  frames.push({ transform: 'translateX(0)', offset: 1 });
-  return frames;
-}
-
-const TOOL_ICONS = { scissors: ScissorsIcon, stamp: StampIcon, pattern: PatternIcon } as const;
+const TOOL_ICONS = {
+  scissors: ScissorsIcon,
+  stamp: StampIcon,
+  pattern: PatternIcon,
+  decor: DecorateIcon,
+} as const;
 
 const HISTORY = {
   undo: { label: 'Undo', Glyph: UndoIcon, steps: selectUndoSteps },
@@ -115,7 +106,8 @@ function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
  * its side (the style sheet moves it; Undo and Redo then sit at the top left beside the menu).
  * A control with nothing to do dims to 40% but stays focusable, and says so with `aria-disabled`.
  * Surprise with nothing more to cut looks the same (`data-resting`), but a tap still shakes it, so
- * it is not called disabled: its description says why.
+ * it is not called disabled: its description says why. Patterns have no entry of their own: they
+ * are part of Decorate, which shows as chosen while they are in use.
  */
 export function Bar() {
   const tool = useStore((s) => s.tool);
@@ -155,7 +147,7 @@ export function Bar() {
               type="button"
               className="control tool"
               aria-label={label}
-              aria-pressed={tool === id}
+              aria-pressed={tool === id || (id === 'decor' && tool === 'pattern')}
               aria-disabled={!ready}
               {...tip(label, letterKey(key))}
               onClick={() => ready && act().setTool(id)}
