@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { DecorStyle } from '../core/decor.ts';
 import { useStore } from '../state/store.ts';
-import { KEYS, SURPRISE_MISS } from './constants.ts';
+import { SURPRISE_MISS } from './constants.ts';
 import { missFrames } from './missFrames.ts';
 import { reducedMotion } from './reducedMotion.ts';
 import { Segmented } from './Segmented.tsx';
-import { letterKey, tip } from './tips.ts';
+import { tip } from './tips.ts';
 import { DECOR_SHELVES, DECORATE, PATTERNS, decorName } from './tools/constants.ts';
 import type { Decorate } from './tools/decorate.ts';
 import { rowStamp, shelfStyles, tilePicture } from './tools/decorTile.ts';
@@ -54,7 +54,7 @@ function PatchTile() {
       type="button"
       className="stamp-icon decor-tile"
       aria-label={label}
-      {...tip(label, letterKey(KEYS.patterns))}
+      {...tip(label)}
       onClick={() => useStore.getState().setTool('pattern')}
     >
       <svg
