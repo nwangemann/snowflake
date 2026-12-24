@@ -747,7 +747,7 @@ function nearCentre(region: Region, radius: number): boolean {
 /**
  * The voids as they stand around the wedge on the open flake, as far as anything within `depth`
  * of the wedge can tell: the wedge's own, its two mirror images, and for the other wedges the
- * part near enough to the centre to matter. With `beside`, a mirror image holds only the rings
+ * part near enough to the center to matter. With `beside`, a mirror image holds only the rings
  * that come within that of its fold line.
  */
 function around(
