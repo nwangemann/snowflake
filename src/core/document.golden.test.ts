@@ -35,7 +35,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 16,
     hash: '04e61d9d',
     id: '85e9ce63-b097dd29-3b',
-    name: 'Far Mirror',
+    name: 'Candlelit Riddle',
     number: 72197,
   },
   stamp: {
@@ -44,7 +44,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 117,
     hash: 'a4a39a92',
     id: '216e106d-b6d07c5f-86',
-    name: 'Pale Lantern',
+    name: 'Winter Crumpet',
     number: 47311,
   },
   pattern: {
@@ -53,7 +53,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 87,
     hash: 'bb3cc465',
     id: '3546c101-29e0999f-23',
-    name: 'Feathered Star',
+    name: 'Clear Pinnacle',
     number: 92273,
   },
   keep: {
@@ -62,7 +62,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 9,
     hash: '52c03544',
     id: 'cdabb5d2-3f9c8770-2d',
-    name: 'Frosted Sparrow',
+    name: 'Sleeping Mote',
     number: 33569,
   },
   patches: {
@@ -71,7 +71,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 995,
     hash: 'fdf84f0d',
     id: '9a5146bb-11aae3dd-3f',
-    name: 'Bright Cloud',
+    name: 'Flaxen Letter',
     number: 15090,
   },
   order5: {
@@ -80,7 +80,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 60,
     hash: '955ca111',
     id: '98bff1c4-22f077aa-3f',
-    name: 'Kind Anchor',
+    name: 'Heather Telescope',
     number: 90480,
   },
   order12: {
@@ -89,7 +89,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 67,
     hash: 'b2c61867',
     id: '747d6ad0-c1a4dea6-62',
-    name: 'Quiet Nest',
+    name: 'Ember Path',
     number: 40079,
   },
   order4: {
@@ -98,7 +98,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 138,
     hash: '15d1d598',
     id: '9341db7d-189ec91b-34',
-    name: 'Pale Wreath',
+    name: 'Verdant Toffee',
     number: 63486,
   },
   stamps: {
@@ -107,7 +107,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 318,
     hash: '019c1ef0',
     id: '64cdb362-3faab500-97',
-    name: 'Lantern Fern',
+    name: 'Borrowed Fern',
     number: 62746,
   },
   motifs: {
@@ -116,7 +116,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 460,
     hash: '1f7b94fd',
     id: 'e0ae321f-d881e5a9-75',
-    name: 'Sleepy Violet',
+    name: 'Sprinkled Marzipan',
     number: 27918,
   },
   beads: {
@@ -125,7 +125,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 489,
     hash: '708f774e',
     id: '77358450-eb756e9e-37',
-    name: 'Quiet Window',
+    name: 'Lustrous Thistle',
     number: 81294,
   },
   scallops: {
@@ -134,7 +134,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 327,
     hash: '7f7576a5',
     id: '41562236-2c61646c-82',
-    name: 'Clear Feather',
+    name: 'Juniper Tidepool',
     number: 87650,
   },
   echo: {
@@ -143,7 +143,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 404,
     hash: '886f1b3e',
     id: '4f98397-1c80dc21-48',
-    name: 'Drifting Lace',
+    name: 'Faithful Breeze',
     number: 11792,
   },
   graded: {
@@ -152,7 +152,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 470,
     hash: 'c36ada5c',
     id: '8dfc83df-2664590d-4e',
-    name: 'Winter Whisper',
+    name: 'Abbey Postcard',
     number: 17047,
   },
   fill4: {
@@ -161,7 +161,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 537,
     hash: 'ed835cb0',
     id: 'abbaefc0-b277da0a-2f',
-    name: 'Tender Lullaby',
+    name: 'Shimmering Dusk',
     number: 28993,
   },
   stack8: {
@@ -170,7 +170,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 866,
     hash: '20faccce',
     id: '9ab668c-5cf1a49e-83',
-    name: 'Mitten Compass',
+    name: 'Blithe Willow',
     number: 55784,
   },
   pinked6: {
@@ -179,7 +179,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 401,
     hash: '900cc338',
     id: '469ee0a-2fac2d70-31',
-    name: 'Hearth Mirror',
+    name: 'Glass Memory',
     number: 20975,
   },
   fringed5: {
@@ -188,7 +188,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 1094,
     hash: 'e9bb181b',
     id: 'e8e60582-22f5b7bc-35',
-    name: 'Lantern Sparrow',
+    name: 'Kind Crown',
     number: 34566,
   },
   picots4: {
@@ -197,7 +197,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 2254,
     hash: 'b88bd9ee',
     id: 'f26af5dd-d0184247-47',
-    name: 'Pale Sparrow',
+    name: 'Nacreous Trinket',
     number: 85672,
   },
   rows12: {
@@ -206,7 +206,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 653,
     hash: '60a627fe',
     id: 'f5331707-2eceff59-35',
-    name: 'Wandering Ribbon',
+    name: 'Nacreous Mandala',
     number: 25575,
   },
 };

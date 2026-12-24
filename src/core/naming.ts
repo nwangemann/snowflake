@@ -1,131 +1,70 @@
 // Name and number: every flake gets a gentle two-word name and a number, read
 // from its codec bytes, so the same flake has the same name on every device.
 //
-// FNV-1a 32-bit over the uncompressed bytes, twice with two seeds. The
-// adjective is ADJ[h1 % 48], the noun NOUN[(h1 >>> 8) % 48] and the number
-// 1 + h2 % 99999. When the adjective and the noun come out the same word, the
-// next noun in the list is taken. Both lists are a file format: changing one
-// renames every flake.
+// FNV-1a 32-bit over the uncompressed bytes, with two seeds for the number, the id and the
+// picks, and a third for the name. The number is 1 + h2 % 99999.
 //
-// A flake also carries picks among a few things (`pickOf`): the first from the
-// first hash, the second from the second, so the two do not go together.
+// The name is two words. Often one of them has something to do with how the flake was made:
+// the stamp or the motif it used most, a decoration it wears, scissors alone, few cuts or many,
+// its points, its starting shape. Each of these leans toward a pool of words (`names.ts`). One
+// name in four takes both words from the main lists; six in ten take one word, the adjective or
+// the noun, from the pool of one leaning; the rest take both words from pools, of two different
+// leanings when the flake has two. A flake with no leaning takes both words from the main lists.
+// Among several leanings the ones a person chose (a stamp, a motif, a decoration, scissors alone)
+// weigh three times the ones the sheet came with or the count gave. When both words come out the
+// same, the next noun in its list is taken.
+//
+// A leaning is read from the document's cut list alone, in whole numbers: never from the paper.
+// What a cut leaves depends on geometry, and a value beside a threshold could fall either way on
+// another device, which would give one link two names.
+//
+// Every choice is drawn, in a fixed order, from the third hash stirred once more for each draw.
+// THE ORDER OF THE DRAWS, THE `NAMING` TABLE AND THE WORD LISTS ARE A FILE FORMAT, frozen at the
+// first publication: a change to any of them renames flakes people have saved and shared.
+//
+// A flake also carries picks among a few things (`pickOf`): the first from the first hash, the
+// second from the second, so the two do not go together. The id, the number and the picks do not
+// depend on the name's draw.
 
 import { documentBytes } from './codec.ts';
+import { DECOR_STYLES } from './decor.ts';
 import type { FlakeDocument } from './document.ts';
+import { NAME_POOLS, NAME_POOL_OF, NAME_WORDS, type NamePoolKey } from './names.ts';
+import { MOTIFS, type Motif } from './patterns.ts';
+import { startingShape } from './shapes.ts';
+import { STAMP_IDS, type StampId } from './stamps.ts';
 
 export const NAMING = {
-  /** The two FNV-1a seeds. */
+  /** The two FNV-1a seeds of the id, the number and the picks. */
   seeds: [0x811c9dc5, 0x01000193] as const,
   prime: 0x01000193,
   /** Numbers run from 1 to this. */
   numbers: 99999,
-  /** The noun index uses the hash shifted down this far. */
-  nounShift: 8,
   /** A pick among a few things uses the hash shifted down this far. */
   pickShift: 16,
+  /**
+   * The name's own source of choices: a third FNV-1a seed, the step added before each draw, and
+   * the shifts and multipliers that stir the sum into the value a choice is taken from.
+   */
+  draw: {
+    seed: 0x9747b28c,
+    step: 0x9e3779b9,
+    shifts: [16, 13, 16] as const,
+    mixers: [0x85ebca6b, 0xc2b2ae35] as const,
+  },
+  /** Of `of` names with a leaning: `plain` take no pool word, `one` take one, the rest two. */
+  shares: { of: 100, plain: 25, one: 60 },
+  /** How much a leaning weighs when the draw picks among several. */
+  weights: {
+    /** What the person chose: a stamp, a motif, a decoration, scissors alone. */
+    chosen: 3,
+    /** What came with the sheet or the count: few or many cuts, the points, the shape. */
+    given: 1,
+  },
+  /** Few cuts is this many or fewer (and at least one); many is `many` or more. */
+  few: 3,
+  many: 14,
 } as const;
-
-export const ADJ = [
-  'Quiet',
-  'Silver',
-  'Frosted',
-  'Midnight',
-  'Gentle',
-  'Northern',
-  'Hollow',
-  'Drifting',
-  'Glass',
-  'Woolen',
-  'Starlit',
-  'Early',
-  'Hidden',
-  'Pale',
-  'Hushed',
-  'Winter',
-  'Evening',
-  'Feathered',
-  'Lantern',
-  'Distant',
-  'Sleeping',
-  'Crystal',
-  'Velvet',
-  'Wandering',
-  'First',
-  'Lost',
-  'Little',
-  'Bright',
-  'Still',
-  'Paper',
-  'Moonlit',
-  'Dusky',
-  'Tender',
-  'Icy',
-  'Soft',
-  'Far',
-  'Kind',
-  'Slow',
-  'Clear',
-  'Snowy',
-  'Amber',
-  'Ember',
-  'Hearth',
-  'Candle',
-  'Mitten',
-  'Cedar',
-  'Juniper',
-  'Sleepy',
-] as const;
-
-export const NOUN = [
-  'Lantern',
-  'Star',
-  'Feather',
-  'Lace',
-  'Window',
-  'Sparrow',
-  'Compass',
-  'Ribbon',
-  'Harbor',
-  'Meadow',
-  'Thistle',
-  'Wreath',
-  'Garland',
-  'Comet',
-  'Mirror',
-  'Petal',
-  'Crown',
-  'Anchor',
-  'Bell',
-  'Fern',
-  'Frost',
-  'Glow',
-  'Halo',
-  'Kite',
-  'Loom',
-  'Mitten',
-  'Nest',
-  'Orbit',
-  'Pine',
-  'Quill',
-  'River',
-  'Sleigh',
-  'Thimble',
-  'Candle',
-  'Violet',
-  'Whisper',
-  'Aurora',
-  'Birch',
-  'Cloud',
-  'Dawn',
-  'Ember',
-  'Flurry',
-  'Glacier',
-  'Hearth',
-  'Icicle',
-  'Juniper',
-  'Kettle',
-  'Lullaby',
-] as const;
 
 /** FNV-1a, 32 bits, from `seed`. */
 export function fnv1a(bytes: Uint8Array, seed: number): number {
@@ -169,14 +108,147 @@ export function pickOf(
   return (fnv1a(documentBytes(doc), seed) >>> NAMING.pickShift) % count;
 }
 
+/** Something about how a flake was made that its name may lean toward. */
+export interface Leaning {
+  /** The pool of words it leans toward. */
+  pool: NamePoolKey;
+  /** How much it weighs among the flake's leanings. */
+  weight: number;
+}
+
+/** The one of `counts` met most often, the earlier in `order` on a tie; none when all are 0. */
+function most<K extends string>(order: readonly K[], counts: ReadonlyMap<K, number>): K | null {
+  let best: K | null = null;
+  let top = 0;
+  for (const kind of order) {
+    const count = counts.get(kind) ?? 0;
+    if (count > top) {
+      best = kind;
+      top = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * What a document's name may lean toward, in a fixed order, each pool once: the stamp used most,
+ * the motif used most, every decoration worn (in the order of the style list), scissors alone,
+ * few or many cuts, the points, the starting shape. Read from the cut list alone. The starting
+ * shape is not counted among the cuts.
+ */
+export function leaningsOf(doc: FlakeDocument): Leaning[] {
+  const shape = startingShape(doc);
+  const cuts = shape === 'plain' ? doc.cuts : doc.cuts.slice(1);
+  const stamps = new Map<StampId, number>();
+  const motifs = new Map<Motif, number>();
+  const worn = new Set<NamePoolKey>();
+  let byScissors = 0;
+  for (const cut of cuts) {
+    if (cut.tool === 'scissors') byScissors++;
+    else if (cut.tool === 'stamp')
+      stamps.set(cut.placement.stamp, (stamps.get(cut.placement.stamp) ?? 0) + 1);
+    else if (cut.tool === 'pattern')
+      motifs.set(cut.spec.motif, (motifs.get(cut.spec.motif) ?? 0) + 1);
+  }
+  // Decorations in the order of the style list, whatever order they were put on in.
+  for (const style of DECOR_STYLES) {
+    for (const cut of cuts) {
+      if (cut.tool !== 'decor' || cut.spec.style !== style) continue;
+      const to = NAME_POOL_OF.style[style];
+      const key = to === 'stamp' ? NAME_POOL_OF.stamp[cut.spec.stamp ?? STAMP_IDS[0]] : to;
+      if (key) worn.add(key);
+    }
+  }
+  const stamp = most(STAMP_IDS, stamps);
+  const motif = most(MOTIFS, motifs);
+  const { chosen, given } = NAMING.weights;
+  const found: [NamePoolKey | null, number][] = [
+    [stamp && NAME_POOL_OF.stamp[stamp], chosen],
+    [motif && NAME_POOL_OF.motif[motif], chosen],
+    ...[...worn].map((key): [NamePoolKey, number] => [key, chosen]),
+    [cuts.length > 0 && byScissors === cuts.length ? NAME_POOL_OF.scissors : null, chosen],
+    [cuts.length > 0 && cuts.length <= NAMING.few ? NAME_POOL_OF.few : null, given],
+    [cuts.length >= NAMING.many ? NAME_POOL_OF.many : null, given],
+    [NAME_POOL_OF.order[doc.n] ?? null, given],
+    [NAME_POOL_OF.shape[shape], given],
+  ];
+  const leanings: Leaning[] = [];
+  for (const [key, weight] of found) {
+    if (key && !leanings.some((l) => l.pool === key)) leanings.push({ pool: key, weight });
+  }
+  return leanings;
+}
+
+/** A source of choices for one document: each call gives a whole number from 0 to `count` − 1. */
+function chooser(bytes: Uint8Array): (count: number) => number {
+  const { seed, step, shifts, mixers } = NAMING.draw;
+  let state = fnv1a(bytes, seed);
+  return (count) => {
+    state = (state + step) >>> 0;
+    let z = state;
+    z = Math.imul(z ^ (z >>> shifts[0]), mixers[0]);
+    z = Math.imul(z ^ (z >>> shifts[1]), mixers[1]);
+    z = (z ^ (z >>> shifts[2])) >>> 0;
+    return z % count;
+  };
+}
+
+/** One of `leanings` by weight; `choose` is asked once. */
+function weighted(leanings: readonly Leaning[], choose: (count: number) => number): Leaning {
+  let at = choose(leanings.reduce((sum, l) => sum + l.weight, 0));
+  for (const leaning of leanings) {
+    if (at < leaning.weight) return leaning;
+    at -= leaning.weight;
+  }
+  return leanings.at(-1)!;
+}
+
+/** The two words of a name, and the pool each leaned toward: null for a word of the main lists. */
+export interface NameDraw {
+  adjective: string;
+  noun: string;
+  adjectiveFrom: NamePoolKey | null;
+  nounFrom: NamePoolKey | null;
+}
+
+/** Draw a name from a document and its codec bytes. The order of the draws is file format. */
+function draw(doc: FlakeDocument, bytes: Uint8Array): NameDraw {
+  const choose = chooser(bytes);
+  const leanings = leaningsOf(doc);
+  let adjectiveFrom: NamePoolKey | null = null;
+  let nounFrom: NamePoolKey | null = null;
+  if (leanings.length > 0) {
+    const { of, plain, one } = NAMING.shares;
+    const share = choose(of);
+    if (share >= plain + one) {
+      // Both words lean: on two different leanings when there are two.
+      const first = weighted(leanings, choose);
+      const others = leanings.filter((l) => l !== first);
+      adjectiveFrom = first.pool;
+      nounFrom = others.length > 0 ? weighted(others, choose).pool : first.pool;
+    } else if (share >= plain) {
+      const { pool } = weighted(leanings, choose);
+      if (choose(2) === 0) adjectiveFrom = pool;
+      else nounFrom = pool;
+    }
+  }
+  const adjectives = adjectiveFrom ? NAME_POOLS[adjectiveFrom].adjectives : NAME_WORDS.adjectives;
+  const nouns: readonly string[] = nounFrom ? NAME_POOLS[nounFrom].nouns : NAME_WORDS.nouns;
+  const adjective = adjectives[choose(adjectives.length)]!;
+  let noun = choose(nouns.length);
+  if (nouns[noun] === adjective) noun = (noun + 1) % nouns.length;
+  return { adjective, noun: nouns[noun]!, adjectiveFrom, nounFrom };
+}
+
+/** The two words of a document's name, and what each leaned toward. */
+export function drawName(doc: FlakeDocument): NameDraw {
+  return draw(doc, documentBytes(doc));
+}
+
 /** The name and number of a document. */
 export function nameOf(doc: FlakeDocument): FlakeName {
   const bytes = documentBytes(doc);
-  const h1 = fnv1a(bytes, NAMING.seeds[0]);
-  const h2 = fnv1a(bytes, NAMING.seeds[1]);
-  const adjective = ADJ[h1 % ADJ.length]!;
-  let noun = (h1 >>> NAMING.nounShift) % NOUN.length;
-  if (NOUN[noun] === adjective) noun = (noun + 1) % NOUN.length;
-  const number = 1 + (h2 % NAMING.numbers);
-  return { name: `${adjective} ${NOUN[noun]!}`, number, label: `No. ${grouped(number)}` };
+  const { adjective, noun } = draw(doc, bytes);
+  const number = 1 + (fnv1a(bytes, NAMING.seeds[1]) % NAMING.numbers);
+  return { name: `${adjective} ${noun}`, number, label: `No. ${grouped(number)}` };
 }

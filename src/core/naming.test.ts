@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { documentBytes } from './codec.ts';
 import { LINK_FIXTURES } from './codec.fixtures.ts';
-import type { FlakeDocument } from './document.ts';
-import { documentId, nameOf, pickOf } from './naming.ts';
+import { DECOR_STYLE, DECOR_STYLES, type DecorStyle } from './decor.ts';
+import { quantise, type CutSource, type FlakeDocument } from './document.ts';
+import { NAME_POOLS, NAME_POOL_OF, NAME_WORDS, type NamePoolKey } from './names.ts';
+import { NAMING, documentId, drawName, leaningsOf, nameOf, pickOf } from './naming.ts';
+import { MOTIFS, type Motif } from './patterns.ts';
+import { shapeSource, type StartingShape } from './shapes.ts';
+import { STAMP_IDS, type StampId } from './stamps.ts';
+import { OFFERED_ORDERS, type SymmetryOrder } from './symmetry.ts';
 
 const doc: FlakeDocument = {
   version: 1,
@@ -60,9 +66,9 @@ describe('naming', () => {
       1, 6, 2, 0, 2, 128, 64, 255, 15, 128, 64, 128, 48, 1, 6, 128, 192, 1, 128, 32, 128, 32, 128,
       2, 0,
     ]);
-    expect(nameOf(doc)).toEqual({ name: 'Sleeping Fern', number: 79231, label: 'No. 79,231' });
+    expect(nameOf(doc)).toEqual({ name: 'Far Glimpse', number: 79231, label: 'No. 79,231' });
     expect(nameOf({ version: 1, n: 6, cuts: [] })).toEqual({
-      name: 'Hearth Lullaby',
+      name: 'Lavender Parcel',
       number: 65618,
       label: 'No. 65,618',
     });
@@ -109,4 +115,441 @@ describe('naming', () => {
       ]).toEqual(PINNED[key]);
     },
   );
+});
+
+/** What the tests of the draw ask for; the numbers of the first two rows are the ones promised. */
+const DRAWN = {
+  /** Seeded documents, how many of their names must differ, and the most one name may recur. */
+  seeded: { documents: 5000, different: 3500, most: 5 },
+  /** Flakes sharing one leaning, and how many of their names must differ. */
+  sharing: { flakes: 200, different: 150 },
+  /** Words a pool must have in each place. */
+  poolWords: 12,
+  /** How far a share of the draws may lie from the table's, as a part of all draws. */
+  shareSlack: 0.03,
+  /** A cut's place moves by this many grid steps from one flake to the next. */
+  step: 37,
+} as const;
+
+/** One step of the document's grid. */
+const GRID = 1 / 16384;
+
+const snip = (i: number): CutSource =>
+  quantise({
+    tool: 'scissors',
+    closed: false,
+    points: [
+      [0.25 + i * GRID, 0],
+      [0.75, 0.125],
+    ],
+    keep: 0,
+  });
+
+const stamped = (stamp: StampId, i: number): CutSource =>
+  quantise({
+    tool: 'stamp',
+    placement: { stamp, x: 0.25 + i * GRID, y: 0.125, size: 0.125, stretch: 1, rotation: 0 },
+    keep: 0,
+  });
+
+const patterned = (motif: Motif, i: number): CutSource =>
+  quantise({
+    tool: 'pattern',
+    spec: {
+      motif,
+      density: 0.5,
+      angle: 0,
+      patches: [{ shape: 'circle', x: 0.25 + i * GRID, y: 0.125, size: 0.125 }],
+    },
+    keep: 0,
+  });
+
+const worn = (style: DecorStyle, i: number, stamp?: StampId): CutSource =>
+  quantise({
+    tool: 'decor',
+    spec: {
+      style,
+      where: DECOR_STYLE[style].places[0]!,
+      amount: 0.5,
+      depth: DECOR_STYLE[style].depth[0],
+      ...(stamp ? { stamp } : {}),
+      patches: [{ shape: 'circle', x: 0.25 + i * GRID, y: 0.125, size: 0.125 }],
+    },
+    keep: 0,
+  });
+
+/** A decoration with no words: it fills a cut list without giving the name anything to lean on. */
+const WORDLESS: DecorStyle = 'rays';
+const filler = (count: number, i: number): CutSource[] =>
+  Array.from({ length: count }, (_, k) => worn(WORDLESS, i * DRAWN.step + k));
+
+const sheet = (
+  n: SymmetryOrder,
+  cuts: CutSource[],
+  shape: StartingShape = 'plain',
+): FlakeDocument => {
+  const first = shapeSource(n, shape);
+  return { version: 1, n, cuts: first ? [first, ...cuts] : cuts };
+};
+
+interface Kind {
+  key: string;
+  /** The pool the kind leans toward; null for a kind with no words. */
+  pool: NamePoolKey | null;
+  weight: number;
+  /** The i-th flake that has this kind and nothing else to lean on. */
+  make: (i: number) => FlakeDocument;
+}
+
+const { chosen, given } = NAMING.weights;
+const few = Math.min(2, NAMING.few);
+
+const KINDS: Kind[] = [
+  ...STAMP_IDS.map((id): Kind => ({
+    key: `stamp ${id}`,
+    pool: NAME_POOL_OF.stamp[id],
+    weight: chosen,
+    make: (i) => sheet(6, [...filler(4, i), stamped(id, i * DRAWN.step)]),
+  })),
+  ...MOTIFS.map((motif): Kind => ({
+    key: `motif ${motif}`,
+    pool: NAME_POOL_OF.motif[motif],
+    weight: chosen,
+    make: (i) => sheet(6, [...filler(4, i), patterned(motif, i * DRAWN.step)]),
+  })),
+  ...DECOR_STYLES.map((style): Kind => {
+    const to = NAME_POOL_OF.style[style];
+    return {
+      key: `style ${style}`,
+      pool: to === 'stamp' ? NAME_POOL_OF.stamp.heart : to,
+      weight: chosen,
+      make: (i) =>
+        sheet(6, [
+          ...filler(4, i),
+          worn(style, i * DRAWN.step, to === 'stamp' ? 'heart' : undefined),
+        ]),
+    };
+  }),
+  {
+    key: 'scissors alone',
+    pool: NAME_POOL_OF.scissors,
+    weight: chosen,
+    make: (i) =>
+      sheet(
+        6,
+        Array.from({ length: 5 }, (_, k) => snip(i * DRAWN.step + k)),
+      ),
+  },
+  { key: 'few cuts', pool: NAME_POOL_OF.few, weight: given, make: (i) => sheet(6, filler(few, i)) },
+  {
+    key: 'many cuts',
+    pool: NAME_POOL_OF.many,
+    weight: given,
+    make: (i) => sheet(6, filler(NAMING.many, i)),
+  },
+  ...([3, 4, 5, 6, 8, 12] as const).map((n): Kind => ({
+    key: `${n} points`,
+    pool: NAME_POOL_OF.order[n],
+    weight: given,
+    make: (i) => sheet(n, filler(5, i)),
+  })),
+  ...(['plain', 'round', 'pointed'] as const).map((shape): Kind => ({
+    key: `${shape} sheet`,
+    pool: NAME_POOL_OF.shape[shape],
+    weight: given,
+    make: (i) => sheet(6, filler(5, i), shape),
+  })),
+];
+
+/** The name of the first flake of every kind. */
+const FIRST_NAMES: Record<string, string> = {
+  'stamp circle': 'Polka Candle',
+  'stamp diamond': 'Peppermint Facet',
+  'stamp triangle': 'Regatta Tent',
+  'stamp hexagon': 'Sunlit Clover',
+  'stamp star5': 'Cosmic Attic',
+  'stamp star6': 'Astral Twilight',
+  'stamp heart': 'Merry Mitten',
+  'stamp drop': 'Spilling Heron',
+  'stamp moon': 'Lunar Tide',
+  'stamp leaf': 'Slow Lace',
+  'stamp tree': 'Midnight Sapling',
+  'stamp chevron': 'Sleepy Fletching',
+  'motif dots': 'Early Freckle',
+  'motif honeycomb': 'Pewter Bumblebee',
+  'motif dashes': 'Embroidered Selvage',
+  'motif chevrons': 'Tweed Rowan',
+  'motif diamonds': 'Snowbound Cottage',
+  'motif stars': 'Sleepy Galaxy',
+  'motif spirals': 'Coiled Hare',
+  'motif ripples': 'Rippling Lane',
+  'style beads': 'Tender Aurora',
+  'style scallops': 'Midwinter Parasol',
+  'style echo': 'Copper Berry',
+  'style graded': 'Rosy Haze',
+  'style pinking': 'Lantern Sigh',
+  'style fringe': 'Fireside Juniper',
+  'style picots': 'Woolen Thistle',
+  'style eyelets': 'Lost Hymn',
+  'style stitches': 'Copper Moor',
+  'style teardrops': 'Dancing Halo',
+  'style leaves': 'Faithful Toffee',
+  'style ladder': 'Copper Garland',
+  'style stamps': 'Smitten Posy',
+  'style rings': 'Lantern Aspen',
+  'style rays': 'Evening Compass',
+  'scissors alone': 'Arctic Otter',
+  'few cuts': 'Glass Wreath',
+  'many cuts': 'Peppermint Path',
+  '3 points': 'Midnight Stocking',
+  '4 points': 'Windswept Signpost',
+  '5 points': 'Glacial Blossom',
+  '6 points': 'Hushed Stocking',
+  '8 points': 'Waterwheel Frost',
+  '12 points': 'Candle Pine',
+  'plain sheet': 'Hushed Stocking',
+  'round sheet': 'Lingering Platter',
+  'pointed sheet': 'Alpine Obelisk',
+};
+
+/** The words a pool hints at and so must not hold, as any part of a word. */
+const LITERAL: Record<NamePoolKey, readonly string[]> = {
+  spots: ['circle', 'dot'],
+  diamond: ['diamond'],
+  triangle: ['triangle'],
+  comb: ['hexagon', 'honey', 'comb'],
+  star: ['star'],
+  heart: ['heart'],
+  drop: ['drop', 'tear'],
+  moon: ['moon'],
+  leaf: ['leaf', 'leaves'],
+  tree: ['tree'],
+  chevron: ['chevron'],
+  dashes: ['dash'],
+  spirals: ['spiral'],
+  ripples: ['ripple'],
+  beads: ['bead', 'ring'],
+  scallops: ['scallop'],
+  echo: ['echo'],
+  graded: ['grade', 'fill'],
+  scissors: ['scissor', 'cut'],
+  few: ['few'],
+  many: ['many'],
+  four: ['four'],
+  five: ['five'],
+  eight: ['eight'],
+  twelve: ['twelve', 'twelfth', 'dozen'],
+  round: ['round'],
+  pointed: ['point'],
+};
+
+/** A small seeded random source (mulberry32), the same numbers for the same seed. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** How a seeded document is dealt: the usual order half the time, one to `cuts` cuts of any tool. */
+const DEALT = {
+  usual: 0.5,
+  plain: 0.6,
+  cuts: 18,
+  /** Up to these shares of the cuts are scissors, stamps and patterns; the rest decorations. */
+  scissors: 0.4,
+  stamp: 0.7,
+  pattern: 0.85,
+  /** A place is dealt among this many grid steps. */
+  places: 8000,
+} as const;
+
+function dealt(seed: number): FlakeDocument {
+  const random = seeded(seed);
+  const among = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+  const n = random() < DEALT.usual ? 6 : among(OFFERED_ORDERS);
+  const shape = random() < DEALT.plain ? 'plain' : among(['round', 'pointed'] as const);
+  const count = 1 + Math.floor(random() * DEALT.cuts);
+  const cuts = Array.from({ length: count }, (): CutSource => {
+    const tool = random();
+    const place = Math.floor(random() * DEALT.places);
+    if (tool < DEALT.scissors) return snip(place);
+    if (tool < DEALT.stamp) return stamped(among(STAMP_IDS), place);
+    if (tool < DEALT.pattern) return patterned(among(MOTIFS), place);
+    return worn(among(DECOR_STYLES), place, among(STAMP_IDS));
+  });
+  return sheet(n, cuts, shape);
+}
+
+const tally = (names: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+};
+
+/** The text of the two modules a name is drawn by. */
+const SOURCES = import.meta.glob<string>(['./naming.ts', './names.ts'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+const POOL_KEYS = Object.keys(NAME_POOLS) as NamePoolKey[];
+const LEANING = KINDS.filter((kind) => kind.pool !== null);
+
+describe('the word lists', () => {
+  const lists: [string, readonly string[]][] = [
+    ['adjectives', NAME_WORDS.adjectives],
+    ['nouns', NAME_WORDS.nouns],
+    ...POOL_KEYS.flatMap((key): [string, readonly string[]][] => [
+      [`${key} adjectives`, NAME_POOLS[key].adjectives],
+      [`${key} nouns`, NAME_POOLS[key].nouns],
+    ]),
+  ];
+
+  it.each(lists)('has in its %s no word twice, each one capitalized word', (_, list) => {
+    expect(new Set(list).size).toBe(list.length);
+    for (const word of list) expect(word).toMatch(/^[A-Z][a-z]{2,12}$/);
+  });
+
+  it.each(POOL_KEYS)('has enough words in the %s pool, none of them the thing itself', (key) => {
+    const { adjectives, nouns } = NAME_POOLS[key];
+    expect(adjectives.length).toBeGreaterThanOrEqual(DRAWN.poolWords);
+    expect(nouns.length).toBeGreaterThanOrEqual(DRAWN.poolWords);
+    for (const word of [...adjectives, ...nouns]) {
+      for (const literal of LITERAL[key]) expect(word.toLowerCase()).not.toContain(literal);
+    }
+    // A name that leans twice on one pool never says one word twice.
+    expect(adjectives.filter((word) => nouns.includes(word))).toEqual([]);
+  });
+
+  it('has a kind leaning toward every pool', () => {
+    expect(new Set(LEANING.map((kind) => kind.pool))).toEqual(new Set(POOL_KEYS));
+  });
+});
+
+/** The pools a flake leans toward when these cuts are made among wordless ones. */
+const pools = (cuts: CutSource[]): NamePoolKey[] =>
+  leaningsOf(sheet(6, [...filler(4, 0), ...cuts])).map((l) => l.pool);
+
+describe('the name draw', () => {
+  it('reads nothing from the paper', () => {
+    const sources = Object.values(SOURCES);
+    expect(sources).toHaveLength(2);
+    for (const source of sources) {
+      expect(source.length).toBeGreaterThan(0);
+      expect(source).not.toMatch(/from '\.\/paper\.ts'/);
+      expect(source).not.toMatch(/replayDocument|applyCut|traitsOf/);
+    }
+  });
+
+  it.each(KINDS.map((kind) => [kind.key, kind] as const))(
+    'finds what a flake with %s leans toward, and gives it a fixed name',
+    (key, kind) => {
+      const first = kind.make(0);
+      expect(leaningsOf(first)).toEqual(
+        kind.pool ? [{ pool: kind.pool, weight: kind.weight }] : [],
+      );
+      expect(nameOf(first).name).toBe(FIRST_NAMES[key]);
+    },
+  );
+
+  it('gives a name to every kind, and no more', () => {
+    expect(Object.keys(FIRST_NAMES)).toEqual(KINDS.map((kind) => kind.key));
+  });
+
+  it('takes the stamp and the motif used most, the earlier in its list on a tie', () => {
+    expect(pools([stamped('moon', 1), stamped('heart', 2), stamped('moon', 3)])).toEqual(['moon']);
+    expect(pools([stamped('moon', 1), stamped('heart', 2)])).toEqual(['heart']);
+    expect(pools([patterned('ripples', 1), patterned('spirals', 2)])).toEqual(['spirals']);
+    // Close shapes share a pool, and a pool is a leaning once.
+    expect(pools([stamped('star5', 1), patterned('stars', 2), worn('stamps', 3, 'star6')])).toEqual(
+      ['star'],
+    );
+    // Every decoration worn is a leaning, in the order of the style list.
+    expect(pools([worn('scallops', 1), worn('beads', 2), worn('stamps', 3, 'tree')])).toEqual([
+      'beads',
+      'scallops',
+      'tree',
+    ]);
+  });
+
+  it('counts the cuts after the starting shape, and gives an uncut sheet only its own leanings', () => {
+    expect(leaningsOf({ version: 1, n: 6, cuts: [] })).toEqual([]);
+    expect(leaningsOf(sheet(8, [], 'round')).map((l) => l.pool)).toEqual(['eight', 'round']);
+    // The starting shape is a scissors cut, and not one of the person's.
+    expect(leaningsOf(sheet(6, [stamped('heart', 1)], 'pointed')).map((l) => l.pool)).toEqual([
+      'heart',
+      'few',
+      'pointed',
+    ]);
+    expect(leaningsOf(sheet(6, filler(NAMING.few, 0))).map((l) => l.pool)).toEqual(['few']);
+    expect(leaningsOf(sheet(6, filler(NAMING.few + 1, 0)))).toEqual([]);
+    expect(leaningsOf(sheet(6, filler(NAMING.many - 1, 0)))).toEqual([]);
+  });
+
+  it(`gives ${DRAWN.seeded.documents} seeded documents names that seldom repeat`, () => {
+    const names = Array.from({ length: DRAWN.seeded.documents }, (_, seed) => nameOf(dealt(seed)));
+    const counts = tally(names.map((named) => named.name));
+    expect(counts.size).toBeGreaterThanOrEqual(DRAWN.seeded.different);
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(DRAWN.seeded.most);
+    for (const named of names) expect(named.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  });
+
+  it.each(LEANING.map((kind) => [kind.key, kind] as const))(
+    `gives ${DRAWN.sharing.flakes} flakes with %s names of their own, leaning as often as the table says`,
+    (_, kind) => {
+      const flakes = Array.from({ length: DRAWN.sharing.flakes }, (_flake, i) => kind.make(i));
+      expect(new Set(flakes.map(documentId)).size).toBe(flakes.length);
+      const draws = flakes.map(drawName);
+      const names = new Set(draws.map((d) => `${d.adjective} ${d.noun}`));
+      expect(names.size).toBeGreaterThanOrEqual(DRAWN.sharing.different);
+      for (const d of draws) {
+        expect(d.adjective).not.toBe(d.noun);
+        // A word leans toward this flake's one pool or comes from the main lists.
+        expect([null, kind.pool]).toContain(d.adjectiveFrom);
+        expect([null, kind.pool]).toContain(d.nounFrom);
+        const pool = NAME_POOLS[kind.pool!];
+        expect(d.adjectiveFrom ? pool.adjectives : NAME_WORDS.adjectives).toContain(d.adjective);
+        expect(d.nounFrom ? pool.nouns : NAME_WORDS.nouns).toContain(d.noun);
+      }
+    },
+  );
+
+  it('leans with no word, one word and both as often as the table says', () => {
+    const draws = LEANING.flatMap((kind) =>
+      Array.from({ length: DRAWN.sharing.flakes }, (_, i) => drawName(kind.make(i))),
+    );
+    const leans = (d: (typeof draws)[number]): number =>
+      (d.adjectiveFrom ? 1 : 0) + (d.nounFrom ? 1 : 0);
+    const share = (count: number): number =>
+      draws.filter((d) => leans(d) === count).length / draws.length;
+    const { of, plain, one } = NAMING.shares;
+    expect(Math.abs(share(0) - plain / of)).toBeLessThan(DRAWN.shareSlack);
+    expect(Math.abs(share(1) - one / of)).toBeLessThan(DRAWN.shareSlack);
+    expect(Math.abs(share(2) - (of - plain - one) / of)).toBeLessThan(DRAWN.shareSlack);
+    // With one word leaning, it is the adjective about as often as the noun.
+    const single = draws.filter((d) => leans(d) === 1);
+    const adjectives = single.filter((d) => d.adjectiveFrom).length / single.length;
+    expect(Math.abs(adjectives - 0.5)).toBeLessThan(DRAWN.shareSlack);
+  });
+
+  it('weighs what a person chose three times what the sheet came with, and leans both words apart', () => {
+    // A heart stamp among wordless cuts on a four-point sheet: two leanings, one of each weight.
+    const draws = Array.from({ length: DRAWN.seeded.documents }, (_, i) =>
+      drawName(sheet(4, [...filler(4, i), stamped('heart', i * DRAWN.step)])),
+    );
+    const single = draws.filter((d) => !d.adjectiveFrom !== !d.nounFrom);
+    const hearts = single.filter((d) => (d.adjectiveFrom ?? d.nounFrom) === 'heart').length;
+    expect(Math.abs(hearts / single.length - chosen / (chosen + given))).toBeLessThan(
+      DRAWN.shareSlack,
+    );
+    const both = draws.filter((d) => d.adjectiveFrom && d.nounFrom);
+    expect(both.length).toBeGreaterThan(0);
+    for (const d of both) expect(d.adjectiveFrom).not.toBe(d.nounFrom);
+  });
 });
