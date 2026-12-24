@@ -11,23 +11,42 @@
 // that takes longer than a frame allows to work out, when the slider rests, the last holes
 // showing dimmed meanwhile. The left and right arrow keys, and `step`, move to the next style
 // that cuts anything, shelf after shelf, with the preview following.
+//
+// Stacking: a border asked where the sheet already wears one is moved in past it (`decorStack`),
+// and the Depth slider shows where it went. "Just here": while the brush is on, a drag on the
+// paper leaves patches along its way and the decoration is kept to them; they are stored with
+// it. "For this one": the tool tries what `decorSuggest` would offer on the paper as it is and
+// hands back the first few that cut enough to be worth a tile.
 
 import {
   decorate,
+  DECOR_STYLE,
   trueEdges,
+  type Decoration,
   type DecorSpec,
   type DecorStyle,
   type TrueEdges,
 } from '../../core/decor.ts';
-import type { CutSource } from '../../core/document.ts';
+import { QUANT, SOURCE_LIMITS, type CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import type { Region } from '../../core/paper.ts';
-import { paperToScreen } from '../../scene/view.ts';
-import { NO_INPUT } from '../input/pointerInput.ts';
+import type { Patch } from '../../core/patterns.ts';
+import type { StampId } from '../../core/stamps.ts';
+import { paperToScreen, screenToPaper } from '../../scene/view.ts';
+import { NO_INPUT, type ScreenPoint, type ToolInput } from '../input/pointerInput.ts';
 import { actionsAt } from './actions.ts';
-import { DECORATE } from './constants.ts';
+import { DECORATE, PATTERNS } from './constants.ts';
 import type { DecorOverlay } from './decorOverlay.ts';
+import { steppedDepth } from './decorStack.ts';
+import {
+  ownCuts,
+  sameSuggestion,
+  sheetStamps,
+  suggestionPool,
+  type PaletteOf,
+  type Suggestion,
+} from './decorSuggest.ts';
 import { styleOrder } from './decorTile.ts';
 import type { OverlayPort, Tool } from './tool.ts';
 
@@ -42,10 +61,20 @@ export interface DecorateDeps {
   setStyle: (style: DecorStyle) => void;
   /** The armed style, and the first style of the shelf that shows. */
   style: () => { armed: DecorStyle | null; first: DecorStyle };
-  /** What is asked of a style: its place, and the amount and depth the sliders stand at. */
-  spec: (style: DecorStyle) => DecorSpec;
+  /**
+   * What is asked of a style: its first place, and the amount and depth the sliders stand at.
+   * `fresh` leaves out a depth shown for the decoration now pending.
+   */
+  spec: (style: DecorStyle, fresh: boolean) => DecorSpec;
   /** A decoration came to be pending, or stopped being so. */
   setPending: (pending: boolean) => void;
+  /** The depth a border was moved in to, in steps of the length grid, for the slider to show. */
+  setDepth: (steps: number | null) => void;
+  /** Whether a drag on the paper brushes the pending decoration, and switching that. */
+  brush: () => boolean;
+  setBrush: (on: boolean) => void;
+  /** Says a line in the dock. */
+  say: (text: string) => void;
   /** True while this is the tool in hand and the paper is being cut. */
   active: () => boolean;
   reducedMotion: () => boolean;
@@ -58,7 +87,7 @@ export interface Decorate extends Tool {
    * Arms a style and shows it on the whole sheet, pending. False when the style has nothing to
    * cut on this paper: nothing is then pending.
    */
-  pick: (style: DecorStyle) => boolean;
+  pick: (style: DecorStyle, at?: Suggestion) => boolean;
   /**
    * Moves to the next style (1) or the one before (-1) that cuts anything on this paper, round
    * the whole list, and shows it. False when no other style does.
@@ -69,7 +98,26 @@ export interface Decorate extends Tool {
    * slider was let go.
    */
   adjust: (resting: boolean) => void;
+  /**
+   * Turns the brush on or off. On, a drag on the paper keeps what is pending to where it
+   * passes; off, the decoration is on the whole sheet again.
+   */
+  brush: (on: boolean) => void;
+  /**
+   * Picks the decorations to offer for the sheet as it is and hands them to `done`, a little
+   * later, or at once when they are known for this paper. `h` is the work as it stands, `tray`
+   * the stamp chosen in the stamps' tray, `paletteOf` Surprise's way to a sheet's palette once
+   * it has arrived. The answer is a call to stop waiting.
+   */
+  suggest: (
+    done: (list: readonly Suggestion[]) => void,
+    h: History,
+    tray: StampId,
+    paletteOf: PaletteOf | null,
+  ) => () => void;
 }
+
+const snap = (v: number): number => Math.round(v * QUANT.length) / QUANT.length + 0;
 
 const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButtonElement => {
   const b = document.createElement('button');
@@ -93,6 +141,12 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   let slow = false;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   let dropTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Where the brush has passed: what is pending is kept to these. None is the whole sheet. */
+  let patches: Patch[] = [];
+  /** Why the last request cut nothing. */
+  let refused: Decoration['refused'];
+  /** What was last picked for a paper, and with which stamps. */
+  let offered: { paper: Region; key: string; list: readonly Suggestion[] } | null = null;
 
   const actions = document.createElement('div');
   actions.className = 'stamp-actions decor-actions';
@@ -169,9 +223,46 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   const clear = (): void => {
     halt();
     pending = null;
+    patches = [];
+    overlay.setPatches(patches);
     overlay.set([]);
     place();
     deps.setPending(false);
+    deps.setDepth(null);
+    deps.setBrush(false);
+  };
+
+  /** The paper's true edges, worked out once for as long as the paper is the current one. */
+  const edgesNow = (): TrueEdges => {
+    const h = deps.history();
+    const paper = currentPaper(h);
+    if (kept?.paper !== paper) kept = { paper, edges: trueEdges(h.plan, paper) };
+    return kept.edges;
+  };
+
+  /**
+   * A style as it is first asked: at its place (or a suggestion's), at the sliders' amount and
+   * depth, a border moved in past any border the sheet already wears there.
+   */
+  const build = (style: DecorStyle, at?: Suggestion): { spec: DecorSpec; moved: number | null } => {
+    const base = deps.spec(style, true);
+    const asked: DecorSpec = {
+      ...base,
+      ...(at ? { where: at.where } : {}),
+      ...(at?.stamp !== undefined ? { stamp: at.stamp } : {}),
+    };
+    const steps = steppedDepth(ownCuts(deps.history()), asked);
+    const moved = steps !== Math.round(asked.depth * QUANT.length);
+    return {
+      spec: moved ? { ...asked, depth: steps / QUANT.length } : asked,
+      moved: moved ? steps : null,
+    };
+  };
+
+  /** What is pending, kept to where the brush has passed. */
+  const brushed = (spec: DecorSpec): DecorSpec => {
+    const { patches: _, ...whole } = spec;
+    return patches.length > 0 ? { ...whole, patches } : whole;
   };
 
   /**
@@ -181,10 +272,12 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   const work = (spec: DecorSpec, hold = false): boolean => {
     const h = deps.history();
     const paper = currentPaper(h);
-    if (kept?.paper !== paper) kept = { paper, edges: trueEdges(h.plan, paper) };
+    const edges = edgesNow();
     const before = performance.now();
-    const { removal } = decorate(h.plan, paper, spec, undefined, kept.edges);
+    const made = decorate(h.plan, paper, spec, undefined, edges);
+    const { removal } = made;
     slow = performance.now() - before > DECORATE.live.budgetMs;
+    refused = made.refused;
     if (removal.length === 0 && !hold) return false;
     pending = { spec, paper };
     overlay.set(removal);
@@ -203,16 +296,27 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     restTimer = undefined;
     if (!pending) return;
     const moved = pending.paper === currentPaper(deps.history());
-    if (!work(pending.spec, moved)) clear();
+    if (!work(pending.spec, moved || patches.length > 0)) clear();
   };
 
   /** Arms a style and shows it, pending; false, and nothing pending, when it cuts nothing. */
-  const show = (style: DecorStyle): boolean => {
+  const show = (style: DecorStyle, at?: Suggestion): boolean => {
     halt();
     deps.setStyle(style);
-    if (work(deps.spec(style))) return true;
+    const { spec, moved } = build(style, at);
+    if (work(brushed(spec), patches.length > 0)) {
+      deps.setDepth(moved);
+      return true;
+    }
     clear();
     return false;
+  };
+
+  /** The dock's line for a style that had nothing to cut. */
+  const line = (style: DecorStyle, at?: Suggestion): string => {
+    const where = at?.where ?? DECOR_STYLE[style].places[0];
+    if (where === 'windows' && edgesNow().windows.length === 0) return DECORATE.lines.windows;
+    return refused === 'harm' ? DECORATE.lines.harm : DECORATE.lines.nothing;
   };
 
   /** Shakes the holes, then lets them go: the decoration turned out to cut nothing. */
@@ -231,7 +335,10 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       clear();
       deps.commit(source, out);
     } else if (drop) clear();
-    else shakeAndDrop();
+    else {
+      if (patches.length > 0) deps.say(DECORATE.lines.brush);
+      shakeAndDrop();
+    }
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -257,9 +364,11 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     for (let tried = 1; tried < order.length + (armed ? 0 : 1); tried++) {
       at = (at + by + order.length) % order.length;
       const style = order[at]!;
-      if (work(deps.spec(style))) {
+      const { spec, moved } = build(style);
+      if (work(brushed(spec))) {
         halt();
         deps.setStyle(style);
+        deps.setDepth(moved);
         return true;
       }
     }
@@ -278,18 +387,119 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   window.addEventListener('keydown', onArrow);
   window.addEventListener('keydown', onKey);
 
+  /** The last place the brush left a patch, in paper units. */
+  let last: readonly [number, number] | null = null;
+
+  /** Leaves a patch where the brush is, once it has moved a step on from the last one. */
+  const dab = (p: { x: number; y: number }, always: boolean): boolean => {
+    const frame = port.getFrame();
+    const view = port.getView();
+    if (!pending || !frame || !view) return false;
+    if (patches.length >= SOURCE_LIMITS.decorPatches[1]) return false;
+    const [x, y] = screenToPaper(frame, view, p.x, p.y);
+    const { radius, step: apart } = DECORATE.brush;
+    if (!always && last && Math.hypot(x - last[0], y - last[1]) < apart) return false;
+    const { reach } = PATTERNS;
+    if (Math.abs(x) > reach || Math.abs(y) > reach) return false;
+    last = [x, y];
+    patches = [...patches, { shape: 'circle', x: snap(x), y: snap(y), size: snap(radius) }];
+    return true;
+  };
+
+  /** The patches changed: the outlines follow at once, the holes on the next frame. */
+  const repaint = (): void => {
+    if (!pending) return;
+    pending = { spec: brushed(pending.spec), paper: pending.paper };
+    overlay.setPatches(patches);
+    if (frameRequest === 0) frameRequest = requestAnimationFrame(rework);
+  };
+
+  /** The brush: a tap leaves one patch, a drag a patch every step of its way. */
+  const brushInput: ToolInput = {
+    tap: (p) => {
+      if (dab(p, true)) repaint();
+    },
+    strokeStart: (p) => {
+      if (dab(p, true)) repaint();
+    },
+    strokeMove: (points: ScreenPoint[]) => {
+      let added = false;
+      for (const point of points) added = dab(point, false) || added;
+      if (added) repaint();
+    },
+  };
+
+  let offering: ReturnType<typeof setTimeout> | undefined;
+
   return {
-    // The whole sheet is decorated: a tap or a stroke on the paper does nothing.
-    input: NO_INPUT,
-    pick: (style) => {
-      if (show(style)) return true;
+    // The whole sheet is decorated, so a tap or a stroke on the paper does nothing, unless the
+    // brush is on and something is pending for it to keep to a place.
+    get input(): ToolInput {
+      return pending && dropTimer === undefined && deps.brush() ? brushInput : NO_INPUT;
+    },
+    pick: (style, at) => {
+      if (show(style, at)) return true;
+      deps.say(line(style, at));
       deps.onMiss?.();
       return false;
     },
     step,
+    brush: (on) => {
+      deps.setBrush(on && pending !== null);
+      last = null;
+      if (!on && patches.length > 0) {
+        patches = [];
+        repaint();
+      }
+    },
+    suggest: (done, h, tray, paletteOf) => {
+      clearTimeout(offering);
+      const paper = currentPaper(h);
+      const stamps = sheetStamps(h, tray, paletteOf);
+      const key = stamps.join(' ');
+      if (offered?.paper === paper && offered.key === key) {
+        done(offered.list);
+        return () => {};
+      }
+      const { count, least, waitMs } = DECORATE.suggest;
+      const list: Suggestion[] = [];
+      let pool: Suggestion[] | null = null;
+      // One try a turn, so a paper that takes long to decorate holds no frame for all of them.
+      const next = (): void => {
+        offering = undefined;
+        if (currentPaper(deps.history()) !== paper) return;
+        const edges = edgesNow();
+        pool ??= suggestionPool(h, edges, stamps);
+        const s = pool.shift();
+        if (s) {
+          const made = decorate(h.plan, paper, build(s.style, s).spec, undefined, edges);
+          if (
+            made.kept >= least[DECOR_STYLE[s.style].shelf] &&
+            !list.some((o) => sameSuggestion(o, s))
+          )
+            list.push(s);
+        }
+        if (s && list.length < count) {
+          offering = setTimeout(next, 0);
+          return;
+        }
+        offered = { paper, key, list };
+        done(list);
+      };
+      offering = setTimeout(next, waitMs);
+      return () => clearTimeout(offering);
+    },
     adjust: (resting) => {
       if (!pending || dropTimer !== undefined) return;
-      pending = { spec: deps.spec(pending.spec.style), paper: pending.paper };
+      const { where, stamp } = pending.spec;
+      pending = {
+        spec: brushed({
+          ...deps.spec(pending.spec.style, false),
+          where,
+          ...(stamp !== undefined ? { stamp } : {}),
+        }),
+        paper: pending.paper,
+      };
       if (slow && !resting) {
         overlay.stale(true);
         clearTimeout(restTimer);
@@ -314,6 +524,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     },
     dispose: () => {
       halt();
+      clearTimeout(offering);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keydown', onArrow);
       actions.remove();

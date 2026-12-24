@@ -189,6 +189,13 @@ export interface AppState {
   decorAmount: ByShelf;
   /** Depth in steps of the document's length grid, as last set on each shelf; none means each style's usual depth. */
   decorDepth: ByShelf;
+  /**
+   * The depth of the pending decoration where it is not the shelf's own: a border that was moved
+   * in past one already on the sheet. In steps of the document's length grid; null otherwise.
+   */
+  decorDepthNow: number | null;
+  /** True while a drag on the paper keeps the pending decoration to where it passes. */
+  decorBrush: boolean;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
   settle: () => void;
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
@@ -374,6 +381,8 @@ export interface AppState {
   setDecorPending: (pending: boolean) => void;
   /** Sets a slider's value for the armed style's shelf. */
   setDecorValue: (slider: 'amount' | 'depth', value: number) => void;
+  setDecorDepthNow: (steps: number | null) => void;
+  setDecorBrush: (on: boolean) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
   /**
@@ -468,6 +477,8 @@ export const useStore = create<AppState>()((set, get) => ({
   decorPending: false,
   decorAmount: NO_SHELF_VALUES,
   decorDepth: NO_SHELF_VALUES,
+  decorDepthNow: null,
+  decorBrush: false,
   settle: () => {},
   surprise: () => {},
   surpriseHeld: null,
@@ -754,6 +765,12 @@ export const useStore = create<AppState>()((set, get) => ({
   setDecorPending: (decorPending) => {
     if (get().decorPending !== decorPending) set({ decorPending });
   },
+  setDecorDepthNow: (decorDepthNow) => {
+    if (get().decorDepthNow !== decorDepthNow) set({ decorDepthNow });
+  },
+  setDecorBrush: (decorBrush) => {
+    if (get().decorBrush !== decorBrush) set({ decorBrush });
+  },
   setDecorValue: (slider, value) => {
     const { decorStyle, decorAmount, decorDepth } = get();
     if (!decorStyle) return;
@@ -761,7 +778,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set(
       slider === 'amount'
         ? { decorAmount: { ...decorAmount, [shelf]: value } }
-        : { decorDepth: { ...decorDepth, [shelf]: value } },
+        : { decorDepth: { ...decorDepth, [shelf]: value }, decorDepthNow: null },
     );
   },
   setSettle: (settle) => set({ settle }),

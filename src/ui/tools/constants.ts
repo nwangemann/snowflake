@@ -143,6 +143,39 @@ export const DECORATE = {
   live: { budgetMs: 12, restMs: 140 },
   /** On a touch screen, with a style pending, each `stepPx` swiped along the tiles moves one style on. */
   swipe: { stepPx: 44 },
+  /**
+   * "Just here": a drag on the paper leaves round patches of `radius` paper units, one
+   * every `step` along its way, and the decoration is kept to them. Their outlines
+   * are drawn as a pattern's patches are.
+   */
+  brush: { label: 'Just here', radius: 0.07, step: 0.06, outline: PATTERNS.outline },
+  /**
+   * Stacking: a border moved in past one already on the sheet leaves `gap` paper units of paper
+   * between the two rows. A row whose reach could not be measured is taken to reach `unknown`
+   * to either side of its depth. `slack` is a share of a depth step, against rounding.
+   */
+  stack: { gap: 0.012, unknown: 0.02, slack: 1e-6 },
+  /**
+   * "For this one": `count` decorations picked for the sheet lead the tiles. A sheet is busy
+   * from `busy.cuts` cuts, or with less than `busy.left` of its paper left. A decoration is
+   * offered when it would cut at least `least` units of its kind on this sheet. They are picked
+   * `waitMs` after the sheet last changed, one try at a time.
+   */
+  suggest: {
+    label: 'For this one',
+    count: 3,
+    roundWindows: ' round the windows',
+    busy: { cuts: 6, left: 0.8 },
+    least: { edges: 1, borders: 4, fills: 8 },
+    waitMs: 60,
+  },
+  /** What the dock says when a style has nothing to cut on this sheet. */
+  lines: {
+    windows: 'Cut a window first, then frame it.',
+    nothing: 'There is no room for that on this sheet.',
+    harm: 'That would take too much from this sheet.',
+    brush: 'Nothing to decorate there. Brush along an edge.',
+  },
 } as const;
 
 /** The three shelves of Decorate, in the order of the switch. */

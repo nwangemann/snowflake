@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { DECOR_STYLE } from '../core/decor.ts';
 import { depthSteps } from '../core/document.ts';
 import { useStore } from '../state/store.ts';
@@ -10,13 +11,17 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 /**
  * What a pending decoration can be tuned by, at the foot of the free area: its name (on an
  * upright phone, where no tooltip says it), Amount, and Depth for a style that stands in from an
- * edge. Shown only while a decoration is pending. Each slider keeps its last place per shelf.
+ * edge, and "Just here", which turns a drag on the paper into a brush that keeps the decoration
+ * to where it passes. Shown only while a decoration is pending. Each slider keeps its last place
+ * per shelf; Depth shows where a border went that was moved in past one already there.
  */
 export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const shown = useStore((s) => s.decorPending && s.tool === 'decor');
   const style = useStore((s) => s.decorStyle);
   const amounts = useStore((s) => s.decorAmount);
   const depths = useStore((s) => s.decorDepth);
+  const depthNow = useStore((s) => s.decorDepthNow);
+  const brush = useStore((s) => s.decorBrush);
   const setValue = useStore((s) => s.setDecorValue);
   if (!shown || !style) return null;
   const { shelf } = DECOR_STYLE[style];
@@ -24,7 +29,12 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const { width, amountStep, depthStep } = DECORATE.sliders;
   const rest = (): void => decorate?.adjust(true);
   return (
-    <div className="decor-sliders" role="group" aria-label={decorName(style)}>
+    <div
+      className="decor-sliders"
+      role="group"
+      aria-label={decorName(style)}
+      style={{ '--decor-slider': `${width}px` } as CSSProperties}
+    >
       <span className="decor-name" aria-hidden="true">
         {decorName(style)}
       </span>
@@ -36,7 +46,6 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
           max={1}
           step={amountStep}
           value={amounts[shelf] ?? DECOR_STYLE[style].amount}
-          style={{ width }}
           onChange={(e) => {
             setValue('amount', Number(e.target.value));
             decorate?.adjust(false);
@@ -53,8 +62,7 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
             min={least}
             max={greatest}
             step={depthStep}
-            value={clamp(depths[shelf] ?? usualDepth(style), least, greatest)}
-            style={{ width }}
+            value={clamp(depthNow ?? depths[shelf] ?? usualDepth(style), least, greatest)}
             onChange={(e) => {
               setValue('depth', Number(e.target.value));
               decorate?.adjust(false);
@@ -64,6 +72,14 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
           />
         </label>
       )}
+      <button
+        type="button"
+        className="control decor-brush"
+        aria-pressed={brush}
+        onClick={() => decorate?.brush(!brush)}
+      >
+        {DECORATE.brush.label}
+      </button>
     </div>
   );
 }

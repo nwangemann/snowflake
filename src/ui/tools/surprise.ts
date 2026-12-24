@@ -19,6 +19,10 @@ import { IDLE_CUE, SURPRISE_DRAW } from './constants.ts';
 import { CUE_ENDS } from './lateSurprise.ts';
 import type { OverlayPort } from './tool.ts';
 
+// The sheet's palette, for whoever else wants a decoration to match the sheet: it arrives with
+// the rest of this late part.
+export { surprisePalette } from '../../core/surprise/palette.ts';
+
 const NS = 'http://www.w3.org/2000/svg';
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
 const clock = (): number => performance.now();

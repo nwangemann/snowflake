@@ -2157,6 +2157,20 @@ button[data-quiet]:focus-visible {
   border-radius: 8px;
 }
 
+/* The decorations picked for this sheet lead the tiles, set off from the shelf by a hairline. */
+.decor-picks {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--hairline);
+}
+
+.decor-pick {
+  color: var(--amber);
+}
+
 /* An upright phone: the switch and the strip give the tiles what room they can. */
 @media (max-width: 899px) and (min-height: 480px) {
   .options:has(> .decor-options) {
@@ -2206,11 +2220,21 @@ button[data-quiet]:focus-visible {
 }
 
 .decor-slider input {
+  width: var(--decor-slider);
   height: 24px;
   margin: 0;
   accent-color: var(--amber);
   touch-action: none;
   cursor: pointer;
+}
+
+/* "Just here": the switch that turns a drag on the paper into a brush. */
+.decor-brush {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }
 
 /* On an upright phone no tooltip names a style, so the dock does, and the row spans the dock. */
@@ -2221,6 +2245,16 @@ button[data-quiet]:focus-visible {
 
   .decor-name {
     display: block;
+  }
+
+  /* The name, two sliders and "Just here" share one row: the sliders give way first. */
+  .decor-sliders {
+    gap: 8px;
+    padding: 0 6px 0 14px;
+  }
+
+  .decor-slider input {
+    width: min(var(--decor-slider), 17vw);
   }
 }
 

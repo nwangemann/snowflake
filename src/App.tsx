@@ -232,16 +232,20 @@ export function App() {
           const s = store();
           return { armed: s.decorStyle, first: shelfStyles(s.decorShelf)[0] ?? DECOR_STYLES[0] };
         },
-        spec: (style) => {
+        spec: (style, fresh) => {
           const s = store();
           const { shelf } = DECOR_STYLE[style];
           return usualSpec(style, {
             amount: s.decorAmount[shelf],
-            depth: s.decorDepth[shelf],
+            depth: (fresh ? null : s.decorDepthNow) ?? s.decorDepth[shelf],
             stamp: rowStamp(s.stampId),
           });
         },
         setPending: (pending) => store().setDecorPending(pending),
+        setDepth: (steps) => store().setDecorDepthNow(steps),
+        brush: () => store().decorBrush,
+        setBrush: (on) => store().setDecorBrush(on),
+        say: (text) => setNotice({ kind: 'hint', text }),
         active: () => store().tool === 'decor' && store().mode === 'cutting' && !view.isPlaying(),
         reducedMotion,
         onMiss,
