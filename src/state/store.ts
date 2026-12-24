@@ -30,7 +30,8 @@
 // the work wearing a decoration that is only being tried (`tried`). Such a decoration is a cut
 // worked out on the work and held beside it, and only one view shows at a time: trying one ends
 // the dial's order and the step, and either of those ends it. Keep it (`keepTried`) makes it the
-// work, which is then the same flake cut further: it keeps its number. `showFinished` puts the stage back on the first, before anything takes its picture.
+// work: the same flake cut further, with its number, when it is of this visit, else a new one.
+// `showFinished` puts the stage back on the first, before anything takes its picture.
 
 import { create } from 'zustand';
 import { decodeLink } from '../core/codec.ts';
@@ -316,8 +317,9 @@ export interface AppState {
   tryOn: (source: CutSource | null) => boolean;
   /**
    * Keep it: the decoration being tried becomes one more cut of the work, which Undo takes off
-   * again. The flake stays open, and is the same flake: its record on the shelf makes way for it
-   * and it keeps that record's number and date.
+   * again. The flake stays open. One of this visit is the same flake: its record on the shelf
+   * makes way for it and it keeps that record's number and date. One of an earlier visit stays on
+   * the shelf, and the flake with the decoration is added with the next number.
    */
   keepTried: () => void;
   /**
@@ -493,16 +495,16 @@ function dialOff(): Pick<AppState, 'variant' | 'twin' | 'step' | 'tried'> {
 }
 
 /**
- * The work is about to become `after`, the flake `before` with one more cut, while it is open.
- * A flake that was on the shelf before this visit joins the visit's own, so `after` carries on
- * from it; an order kept from the dial stays an order of its flake, with that flake's number.
+ * The work is about to become `after`, the flake `before` with one more cut, while it is open. An
+ * order kept from the dial stays an order of its flake, with that flake's number. Any other flake
+ * follows the shelf's rule (`carriesOn`): one of this visit goes on, one of an earlier visit stays
+ * as it is and `after` is a new flake beside it.
  */
 function carryOver(before: FlakeDocument, after: FlakeDocument): void {
   const id = documentId(before);
   const record = useStore.getState().shelf?.find((flake) => flake.id === id && !flake.folded);
   if (keptFrom.has(id) || record?.variantOf !== undefined)
     keptFrom.set(documentId(after), keptFrom.get(id) ?? record?.variantOf ?? null);
-  else if (record) session.set(id, before);
 }
 
 export const useStore = create<AppState>()((set, get) => ({
