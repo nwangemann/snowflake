@@ -2,6 +2,7 @@
 
 import type { DecorStyle } from '../../core/decor.ts';
 import type { StampId } from '../../core/stamps.ts';
+import type { DecorShelf } from '../../state/store.ts';
 
 export const SCISSORS = {
   /** The raw finger path: a thin white line. */
@@ -86,8 +87,11 @@ export const PATTERNS = {
 
 /** Decorate (S18.5): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const DECORATE = {
-  /** The holes a pending decoration would make show the night ground. */
-  hole: { opacity: PATTERNS.hole.opacity },
+  /**
+   * The holes a pending decoration would make show the night ground; `stale` while a slider is
+   * moving and the holes shown are those of where it was.
+   */
+  hole: { opacity: PATTERNS.hole.opacity, stale: 0.4 },
   /** A decoration that turns out to cut nothing shakes sideways, then is dropped. */
   shake: STAMPS.shake,
   /** The confirm and discard buttons, as for a stamp, under the paper. */
@@ -96,11 +100,60 @@ export const DECORATE = {
    * A style's tile: the picture is `picture` px a side and shows a square of an uncut six-point
    * flake wearing the style at `amount`, `span` paper units a side, its middle `inset` in from
    * the middle of a side of the rim (`fillInset` for a fill, which lies on the open paper).
+   * `views` are the styles framed otherwise, so that no two tiles of a shelf look alike.
    */
-  tile: { picture: 36, span: 0.3, inset: 0.08, fillInset: 0.3, amount: 0.75, decimals: 4 },
-  /** The tile that opens the patterns: its name, and the motif its picture shows. */
-  patch: { label: 'Paint a patch', motif: 'honeycomb' },
+  tile: {
+    picture: 36,
+    span: 0.3,
+    inset: 0.08,
+    fillInset: 0.3,
+    amount: 0.75,
+    decimals: 4,
+    views: {
+      pinking: { span: 0.24, inset: 0.065 },
+      fringe: { span: 0.2, inset: 0.05 },
+      picots: { span: 0.36, inset: 0.1 },
+      eyelets: { span: 0.2, inset: 0.055 },
+      stitches: { span: 0.2, inset: 0.055 },
+      teardrops: { span: 0.2, inset: 0.055 },
+      leaves: { span: 0.2, inset: 0.055 },
+      ladder: { span: 0.2, inset: 0.055 },
+      stamps: { span: 0.16, inset: 0.045 },
+      rings: { span: 0.5, inset: 0.42 },
+      rays: { span: 0.5, inset: 0.6 },
+    } as Partial<Record<DecorStyle, { span: number; inset: number }>>,
+  },
+  /** The tile that opens the patterns: its name, the motif its picture shows, its shelf. */
+  patch: { label: 'Paint a patch', motif: 'honeycomb', shelf: 'fills' },
+  /**
+   * A row of a stamp takes the stamp chosen in the stamps' tray. A row of the tray's plain
+   * circle would be Beads again, so it is then a row of `rowStamp`.
+   */
+  rowStamp: 'star6' as StampId,
+  /**
+   * Amount and Depth: a slider is `width` px wide; Amount moves in steps of `amountStep` (a
+   * whole number of the document's ratio steps), Depth in steps of `depthStep` of its length grid.
+   */
+  sliders: { width: 96, amountStep: 8 / 256, depthStep: 32 },
+  /**
+   * While a slider moves the holes are worked out again once a frame. A decoration that took
+   * longer than `budgetMs` to work out is worked out when the slider has rested `restMs` instead,
+   * the last holes showing dimmed meanwhile.
+   */
+  live: { budgetMs: 12, restMs: 140 },
+  /** On a touch screen, with a style pending, each `stepPx` swiped along the tiles moves one style on. */
+  swipe: { stepPx: 44 },
 } as const;
+
+/** The three shelves of Decorate, in the order of the switch. */
+export const DECOR_SHELVES: readonly { id: DecorShelf; label: string }[] = [
+  { id: 'edges', label: 'Edges' },
+  { id: 'borders', label: 'Borders' },
+  { id: 'fills', label: 'Fills' },
+];
+
+/** What the two sliders are called. */
+export const DECOR_SLIDERS = { amount: 'Amount', depth: 'Depth' } as const;
 
 /** What a decoration style is called, where its name is not its id with a capital. */
 export const DECOR_NAMES: Partial<Record<DecorStyle, string>> = {

@@ -21,7 +21,9 @@ import { createConductor } from './ui/conductor.ts';
 import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
 import { attachSkipInput } from './ui/input/skipInput.ts';
+import { DECOR_STYLE, DECOR_STYLES } from './core/decor.ts';
 import { Card } from './ui/Card.tsx';
+import { DecorSliders } from './ui/DecorSliders.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
@@ -60,6 +62,7 @@ import { createScissors } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
 import { createPattern } from './ui/tools/pattern.ts';
 import { createDecorate, type Decorate } from './ui/tools/decorate.ts';
+import { rowStamp, shelfStyles, usualSpec } from './ui/tools/decorTile.ts';
 import { DecorOverlay } from './ui/tools/decorOverlay.ts';
 import { createSurprise } from './ui/tools/surprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
@@ -225,6 +228,21 @@ export function App() {
         history,
         commit,
         setStyle: (style) => store().setDecorStyle(style),
+        style: () => {
+          const s = store();
+          return { armed: s.decorStyle, first: shelfStyles(s.decorShelf)[0] ?? DECOR_STYLES[0] };
+        },
+        spec: (style) => {
+          const s = store();
+          const { shelf } = DECOR_STYLE[style];
+          return usualSpec(style, {
+            amount: s.decorAmount[shelf],
+            depth: s.decorDepth[shelf],
+            stamp: rowStamp(s.stampId),
+          });
+        },
+        setPending: (pending) => store().setDecorPending(pending),
+        active: () => store().tool === 'decor' && store().mode === 'cutting' && !view.isPlaying(),
         reducedMotion,
         onMiss,
       });
@@ -466,6 +484,7 @@ export function App() {
           <div className="dock">
             {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
             <Notices notice={notice} onDone={clearNotice} />
+            <DecorSliders decorate={decorTool} />
             <PiecesChip />
             <Toast />
             <LinkNotice />

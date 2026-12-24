@@ -38,7 +38,7 @@ import {
   type History,
   type TriedCut,
 } from '../core/history.ts';
-import type { DecorStyle } from '../core/decor.ts';
+import { DECOR_STYLE, type DecorStyle } from '../core/decor.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
@@ -103,6 +103,14 @@ function clearLink(): void {
   }
 }
 export type ToolId = 'scissors' | 'stamp' | 'pattern' | 'decor';
+
+/** A shelf of the Decorate tool: what kind of decoration a style is. */
+export type DecorShelf = (typeof DECOR_STYLE)[DecorStyle]['shelf'];
+
+/** One value a shelf: a slider's last place there, none until it has been moved. */
+export type ByShelf = Readonly<Record<DecorShelf, number | null>>;
+
+const NO_SHELF_VALUES: ByShelf = { edges: null, borders: null, fills: null };
 
 /** The scissors mode kept from an earlier visit; storage that fails or holds nonsense gives the default. */
 function loadScissorsMode(): StrokeMode {
@@ -173,6 +181,14 @@ export interface AppState {
   patternAngle: number;
   /** The decoration style that is armed: the one last chosen, none before the first. */
   decorStyle: DecorStyle | null;
+  /** The shelf whose tiles show. */
+  decorShelf: DecorShelf;
+  /** True while a decoration is shown on the sheet, to keep or to drop. */
+  decorPending: boolean;
+  /** Amount, 0 to 1, as last set on each shelf; none means each style's usual amount. */
+  decorAmount: ByShelf;
+  /** Depth in steps of the document's length grid, as last set on each shelf; none means each style's usual depth. */
+  decorDepth: ByShelf;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
   settle: () => void;
   /** Makes one random cut (Surprise); does nothing until the interface has set it. */
@@ -352,7 +368,12 @@ export interface AppState {
   setHistory: (history: History) => void;
   setTool: (tool: ToolId) => void;
   setStampId: (id: StampId) => void;
+  /** Arms a style and shows its shelf. */
   setDecorStyle: (style: DecorStyle) => void;
+  setDecorShelf: (shelf: DecorShelf) => void;
+  setDecorPending: (pending: boolean) => void;
+  /** Sets a slider's value for the armed style's shelf. */
+  setDecorValue: (slider: 'amount' | 'depth', value: number) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
   /**
@@ -443,6 +464,10 @@ export const useStore = create<AppState>()((set, get) => ({
   patternShape: 'circle',
   patternAngle: 0,
   decorStyle: null,
+  decorShelf: 'borders',
+  decorPending: false,
+  decorAmount: NO_SHELF_VALUES,
+  decorDepth: NO_SHELF_VALUES,
   settle: () => {},
   surprise: () => {},
   surpriseHeld: null,
@@ -724,7 +749,21 @@ export const useStore = create<AppState>()((set, get) => ({
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
   setStampId: (stampId) => set({ stampId }),
-  setDecorStyle: (decorStyle) => set({ decorStyle }),
+  setDecorStyle: (decorStyle) => set({ decorStyle, decorShelf: DECOR_STYLE[decorStyle].shelf }),
+  setDecorShelf: (decorShelf) => set({ decorShelf }),
+  setDecorPending: (decorPending) => {
+    if (get().decorPending !== decorPending) set({ decorPending });
+  },
+  setDecorValue: (slider, value) => {
+    const { decorStyle, decorAmount, decorDepth } = get();
+    if (!decorStyle) return;
+    const shelf = DECOR_STYLE[decorStyle].shelf;
+    set(
+      slider === 'amount'
+        ? { decorAmount: { ...decorAmount, [shelf]: value } }
+        : { decorDepth: { ...decorDepth, [shelf]: value } },
+    );
+  },
   setSettle: (settle) => set({ settle }),
   setSurprise: (surprise) => set({ surprise }),
   surpriseMissed: (ready) => {

@@ -36,7 +36,14 @@ export class DecorOverlay {
   /** Shows these holes (paper coordinates); none clears the drawing. */
   set(region: Region): void {
     this.region = region;
+    this.stale(false);
     this.redraw();
+  }
+
+  /** Dims the holes: they are those of a moment ago, and new ones are on their way. */
+  stale(on: boolean): void {
+    const { opacity, stale } = DECORATE.hole;
+    this.holes.setAttribute('fill-opacity', String(on ? opacity * stale : opacity));
   }
 
   redraw(): void {

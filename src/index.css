@@ -2121,16 +2121,30 @@ button[data-quiet]:focus-visible {
   cursor: pointer;
 }
 
-/* The decorations: a row of tiles that scrolls sideways, each a small picture of its style. The
-   tiles take clicks, which the strip's layer would otherwise let through to the paper. */
+/* The decorations: the three shelves as a switch, then the tiles of the shelf that shows, each a
+   small picture of its style, in a row that scrolls sideways where it does not fit. The tiles
+   take clicks, which the strip's layer would otherwise let through to the paper. */
 .decor-options {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
   max-width: 100%;
+  pointer-events: auto;
+}
+
+.decor-tiles {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
-  pointer-events: auto;
+}
+
+/* With a style pending, a swipe along the tiles moves through the styles instead of scrolling. */
+.decor-tiles[data-pending='true'] {
+  touch-action: none;
 }
 
 .decor-tile {
@@ -2141,6 +2155,78 @@ button[data-quiet]:focus-visible {
 .decor-tile svg {
   flex: none;
   border-radius: 8px;
+}
+
+/* An upright phone: the switch and the strip give the tiles what room they can. */
+@media (max-width: 899px) and (min-height: 480px) {
+  .options:has(> .decor-options) {
+    padding: 0 calc(var(--safe-right) + 8px) 0 calc(var(--safe-left) + 8px);
+  }
+
+  .decor-options .segment {
+    padding: 0 8px;
+  }
+}
+
+/* What tunes a pending decoration, in the dock: Amount and Depth, each under its word. */
+.decor-sliders {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 0.85rem;
+  pointer-events: auto;
+}
+
+.decor-name {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decor-slider {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+
+.decor-slider input {
+  height: 24px;
+  margin: 0;
+  accent-color: var(--amber);
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* On an upright phone no tooltip names a style, so the dock does, and the row spans the dock. */
+@media (max-width: 899px) and (min-height: 480px) {
+  .decor-sliders {
+    align-self: stretch;
+  }
+
+  .decor-name {
+    display: block;
+  }
+}
+
+/* The sliders take the arrival line's place at the foot of the free area. */
+.dock:has(> .decor-sliders) > .notice.arrival {
+  display: none;
 }
 
 /* The pattern options need more room than the other strips where the strip floats on top. */
