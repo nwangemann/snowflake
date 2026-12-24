@@ -16,6 +16,7 @@ import type { Vec2 } from '../../core/symmetry.ts';
 import { colors } from '../../design/tokens.ts';
 import { paperToScreen } from '../../scene/view.ts';
 import { IDLE_CUE, SURPRISE_DRAW } from './constants.ts';
+import { CUE_ENDS } from './lateSurprise.ts';
 import type { OverlayPort } from './tool.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -36,11 +37,19 @@ export interface SurpriseDeps {
   held: () => boolean;
   /** A tap that cut nothing; `ready` when the chooser found nothing more to cut. */
   miss: (ready: boolean) => void;
+  /**
+   * When the quiet spell before the arrival cue began, on the `performance.now` clock; null when
+   * an input has already ended the cue. Left out, the spell begins now.
+   */
+  quietSince?: number | null;
   random?: Random;
 }
 
 export interface SurpriseControl {
-  /** Makes one random cut; false if nothing was done (busy, not cutting, or no candidate fits). */
+  /**
+   * Makes one random cut; false if nothing was done (busy, not cutting, or no candidate fits).
+   * True also for a tap that waits for this module to arrive.
+   */
   run: () => boolean;
   /** Keeps the cue in step with the paper after the view changed. */
   refresh: () => void;
@@ -135,7 +144,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   };
 
   // The arrival cue: once, after a quiet spell, while nothing has been cut.
-  let cueDone = false;
+  let cueDone = deps.quietSince === null;
   const cancelCue = (): void => {
     clearTimeout(timer);
     timer = undefined;
@@ -186,17 +195,15 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
       el.setAttribute('cy', num(s[1]));
     }
   };
-  const quiet = (): void => {
-    clearTimeout(timer);
-    timer = setTimeout(playCue, IDLE_CUE.afterMs);
-  };
-  const events = ['pointerdown', 'keydown', 'wheel'] as const;
   const onInput = (): void => cancelCue();
   const removeListeners = (): void => {
-    for (const name of events) window.removeEventListener(name, onInput, true);
+    for (const name of CUE_ENDS) window.removeEventListener(name, onInput, true);
   };
-  for (const name of events) window.addEventListener(name, onInput, true);
-  quiet();
+  if (!cueDone) {
+    for (const name of CUE_ENDS) window.addEventListener(name, onInput, true);
+    const waited = deps.quietSince == null ? 0 : clock() - deps.quietSince;
+    timer = setTimeout(playCue, Math.max(0, IDLE_CUE.afterMs - waited));
+  }
 
   return {
     run,

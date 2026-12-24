@@ -64,7 +64,7 @@ import { createPattern } from './ui/tools/pattern.ts';
 import { createDecorate, type Decorate } from './ui/tools/decorate.ts';
 import { rowStamp, shelfStyles, usualSpec } from './ui/tools/decorTile.ts';
 import { DecorOverlay } from './ui/tools/decorOverlay.ts';
-import { createSurprise } from './ui/tools/surprise.ts';
+import { createLateSurprise } from './ui/tools/lateSurprise.ts';
 import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
@@ -278,7 +278,7 @@ export function App() {
           onMiss,
         }),
       };
-      const surprise = createSurprise({
+      const surprise = createLateSurprise({
         port,
         svg: overlay.current,
         history,

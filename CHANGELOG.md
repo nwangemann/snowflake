@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The page has less to load before it shows: Surprise is fetched a moment afterwards. A tap on it before it has arrived still makes its cut, as soon as it lands.
 - Decorate, a new tool in the bar where Patterns was: tap a style and the whole sheet wears it at once (a row of beads round the rim, an echo of the edge, a field of dots, a scalloped or fringed rim), drawn as the holes it would cut. The check keeps it as one cut, the cross drops it. Its styles stand on three shelves, Edges, Borders and Fills. While a decoration waits, Amount and Depth tune it, and the arrow keys or a swipe along the tiles move through the styles with the sheet following. Patterns are now the last tile of Fills, Paint a patch; `P` opens Decorate.
 - How it grew: the open snowflake's card has a row of dots, one for each of your cuts. Touch one, or move the pointer along the row, and the snowflake shows as it was after that cut; let go and it is finished again. The arrow keys step through the cuts too. Nothing saved or shared changes.
 - A link is now held to the work it takes to open, not only to its number of cuts. A snowflake with too much in it for a link gets "Too detailed to fit in a link." from Share, and a link that holds too much is turned away at once with "That snowflake was too detailed to open.", leaving your own paper as it was. Only a very heavily worked snowflake meets the limit: one with two dozen or more of the largest, densest pattern patches, for example.

@@ -184,6 +184,12 @@ export const piecesText = (n: number): string => `This will unfold into ${n} pie
 /** Surprise (S6.7): the line strokes on over `drawMs`, then the cut happens. */
 export const SURPRISE_DRAW = { drawMs: 350, width: 2 } as const;
 
+/**
+ * Surprise arrives late: its code is fetched when the page is idle, `idleTimeoutMs` after start-up
+ * at the latest; where the browser has no idle callback, `fallbackMs` after start-up.
+ */
+export const SURPRISE_LOAD = { idleTimeoutMs: 2000, fallbackMs: 500 } as const;
+
 /** The arrival cue: after `afterMs` of no input a dotted amber arc sweeps across the rim corner once. */
 export const IDLE_CUE = {
   afterMs: 6000,
