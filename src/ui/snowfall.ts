@@ -7,7 +7,7 @@ import type { BackdropDriver } from '../scene/backdropDriver.ts';
 import { THUMBS } from '../scene/backdrop.ts';
 import { hasUserCuts, hasWork, type History } from '../core/history.ts';
 import type { ShelfFlake } from '../state/db.ts';
-import { useStore, type AppState } from '../state/store.ts';
+import { selectNamed, useStore, type AppState } from '../state/store.ts';
 import { makeSprites } from './flakeSprites.ts';
 import { afterFrame, outlineOf } from './outline.ts';
 
@@ -71,9 +71,9 @@ export function connectSnowfall(driver: BackdropDriver, burst: BurstPort): () =>
     driver.setCopies(sprites.copies);
     burst.setBurstPicture(sprites.burst);
   };
-  const followOpen = ({ mode, variant, history }: AppState, wasOpen: boolean) => {
-    if (mode !== 'revealing' && mode !== 'present') return;
-    const flake = variant ?? history;
+  const followOpen = (state: AppState, wasOpen: boolean) => {
+    if (state.mode !== 'revealing' && state.mode !== 'present') return;
+    const flake = selectNamed(state);
     if (flake === copied) return;
     if (!wasOpen || !hasUserCuts(flake)) clearCopies();
     if (hasUserCuts(flake)) void showCopies(flake);

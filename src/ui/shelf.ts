@@ -13,7 +13,7 @@ import { wedgeAngle } from '../scene/view.ts';
 import { OPEN_REPLAY } from '../state/constants.ts';
 import type { ShelfFlake } from '../state/db.ts';
 import { historyInSlices } from '../state/replay.ts';
-import { selectKeptMark, useStore, type Discarded } from '../state/store.ts';
+import { selectKeptMark, selectShownPaper, useStore, type Discarded } from '../state/store.ts';
 import { SHELF } from './constants.ts';
 import { pngOf, type Snapshot } from './picture.ts';
 
@@ -126,11 +126,7 @@ export function connectShelf(snapshot: Snapshot): () => void {
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.shelf !== prev.shelf) drawFolded(state.shelf, state.discarded);
     // The stage still shows the waiting flake's paper while this runs: draw it before it goes.
-    if (
-      waiting &&
-      (state.history !== waiting.history || state.variant !== null || state.step !== null)
-    )
-      keep();
+    if (waiting && selectShownPaper(state) !== currentPaper(waiting.history)) keep();
     if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
     const { history } = state;
     if (!hasUserCuts(history)) return;
@@ -147,6 +143,18 @@ export function connectShelf(snapshot: Snapshot): () => void {
     timers.clear();
   };
 }
+
+/**
+ * A way to draw the open flake that always draws it finished: whatever view of it is on show is
+ * ended first, since the stage draws the paper it holds. The card takes its pictures through this;
+ * `connectShelf` needs none of it, drawing as it does before a view is shown.
+ */
+export const ofFinished =
+  (snapshot: Snapshot): Snapshot =>
+  (...asked) => {
+    useStore.getState().showFinished();
+    return snapshot(...asked);
+  };
 
 /**
  * Keeps the flake the stage shows open now, whose document is `doc`, on the shelf with its

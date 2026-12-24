@@ -24,6 +24,10 @@
 // or is left, so nothing saved, kept or shared carries it.
 // So is the step on show (`step`): the open flake as it was after one of the visitor's earlier
 // cuts, read from the papers the history already holds. It is cleared with the dial's order.
+// What the open flake is, is asked in two ways, and each has one selector. `selectNamed` is the
+// flake the card names, links, saves and copies into the snow: the order on show, always
+// finished. `selectShownPaper` is the paper the stage draws: that flake, or an earlier step of
+// it. `showFinished` puts the stage back on the first, before anything takes its picture.
 
 import { create } from 'zustand';
 import { decodeLink } from '../core/codec.ts';
@@ -294,6 +298,11 @@ export interface AppState {
    * all of them, shows it finished. Changes nothing that is saved.
    */
   showStep: (cuts: number | null) => void;
+  /**
+   * Shows the open flake finished: ends whatever view shows less or more than the flake that is
+   * named. A picture of the flake is taken straight after this.
+   */
+  showFinished: () => void;
   /** New snowflake: from the open flake, an uncut sheet that folds up to be cut. */
   newSnowflake: () => void;
   /**
@@ -550,9 +559,12 @@ export const useStore = create<AppState>()((set, get) => ({
   showStep: (cuts) => {
     const state = get();
     if (!dialOpen(state)) return;
-    const all = userCuts((state.variant ?? state.history).doc);
+    const all = userCuts(selectNamed(state).doc);
     const step = cuts === null || !(cuts < all) ? null : Math.max(1, Math.round(cuts));
     if (step !== state.step) set({ step });
+  },
+  showFinished: () => {
+    if (get().step !== null) set({ step: null });
   },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
@@ -902,24 +914,27 @@ function replacing(
 const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.history;
 
 /**
- * How many steps Undo can take on this sheet: the visitor's own cuts. A starting shape is not one
- * of them, so Undo never turns a round or pointed sheet plain. Bringing the old paper back is one
- * step, whatever that sheet holds.
+ * The open flake as it is named, linked, saved and copied into the snow: the dialed order if
+ * there is one, else the work. Always the finished flake, whatever step of it is on show.
  */
-/** The flake on show while it is open: the dialed order if there is one, else the work. */
-export const selectShown = (s: AppState): History => s.variant ?? s.history;
+export const selectNamed = (s: AppState): History => s.variant ?? s.history;
 
 /**
- * The paper the open flake shows: the flake on show after `step` of the visitor's own cuts, or
- * finished. A starting shape is the sheet, so it comes before the first of them.
+ * The paper the stage draws for the open flake: the named flake after `step` of the visitor's own
+ * cuts, or finished. A starting shape is the sheet, so it comes before the first of them.
  */
 export const selectShownPaper = (s: AppState): Region => {
-  const shown = selectShown(s);
+  const shown = selectNamed(s);
   const all = shown.doc.cuts.length;
   const at = s.step === null ? all : Math.min(all, all - userCuts(shown.doc) + s.step);
   return shown.papers[at]!;
 };
 
+/**
+ * How many steps Undo can take on this sheet: the visitor's own cuts. A starting shape is not one
+ * of them, so Undo never turns a round or pointed sheet plain. Bringing the old paper back is one
+ * step, whatever that sheet holds.
+ */
 export const selectUndoSteps = (s: AppState): number =>
   undoBringsBack(s) ? 1 : userCuts(s.history.doc);
 export const selectRedoSteps = (s: AppState): number => s.history.redo.length;

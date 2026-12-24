@@ -3,7 +3,7 @@ import { currentPaper, hasUserCuts } from '../core/history.ts';
 import { startingShape, userCuts } from '../core/shapes.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
-import { countOf, useStore } from '../state/store.ts';
+import { countOf, selectNamed, useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
 import { CardLabel } from './CardLabel.tsx';
 import {
@@ -38,7 +38,7 @@ import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './pic
 import { PointsTile } from './PointsTile.tsx';
 import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
-import { dateText, keepShown } from './shelf.ts';
+import { dateText, keepShown, ofFinished } from './shelf.ts';
 import { SoundToggle } from './SoundToggle.tsx';
 
 const today = (): string => dateText(Date.now());
@@ -151,12 +151,14 @@ function Row({
  * dialog on the template, which stands in for the screen in print for as long as the card is
  * open) and Save drawing (the flake's outline as an SVG file).
  */
-export function Card({ snapshot }: { snapshot: Snapshot }) {
+export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
+  // A picture is of the finished flake, whatever view of it is on show.
+  const snapshot = useMemo(() => ofFinished(draw), [draw]);
   const mode = useStore((s) => s.mode);
   const open = mode === 'present';
   const work = useStore((s) => s.history);
   // What is on show: the dialled order, if any, else the flake as it was cut.
-  const history = useStore((s) => s.variant ?? s.history);
+  const history = useStore(selectNamed);
   const dialled = history !== work;
   const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));
   const prepareOrders = useStore((s) => s.prepareOrders);
@@ -165,7 +167,6 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const twin = useStore((s) => s.twin);
   const setTwin = useStore((s) => s.setTwin);
   const step = useStore((s) => s.step);
-  const showStep = useStore((s) => s.showStep);
   const { doc } = history;
   const keepCutting = useStore((s) => s.keepCutting);
   const newSnowflake = useStore((s) => s.newSnowflake);
@@ -261,8 +262,6 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   const save = async (size: PictureSize) => {
     if (saving.current) return;
     saving.current = true;
-    // A picture is of the finished flake, whatever step the dots show.
-    showStep(null);
     try {
       const outcome = await savePicture(snapshot, size, title.name, title.label, twin);
       if (outcome === 'failed') setMessage({ text: PICTURE.failed });
@@ -311,7 +310,6 @@ export function Card({ snapshot }: { snapshot: Snapshot }) {
   // shown; "Saved." waits for storage to answer, and is not said to a card that has closed.
   const keepThisOne = () => {
     if (!dialled || onShelf) return;
-    showStep(null);
     const saved = keeps ? keepShown(snapshot, doc) : Promise.resolve(false);
     keepAsPaper();
     void saved.then((ok) => {

@@ -25,7 +25,7 @@ import { startingShape } from '../core/shapes.ts';
 import type { FoldPlan } from '../core/symmetry.ts';
 import type { RevealEvent, RevealKind } from '../scene/reveal.ts';
 import {
-  selectShown,
+  selectNamed,
   selectShownPaper,
   useStore,
   type AppState,
@@ -185,12 +185,13 @@ export function createConductor(deps: ConductorDeps): Conductor {
    */
   const showOpenChange = (state: AppState, prev: AppState): boolean => {
     if (prev.mode !== 'present') return false;
-    const was = selectShown(prev);
-    const now = selectShown(state);
+    const was = selectNamed(prev);
+    const now = selectNamed(state);
     const staying = state.mode === 'present';
     const paper = selectShownPaper(state);
-    const changed = was !== now || paper !== selectShownPaper(prev);
-    const shown = changed && (staying || prev.variant !== null || prev.step !== null);
+    const before = selectShownPaper(prev);
+    // Leaving with a view on show: the stage holds a paper that is not the work's.
+    const shown = paper !== before && (staying || before !== currentPaper(prev.history));
     if (shown) {
       stage.showOpen(paper, now.plan, was === now ? STEPS.fadeMs : DIAL.fadeMs);
       if (staying) stage.beginPresent();
