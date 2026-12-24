@@ -492,6 +492,49 @@ describe('decorations', () => {
     SEEDED_TIMEOUT_MS,
   );
 
+  it('sets a border thinner still where its least amount would take too much', () => {
+    // Twelve points, five cuts of Surprise: the edges are long for so small a wedge, and a row
+    // round all of them at the least depth passes its share even at the least amount.
+    let history: History = newHistory(12, 'plain');
+    const random = seeded(3012);
+    for (let i = 0; i < 5; i++) {
+      const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+      if (typeof found === 'string') break;
+      history = tryCut(history, found.source).history ?? history;
+    }
+    const { plan } = history;
+    const paper = currentPaper(history);
+    const most = DECOR.cap * regionArea(sheetRegion(plan));
+    for (const [style, stamp] of [
+      ['leaves', undefined],
+      ['teardrops', undefined],
+      ['stamps', 'heart'],
+      ['stamps', 'circle'],
+    ] as const) {
+      const ask: DecorSpec = {
+        style,
+        where: 'all',
+        amount: 0,
+        depth: DECOR_STYLE[style].depth[0],
+        ...(stamp ? { stamp } : {}),
+      };
+      // With no cap the least amount cuts more than the cap allows: the paper is such a one.
+      const free = decorate(plan, paper, ask, { ...DECOR, cap: 1 });
+      expect(regionArea(free.removal), style).toBeGreaterThan(most);
+      for (const amount of [0, 0.5, 1]) {
+        const made = decorate(plan, paper, { ...ask, amount });
+        expect(made.refused, `${style} ${stamp} ${amount}`).toBeUndefined();
+        expect(made.amount).toBe(0);
+        expect(made.kept).toBeGreaterThan(0);
+        expect(made.kept).toBeLessThan(free.kept);
+        expect(regionArea(made.removal)).toBeLessThanOrEqual(most);
+        const cut = applyCut(plan, paper, made.removal);
+        expect(cut.fallen).toHaveLength(0);
+        expect(RANK[joined(plan, cut.paper)]).toBeGreaterThanOrEqual(RANK[joined(plan, paper)]);
+      }
+    }
+  });
+
   it('has no contour at a depth that is nothing, next to nothing, negative or not a number', () => {
     const { plan, paper } = cutByHand(6);
     const edges = trueEdges(plan, paper);

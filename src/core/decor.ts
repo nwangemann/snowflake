@@ -58,6 +58,10 @@
 //   the shares of its depth in `DECOR.scallops.tries`. A decoration's share is what cutting it
 //   takes from the paper, the clean-up after the cut included: an edge treatment is always
 //   measured on a cut copy, anything else when its holes come within `DECOR.capNear` of the cap.
+//   A border of small outlines that is over its share even at amount 0 is not refused there: its
+//   units are set `DECOR.row.thin` pitches apart, each in turn, and the first row that fits is
+//   cut. So on a paper with a great length of edge such a border is the same thin row at every
+//   amount, and it is refused only when the widest of those is still too much.
 // - Edge treatments other than Scallops. Units stand along the rim as a row's units do, with
 //   half a unit's room at each fold, so the units of a row that tiles (Pinking, Waves, Picots,
 //   Deckle) meet their mirror images on the fold line and a tooth, a crest or a knob stands
@@ -271,6 +275,11 @@ export interface DecorNumbers {
      * image's fold line: one farther off cannot reach the wedge from there.
      */
     readonly beside: number;
+    /**
+     * Where a row at the least amount still takes more than its share, its units are set this
+     * many pitches apart instead, each in turn until the row fits.
+     */
+    readonly thin: readonly number[];
   };
   /** Eyelets: round holes, one in every `every` larger. */
   readonly eyelets: {
@@ -428,7 +437,7 @@ export const DECOR: DecorNumbers = {
     seed: 0x5eed1e,
     stir: [0x9e3779b1, 0x85ebca6b, 0x6d2b79f5],
   },
-  row: { spare: 0.0001, probe: 0.004, beside: 0.001 },
+  row: { spare: 0.0001, probe: 0.004, beside: 0.001, thin: [1.5, 2, 3, 4, 6, 8] },
   eyelets: {
     sides: 14,
     small: [0.005, 0.009],
@@ -1903,6 +1912,10 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
 type Strung =
   'eyelets' | 'stitches' | 'teardrops' | 'diamonds' | 'leaves' | 'ladder' | 'chevrons' | 'stamps';
 
+/** True for a border of small outlines. */
+const isStrung = (style: DecorStyle): style is Strung =>
+  DECOR_STYLE[style].shelf === 'borders' && style !== 'beads' && style !== 'echo';
+
 /** The square of how far a point is from a stretch of straight line, all in grid units. */
 function toSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const vx = bx - ax;
@@ -2052,12 +2065,14 @@ function spanOf(outline: Outline): { half: number; reach: number } {
  * A border of small outlines: one of them at each place along the contours at `depth`. A unit is
  * cut only where it lies wholly on the paper and keeps a bridge to every true edge, to every unit
  * before it and, by standing half a bridge clear of both fold lines, to every mirror image.
+ * `spread` sets the units that many pitches apart: 1 but for a row thinned to fit its share.
  */
 function strung(
   job: Job,
   where: Where,
   depth: number,
   pitch: number,
+  spread: number,
   unit: (i: number, count: number, closed: boolean) => Outline,
   sided: boolean,
   every = 1,
@@ -2077,7 +2092,7 @@ function strung(
   const taken: { ring: Ring; box: readonly [number, number, number, number] }[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
   for (const line of stretches(job.edges, where, depth, numbers, true)) {
-    const middles = placesAlong(line, pitch, numbers, false, every);
+    const middles = placesAlong(line, pitch * spread, numbers, false, every);
     for (let i = 0; i < middles.length; i++) {
       const [px, py] = pointAt(line, middles[i]!);
       const x = rounded(px, numbers);
@@ -2199,6 +2214,7 @@ function border(
   depth: number,
   amount: number,
   stamp: StampId,
+  spread: number,
 ): Row {
   const { numbers } = job;
   switch (style) {
@@ -2218,6 +2234,7 @@ function border(
         where,
         depth,
         pitch,
+        spread,
         (i, count, closed) => (count % every === 0 && i % every === lead(closed) ? large : small),
         false,
         every,
@@ -2227,41 +2244,41 @@ function border(
       const dash = curve(numbers.stitches.dash, amount, numbers);
       const one = bar(dash, numbers.stitches.width);
       const pitch = dash + curve(numbers.stitches.gap, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, false);
+      return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'teardrops': {
       const one = drop(curve(numbers.teardrops.long, amount, numbers), numbers);
       const pitch = 2 * spanOf(one).half + curve(numbers.teardrops.gap, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, true);
+      return strung(job, where, depth, pitch, spread, () => one, true);
     }
     case 'diamonds': {
       const long = curve(numbers.diamonds.long, amount, numbers);
       const one = lozenge(long, long * numbers.diamonds.wide);
       const pitch = long + curve(numbers.diamonds.gap, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, false);
+      return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'leaves': {
       const long = curve(numbers.leaves.long, amount, numbers);
       const out = leafOf(long, 1, numbers);
       const back = leafOf(long, -1, numbers);
       const pitch = long + curve(numbers.leaves.gap, amount, numbers);
-      return strung(job, where, depth, pitch, (i) => (i % 2 === 0 ? out : back), true);
+      return strung(job, where, depth, pitch, spread, (i) => (i % 2 === 0 ? out : back), true);
     }
     case 'ladder': {
       const one = bar(numbers.ladder.width, curve(numbers.ladder.long, amount, numbers));
       const pitch = numbers.ladder.width + curve(numbers.ladder.rung, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, false);
+      return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'chevrons': {
       const one = vee(curve(numbers.chevrons.wide, amount, numbers), numbers);
       const pitch = 2 * spanOf(one).half + curve(numbers.chevrons.gap, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, false);
+      return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'stamps': {
       const one = stamped(stamp, curve(numbers.stamps.size, amount, numbers), numbers);
       const pitch =
         rounded(2 * spanOf(one).half, numbers) + curve(numbers.stamps.gap, amount, numbers);
-      return strung(job, where, depth, pitch, () => one, true);
+      return strung(job, where, depth, pitch, spread, () => one, true);
     }
   }
 }
@@ -2476,10 +2493,12 @@ export function decorate(
   const taken = (removal: Region): number =>
     regionArea(intersect(removal, paper, FillRule.NonZero));
   const whole = regionArea(paper);
+  // Only a border of small outlines is thinned past its least amount.
+  const thin = isStrung(spec.style) ? numbers.row.thin : [];
   let harmed = false;
   for (const share of edge ? numbers.scallops.tries : [1]) {
     const depth = rounded(spec.depth * share, numbers);
-    for (let amount = spec.amount; ; amount = Math.max(0, amount - numbers.ease)) {
+    for (let amount = spec.amount, wider = 0; ;) {
       const row =
         spec.style === 'beads'
           ? beads(job, spec.where as Where, depth, amount)
@@ -2491,7 +2510,15 @@ export function decorate(
                 ? graded(job, amount, lattice)
                 : style.shelf === 'edges'
                   ? trimmed(job, spec.style as Trim, depth, amount)
-                  : border(job, spec.style as Strung, spec.where as Where, depth, amount, stamp);
+                  : border(
+                      job,
+                      spec.style as Strung,
+                      spec.where as Where,
+                      depth,
+                      amount,
+                      stamp,
+                      wider > 0 ? thin[wider - 1]! : 1,
+                    );
       if (row.kept === 0) break;
       const took = taken(row.removal);
       let over = took > most;
@@ -2505,7 +2532,9 @@ export function decorate(
       }
       if (over) {
         harmed = true;
-        if (amount <= 0) break;
+        if (amount > 0) amount = Math.max(0, amount - numbers.ease);
+        else if (wider < thin.length) wider++;
+        else break;
         continue;
       }
       return { ...row, amount, depth };
