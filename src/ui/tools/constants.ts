@@ -105,6 +105,8 @@ export const DECORATE = {
 /** What a decoration style is called, where its name is not its id with a capital. */
 export const DECOR_NAMES: Partial<Record<DecorStyle, string>> = {
   graded: 'Graded fill',
+  stamps: 'Row of a stamp',
+  rings: 'Rings of beads',
 };
 
 /** A style's name: the table's, else its id with a capital, so a style new to the list has one. */
