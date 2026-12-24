@@ -18,10 +18,14 @@ export interface ScreenBox {
 
 /**
  * The buttons' top-left corner, in CSS pixels, for a pending shape whose drawing (with its
- * handles) fills `box` on screen.
+ * handles) fills `box` on screen. `dock` is how much of the foot of the free area to keep clear.
  */
-export function actionsAt(frame: ViewFrame, box: ScreenBox): { left: number; top: number } {
-  const { size, gap, between, edge, dock } = STAMPS.actions;
+export function actionsAt(
+  frame: ViewFrame,
+  box: ScreenBox,
+  dock: number = STAMPS.actions.dock,
+): { left: number; top: number } {
+  const { size, gap, between, edge } = STAMPS.actions;
   const width = size * 2 + between;
   const ceiling = frame.insets.top + edge;
   const floor = frame.height - frame.insets.bottom - dock;

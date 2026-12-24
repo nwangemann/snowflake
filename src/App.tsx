@@ -112,6 +112,7 @@ export function App() {
   const stage = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
   const chrome = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const safeProbe = useRef<HTMLDivElement>(null);
   // The stage, for the card's Save picture and the shelf's pictures; set while the stage is alive.
   const stageHandle = useRef<Stage | null>(null);
@@ -200,7 +201,7 @@ export function App() {
     let stopInput = () => {};
     let stopConductor = () => {};
     let stopGuides = () => {};
-    if (overlay.current && chrome.current) {
+    if (overlay.current && chrome.current && dock.current) {
       const port = { getFrame: () => view.getFrame(), getView: () => view.getView() };
       const commit = (source: CutSource, tried?: TriedCut) =>
         answered('snip', () => store().commitCut(source, tried));
@@ -225,6 +226,7 @@ export function App() {
         port,
         overlay: new DecorOverlay(overlay.current, port),
         host: chrome.current,
+        dock: dock.current,
         history,
         commit,
         commitTried: (tried) => answered('snip', () => store().commitTried(tried)),
@@ -488,7 +490,7 @@ export function App() {
           <Bar />
           <OptionsStrip stamp={stampTool} decorate={decorTool} />
           <UnfoldButton />
-          <div className="dock">
+          <div ref={dock} className="dock">
             {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
             <Notices notice={notice} onDone={clearNotice} />
             <DecorSliders decorate={decorTool} />

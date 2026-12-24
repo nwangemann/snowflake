@@ -38,9 +38,10 @@ import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import type { Region } from '../../core/paper.ts';
 import type { Patch } from '../../core/patterns.ts';
 import type { StampId } from '../../core/stamps.ts';
-import { paperToScreen, screenToPaper } from '../../scene/view.ts';
+import type { Vec2 } from '../../core/symmetry.ts';
+import { paperToScreen, screenToPaper, type ViewFrame } from '../../scene/view.ts';
 import { NO_INPUT, type ScreenPoint, type ToolInput } from '../input/pointerInput.ts';
-import { actionsAt } from './actions.ts';
+import { actionsAt, type ScreenBox } from './actions.ts';
 import { DECORATE, PATTERNS } from './constants.ts';
 import type { DecorOverlay } from './decorOverlay.ts';
 import { dressed } from './decorSet.ts';
@@ -61,6 +62,8 @@ export interface DecorateDeps {
   overlay: DecorOverlay;
   /** The element the confirm and discard buttons go in; it covers the screen. */
   host: HTMLElement;
+  /** The stack of messages and sliders at the foot of the free area; the buttons keep off it. */
+  dock: HTMLElement;
   history: () => History;
   commit: (source: CutSource, tried?: TriedCut) => void;
   /** Commits a set that was tried, its parts one step. */
@@ -143,8 +146,51 @@ const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButt
   return b;
 };
 
+/**
+ * Where the buttons go when `foot` px at the foot of the free area are kept free: under the
+ * paper, or above or beside it, as a stamp's do. A sheet that leaves no such room (a phone's)
+ * has them at the foot of the free area, beside the paper there.
+ */
+function spot(
+  frame: ViewFrame,
+  outline: readonly Vec2[],
+  box: ScreenBox,
+  foot: number,
+): { left: number; top: number } {
+  let at = actionsAt(frame, box, foot);
+  const { size, gap, between, edge } = DECORATE.actions;
+  const width = size * 2 + between;
+  const over =
+    at.left < box.right &&
+    at.left + width > box.left &&
+    at.top < box.bottom &&
+    at.top + size > box.top;
+  if (over) {
+    // How far the paper reaches to either side within the buttons' own height.
+    let least = Infinity;
+    let most = -Infinity;
+    const reach = (x: number): void => {
+      least = Math.min(least, x);
+      most = Math.max(most, x);
+    };
+    for (let i = 0; i < outline.length; i++) {
+      const [x0, y0] = outline[i]!;
+      const [x1, y1] = outline[(i + 1) % outline.length]!;
+      if (y0 >= at.top && y0 <= at.top + size) reach(x0);
+      for (const y of [at.top, at.top + size]) {
+        if ((y0 - y) * (y1 - y) < 0) reach(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0));
+      }
+    }
+    const rightmost = frame.width - frame.insets.right - edge;
+    const leftmost = frame.insets.left + edge;
+    if (most + gap + width <= rightmost) at = { left: most + gap, top: at.top };
+    else if (least - gap - width >= leftmost) at = { left: least - gap - width, top: at.top };
+  }
+  return at;
+}
+
 export function createDecorate(deps: DecorateDeps): Decorate {
-  const { port, overlay, host } = deps;
+  const { port, overlay, host, dock } = deps;
 
   /**
    * What is pending: what was asked, and the paper its holes were worked out on. A set keeps what
@@ -177,10 +223,9 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   );
   host.append(actions);
 
-  /**
-   * The buttons go under the paper, or above or beside it, as a stamp's do. A sheet that leaves
-   * no such room (a phone's) has them at the foot of the free area, beside the paper there.
-   */
+  /** What stands in the dock, in CSS pixels, a slide of the controls left out. */
+  let docked: ScreenBox[] = [];
+
   const place = (): void => {
     const frame = port.getFrame();
     const view = port.getView();
@@ -196,39 +241,37 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       box.top = Math.min(box.top, y);
       box.bottom = Math.max(box.bottom, y);
     }
-    let at = actionsAt(frame, box);
-    const { size, gap, between, edge } = DECORATE.actions;
-    const width = size * 2 + between;
-    const over =
-      at.left < box.right &&
-      at.left + width > box.left &&
-      at.top < box.bottom &&
-      at.top + size > box.top;
-    if (over) {
-      // How far the paper reaches to either side within the buttons' own height.
-      let least = Infinity;
-      let most = -Infinity;
-      const reach = (x: number): void => {
-        least = Math.min(least, x);
-        most = Math.max(most, x);
-      };
-      for (let i = 0; i < outline.length; i++) {
-        const [x0, y0] = outline[i]!;
-        const [x1, y1] = outline[(i + 1) % outline.length]!;
-        if (y0 >= at.top && y0 <= at.top + size) reach(x0);
-        for (const y of [at.top, at.top + size]) {
-          if ((y0 - y) * (y1 - y) < 0) reach(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0));
-        }
-      }
-      const rightmost = frame.width - frame.insets.right - edge;
-      const leftmost = frame.insets.left + edge;
-      if (most + gap + width <= rightmost) at = { left: most + gap, top: at.top };
-      else if (least - gap - width >= leftmost) at = { left: least - gap - width, top: at.top };
+    const { size, gap, between } = DECORATE.actions;
+    let at = spot(frame, outline, box, DECORATE.actions.dock);
+    // A message beside the sliders makes the dock taller: the buttons then stand above all of it.
+    const met = docked.some(
+      (d) =>
+        at.left < d.right &&
+        at.left + size * 2 + between > d.left &&
+        at.top < d.bottom &&
+        at.top + size > d.top,
+    );
+    if (met) {
+      const top = Math.min(...docked.map((d) => d.top));
+      at = spot(frame, outline, box, frame.height - frame.insets.bottom - top + gap);
     }
     actions.hidden = false;
     actions.style.left = `${at.left}px`;
     actions.style.top = `${at.top}px`;
   };
+
+  /** The dock is read again whenever its height changes: a message came or went, or the sliders did. */
+  const dockSize = new ResizeObserver(() => {
+    docked = [...dock.children]
+      .filter((e): e is HTMLElement => e instanceof HTMLElement && e.offsetWidth > 0)
+      .map((e) => {
+        const left = dock.offsetLeft + e.offsetLeft;
+        const top = dock.offsetTop + e.offsetTop;
+        return { left, top, right: left + e.offsetWidth, bottom: top + e.offsetHeight };
+      });
+    place();
+  });
+  dockSize.observe(dock);
 
   /** Stops everything that is waiting to happen; what is pending stays. */
   const halt = (): void => {
@@ -605,6 +648,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       clearTimeout(offering);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keydown', onArrow);
+      dockSize.disconnect();
       actions.remove();
       overlay.destroy();
     },
