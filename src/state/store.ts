@@ -26,18 +26,23 @@
 // cuts, read from the papers the history already holds. It is cleared with the dial's order.
 // What the open flake is, is asked in two ways, and each has one selector. `selectNamed` is the
 // flake the card names, links, saves and copies into the snow: the order on show, always
-// finished. `selectShownPaper` is the paper the stage draws: that flake, or an earlier step of
-// it. `showFinished` puts the stage back on the first, before anything takes its picture.
+// finished. `selectShownPaper` is the paper the stage draws: that flake, an earlier step of it, or
+// the work wearing a decoration that is only being tried (`tried`). Such a decoration is a cut
+// worked out on the work and held beside it, and only one view shows at a time: trying one ends
+// the dial's order and the step, and either of those ends it. Keep it (`keepTried`) makes it the
+// work, which is then the same flake cut further: it keeps its number. `showFinished` puts the stage back on the first, before anything takes its picture.
 
 import { create } from 'zustand';
 import { decodeLink } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import {
   commit,
+  currentPaper,
   hasUserCuts,
   hasWork,
   newHistory,
   redo,
+  tryCut,
   undo,
   type History,
   type TriedCut,
@@ -229,6 +234,11 @@ export interface AppState {
    * or another order is dialed.
    */
   step: number | null;
+  /**
+   * The open flake wearing a decoration that is only being tried: the cut, worked out on
+   * `history`; null when none is. A view only, as `variant` is, until `keepTried`.
+   */
+  tried: TriedCut | null;
   /** What the dial has worked out for the open flake. */
   orders: Orders | null;
   /**
@@ -298,6 +308,18 @@ export interface AppState {
    * all of them, shows it finished. Changes nothing that is saved.
    */
   showStep: (cuts: number | null) => void;
+  /**
+   * Shows the visitor's open flake with one more cut, a decoration to try, in place of any other
+   * view of it; null shows it without. Changes nothing that is saved. False when the cut takes
+   * nothing from this flake: what was on show stays.
+   */
+  tryOn: (source: CutSource | null) => boolean;
+  /**
+   * Keep it: the decoration being tried becomes one more cut of the work, which Undo takes off
+   * again. The flake stays open, and is the same flake: its record on the shelf makes way for it
+   * and it keeps that record's number and date.
+   */
+  keepTried: () => void;
   /**
    * Shows the open flake finished: ends whatever view shows less or more than the flake that is
    * named. A picture of the flake is taken straight after this.
@@ -463,11 +485,24 @@ async function orderOf(source: History, n: SymmetryOrder): Promise<History | nul
 
 /**
  * Leaving the open flake ends its views: whatever the dial shows, any order still on its way,
- * an earlier step of the flake, and the twin.
+ * an earlier step of the flake, a decoration being tried, and the twin.
  */
-function dialOff(): Pick<AppState, 'variant' | 'twin' | 'step'> {
+function dialOff(): Pick<AppState, 'variant' | 'twin' | 'step' | 'tried'> {
   dialRequest += 1;
-  return { variant: null, twin: false, step: null };
+  return { variant: null, twin: false, step: null, tried: null };
+}
+
+/**
+ * The work is about to become `after`, the flake `before` with one more cut, while it is open.
+ * A flake that was on the shelf before this visit joins the visit's own, so `after` carries on
+ * from it; an order kept from the dial stays an order of its flake, with that flake's number.
+ */
+function carryOver(before: FlakeDocument, after: FlakeDocument): void {
+  const id = documentId(before);
+  const record = useStore.getState().shelf?.find((flake) => flake.id === id && !flake.folded);
+  if (keptFrom.has(id) || record?.variantOf !== undefined)
+    keptFrom.set(documentId(after), keptFrom.get(id) ?? record?.variantOf ?? null);
+  else if (record) session.set(id, before);
 }
 
 export const useStore = create<AppState>()((set, get) => ({
@@ -496,6 +531,7 @@ export const useStore = create<AppState>()((set, get) => ({
   history: newHistory(DEFAULT_ORDER),
   variant: null,
   step: null,
+  tried: null,
   orders: null,
   twin: false,
   origin: 'work',
@@ -550,8 +586,8 @@ export const useStore = create<AppState>()((set, get) => ({
     const made = n === source.doc.n ? null : await orderOf(source, n);
     if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return;
     // Another order starts from its finished flake.
-    if (n === source.doc.n) set({ variant: null, step: null });
-    else if (made) set({ variant: made, step: null });
+    if (n === source.doc.n) set({ variant: null, step: null, tried: null });
+    else if (made) set({ variant: made, step: null, tried: null });
   },
   setTwin: (on) => {
     if (dialOpen(get())) set({ twin: on });
@@ -561,10 +597,32 @@ export const useStore = create<AppState>()((set, get) => ({
     if (!dialOpen(state)) return;
     const all = userCuts(selectNamed(state).doc);
     const step = cuts === null || !(cuts < all) ? null : Math.max(1, Math.round(cuts));
-    if (step !== state.step) set({ step });
+    if (step === state.step) return;
+    set(step === null ? { step } : { step, tried: null });
+  },
+  tryOn: (source) => {
+    const state = get();
+    if (!dialOpen(state)) return false;
+    if (source === null) {
+      if (state.tried) set({ tried: null });
+      return true;
+    }
+    const tried = tryCut(state.history, source);
+    if (!tried.changed) return false;
+    // An order still on its way does not take its place.
+    dialRequest += 1;
+    set({ variant: null, step: null, tried });
+    return true;
+  },
+  keepTried: () => {
+    const { history: before, tried } = get();
+    if (!dialOpen(get()) || tried?.from !== before) return;
+    carryOver(before.doc, tried.history.doc);
+    // The other orders were worked out for the flake without it.
+    set({ history: tried.history, tried: null, orders: null });
   },
   showFinished: () => {
-    if (get().step !== null) set({ step: null });
+    if (get().step !== null || get().tried) set({ step: null, tried: null });
   },
   newSnowflake: () => {
     // A shared or shelf flake is not the visitor's work: their work is held aside meanwhile.
@@ -915,15 +973,18 @@ const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.histor
 
 /**
  * The open flake as it is named, linked, saved and copied into the snow: the dialed order if
- * there is one, else the work. Always the finished flake, whatever step of it is on show.
+ * there is one, else the work. Always the finished flake, whatever step of it is on show, and
+ * never with a decoration that is only being tried.
  */
 export const selectNamed = (s: AppState): History => s.variant ?? s.history;
 
 /**
  * The paper the stage draws for the open flake: the named flake after `step` of the visitor's own
- * cuts, or finished. A starting shape is the sheet, so it comes before the first of them.
+ * cuts, or finished, or the work wearing the decoration being tried. A starting shape is the
+ * sheet, so it comes before the first of the steps.
  */
 export const selectShownPaper = (s: AppState): Region => {
+  if (s.tried) return currentPaper(s.tried.history);
   const shown = selectNamed(s);
   const all = shown.doc.cuts.length;
   const at = s.step === null ? all : Math.min(all, all - userCuts(shown.doc) + s.step);
@@ -964,6 +1025,12 @@ export const countOf = (
   const from = keptFrom.get(id);
   if (from !== undefined && !shelf.some((flake) => flake.id === id && !flake.folded)) return from;
   return ordinalOf(doc, shelf, carriesOn(doc, session), highest);
+};
+
+/** When `doc` was first unfolded: its record's date, or that of the flake it carries on from. */
+export const madeAt = (doc: FlakeDocument, shelf: readonly ShelfFlake[]): number | undefined => {
+  const at = (id: string | null) => shelf.find((flake) => flake.id === id)?.createdAt;
+  return at(documentId(doc)) ?? at(carriesOn(doc, session));
 };
 
 /**

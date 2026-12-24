@@ -2,11 +2,12 @@
 
 import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
+import type { DecorStyle } from '../core/decor.ts';
 import type { Traits } from '../core/traits.ts';
 import { colors, controlStates, halo, motion, nameType } from '../design/tokens.ts';
 import { BARS, DOCK, HISTORY_PAIR, MENU_PANEL, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
-import type { LinkProblem, ToolId } from '../state/store.ts';
+import type { DecorShelf, LinkProblem, ToolId } from '../state/store.ts';
 import { SCISSORS_CURSOR } from './cursor.ts';
 
 const counted = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
@@ -375,16 +376,33 @@ export const LABEL = {
   ],
   count: (nth: number): string =>
     nth === 1 ? 'Your first snowflake' : `Your ${ordinal(nth)} snowflake`,
-  /** Windows when there are any, else how much of the sheet is left (never "100%": it was cut). */
-  facts: ({ points, cuts, windows, paperShare }: Traits): string =>
-    [
-      `${points} points`,
-      counted(cuts, 'cut'),
-      windows > 0
-        ? counted(windows, 'window')
-        : `${Math.min(99, Math.round(paperShare * 100))}% paper`,
-    ].join(' · '),
+  /** The first facts of the line: the points and the cuts. */
+  facts: ({ points, cuts }: Traits): string => `${points} points · ${counted(cuts, 'cut')}`,
+  /** Its last: windows when there are any, else how much of the sheet is left (never "100%": it was cut). */
+  open: ({ windows, paperShare }: Traits): string =>
+    windows > 0
+      ? counted(windows, 'window')
+      : `${Math.min(99, Math.round(paperShare * 100))}% paper`,
 } as const;
+
+/** What a flake wears, as the card's line of facts says it. */
+export const WEARS: Readonly<Record<DecorStyle, string>> = {
+  beads: 'a beaded border',
+  scallops: 'a scalloped edge',
+  echo: 'an echoed edge',
+  graded: 'a graded fill',
+  pinking: 'a pinked edge',
+  fringe: 'a fringed edge',
+  picots: 'a picot edge',
+  eyelets: 'an eyelet border',
+  stitches: 'a stitched border',
+  teardrops: 'a teardrop border',
+  leaves: 'a leafy border',
+  ladder: 'a ladder border',
+  stamps: 'a stamped border',
+  rings: 'rings of beads',
+  rays: 'rays of beads',
+};
 
 /** The seal beside the name: the flake's outline, its side in pixels. */
 export const SEAL = { size: 28 } as const;
@@ -437,6 +455,18 @@ export const STEPS = {
   /** The slider's value in words, and the row's caption while a step is on show. */
   after: (cut: number, cuts: number): string => `after cut ${cut} of ${cuts}`,
   caption: (cut: number, cuts: number): string => `After cut ${cut} of ${cuts}`,
+} as const;
+
+/**
+ * Try a border (S18.6), the first of the card's group: every decoration as a tile, shelf after
+ * shelf. A press shows the open flake wearing it under a cross-fade of `fadeMs`; `keep` makes it a
+ * cut of the paper.
+ */
+export const TRY = {
+  fadeMs: 250,
+  label: 'Try a border',
+  keep: 'Keep it',
+  shelves: ['borders', 'edges', 'fills'] as readonly DecorShelf[],
 } as const;
 
 /** Save drawing (S9.2): its row in the card's group. The file is named as a picture is, ending in .svg. */

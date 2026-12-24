@@ -22,7 +22,13 @@ const facts = (h: History) => traitsOf(h.doc, h.plan, currentPaper(h));
 
 describe('traits', () => {
   it('finds nothing in an uncut sheet, and does not count its starting shape as a cut', () => {
-    expect(facts(made(6, []))).toEqual({ points: 6, cuts: 0, windows: 0, paperShare: 1 });
+    expect(facts(made(6, []))).toEqual({
+      points: 6,
+      cuts: 0,
+      windows: 0,
+      paperShare: 1,
+      wears: null,
+    });
     const round = facts(made(8, [], 'round'));
     expect([round.cuts, round.windows]).toEqual([0, 0]);
     expect(round.paperShare).toBeLessThan(1);

@@ -3,7 +3,7 @@ import { currentPaper, hasUserCuts } from '../core/history.ts';
 import { startingShape, userCuts } from '../core/shapes.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
-import { countOf, selectNamed, useStore } from '../state/store.ts';
+import { countOf, madeAt, selectNamed, useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
 import { CardLabel } from './CardLabel.tsx';
 import {
@@ -41,6 +41,7 @@ import { PrintTemplate } from './PrintTemplate.tsx';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 import { dateText, keepShown, ofFinished } from './shelf.ts';
 import { SoundToggle } from './SoundToggle.tsx';
+import { TryBorder } from './TryBorder.tsx';
 
 const today = (): string => dateText(Date.now());
 
@@ -202,9 +203,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   if (mode !== 'folding' && nth !== count) setNth(count);
   const keeps = useStore((s) => s.shelf !== null);
   const onShelf = useStore((s) => s.shelf?.some((flake) => flake.id === id) ?? false);
-  const madeAt = useStore(
-    (s) => s.opened?.createdAt ?? s.shelf?.find((flake) => flake.id === id)?.createdAt,
-  );
+  const opened = useStore((s) => s.opened?.createdAt);
+  const made = useMemo(() => opened ?? madeAt(doc, shelf ?? []), [opened, doc, shelf]);
   // The link for the document on show, made ahead of the tap; null inside: too large to share.
   const [link, setLink] = useState<{ doc: typeof doc; value: string | null } | null>(null);
   // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
@@ -376,7 +376,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
               history={history}
               title={title}
               over={shared ? SHARED_CARD.line : nth === null ? null : LABEL.count(nth)}
-              date={madeAt === undefined ? date : dateText(madeAt)}
+              date={made === undefined ? date : dateText(made)}
               drawn={mode !== 'cutting' && mode !== 'opening'}
               arriving={arriving === title}
               onArrived={() => setArriving(null)}
@@ -438,6 +438,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
             >
               <summary>{PLAY.title}</summary>
               <div className="card-play">
+                {playing && <TryBorder say={(text) => setMessage({ text })} />}
                 <div className="card-dial" role="group" aria-label={DIAL.label}>
                   <span className="card-dial-label" aria-hidden="true">
                     {DIAL.label}

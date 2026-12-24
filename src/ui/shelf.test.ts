@@ -5,6 +5,7 @@ import type { Region } from '../core/paper.ts';
 import { selectShownPaper, useStore } from '../state/store.ts';
 import { savePicture } from './picture.ts';
 import { connectShelf, keepShown, ofFinished } from './shelf.ts';
+import { borderCut } from './tryBorder.ts';
 
 const s = () => useStore.getState();
 
@@ -36,8 +37,9 @@ const snapshot = (): null => {
 let stops: (() => void)[] = [];
 
 /** The ways an open flake is shown as something other than finished. */
-const views: readonly (readonly [string, () => void])[] = [
+const views: readonly (readonly [string, () => unknown])[] = [
   ['an earlier step', () => s().showStep(1)],
+  ['a decoration being tried', () => s().tryOn(borderCut(s().history, 'beads', 'circle'))],
 ];
 
 describe.each(views)('with %s on show', (_, look) => {

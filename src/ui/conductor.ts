@@ -9,7 +9,8 @@
 //   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
 //   Leaving the open flake with another order on show puts the store's paper back first.
 //   An earlier step of the flake (the card's row of dots) is shown the same way, from the papers
-//   the history holds, under its own shorter cross-fade.
+//   the history holds, under its own shorter cross-fade, and so is a decoration being tried.
+//   Keep it changes nothing on the stage: the paper it makes the work is the one on show.
 // - It shows or hides the open flake's twin as the store's flag changes, under a short
 //   cross-fade, and before a fold-back starts.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
@@ -33,7 +34,7 @@ import {
   type ToolId,
 } from '../state/store.ts';
 import { TWIN } from '../scene/layout.ts';
-import { DIAL, POINTS_FADE_MS, STEPS } from './constants.ts';
+import { DIAL, POINTS_FADE_MS, STEPS, TRY } from './constants.ts';
 import { NO_INPUT, type ToolInput } from './input/pointerInput.ts';
 import type { DragFocus, Tool } from './tools/tool.ts';
 
@@ -179,8 +180,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
 
   /**
    * The open flake changing to another open flake: the dial turned, the dialed order kept or
-   * put back, an earlier step of the flake shown or let go, or any of these left behind by Keep
-   * cutting or New. True when the stage has been dealt with. A twin that goes or comes with it
+   * put back, an earlier step of the flake shown or let go, a decoration tried or taken off, or any
+   * of these left behind by Keep cutting or New. True when the stage has been dealt with. A twin that goes or comes with it
    * shares the one cross-fade; alone it has its own.
    */
   const showOpenChange = (state: AppState, prev: AppState): boolean => {
@@ -193,7 +194,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
     // Leaving with a view on show: the stage holds a paper that is not the work's.
     const shown = paper !== before && (staying || before !== currentPaper(prev.history));
     if (shown) {
-      stage.showOpen(paper, now.plan, was === now ? STEPS.fadeMs : DIAL.fadeMs);
+      const { fadeMs } = was !== now ? DIAL : state.tried !== prev.tried ? TRY : STEPS;
+      stage.showOpen(paper, now.plan, fadeMs);
       if (staying) stage.beginPresent();
     }
     if (state.twin !== prev.twin) stage.setTwin(state.twin, shown ? 0 : TWIN.fadeMs);

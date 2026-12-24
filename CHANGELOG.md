@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Try a border on the open snowflake: under Play with it, press a tile and the whole snowflake wears that decoration at once. Keep it adds it to your paper as one more cut; anything else leaves the paper as it was. The card says what a snowflake wears.
 - A card that holds more than it shows fades at its lower edge, and on a phone the title Play with it is in view under the actions.
 - Decorate picks for you and stacks by itself. Three decorations chosen for the sheet as it is lead the tiles; a second border goes inside the first without touching Depth; Just here keeps a decoration to where you brush; and a style with no room says so.
 - The page has less to load before it shows: Surprise is fetched a moment afterwards. A tap on it before it has arrived still makes its cut, as soon as it lands.

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { DecorStyle } from '../core/decor.ts';
 import { useStore } from '../state/store.ts';
-import { SURPRISE_MISS } from './constants.ts';
-import { missFrames } from './missFrames.ts';
-import { reducedMotion } from './reducedMotion.ts';
+import { DecorTile } from './DecorTile.tsx';
+import { shakeNo } from './missFrames.ts';
 import { Segmented } from './Segmented.tsx';
 import { tip } from './tips.ts';
 import { DECOR_SHELVES, DECORATE, PATTERNS, decorName } from './tools/constants.ts';
@@ -14,13 +13,8 @@ import {
   type PaletteOf,
   type Suggestion,
 } from './tools/decorSuggest.ts';
-import { rowStamp, shelfStyles, tilePicture } from './tools/decorTile.ts';
+import { rowStamp, shelfStyles } from './tools/decorTile.ts';
 import { swatchPath } from './tools/patternSwatch.ts';
-
-/** A tile whose style has nothing to cut on this paper shakes. */
-const shakeTile = (tile: HTMLElement): void => {
-  tile.animate(missFrames(reducedMotion()), { duration: SURPRISE_MISS.ms, easing: 'linear' });
-};
 
 /** One style as a tile: a small true picture of a plain flake's edge wearing it. */
 function StyleTile({
@@ -36,29 +30,22 @@ function StyleTile({
   const armed = useStore((s) => s.decorStyle === style);
   const stamp = useStore((s) => rowStamp(s.stampId));
   const ref = useRef<HTMLButtonElement>(null);
-  const { d, viewBox } = tilePicture(style, stamp);
-  const { picture } = DECORATE.tile;
   // The armed tile is kept in sight as the keys or a swipe move through the styles.
   useEffect(() => {
     if (armed && !stillRef.current)
       ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [armed, stillRef]);
   return (
-    <button
+    <DecorTile
       ref={ref}
-      type="button"
-      className="stamp-icon decor-tile"
-      aria-label={decorName(style)}
-      aria-pressed={armed}
-      {...tip(decorName(style))}
-      onClick={(event) => {
-        if (decorate && !decorate.pick(style)) shakeTile(event.currentTarget);
+      style={style}
+      stamp={stamp}
+      name={decorName(style)}
+      pressed={armed}
+      onPress={(tile) => {
+        if (decorate && !decorate.pick(style)) shakeNo(tile);
       }}
-    >
-      <svg width={picture} height={picture} viewBox={viewBox} aria-hidden="true">
-        <path d={d} fill="currentColor" />
-      </svg>
-    </button>
+    />
   );
 }
 
@@ -72,28 +59,23 @@ function SuggestionTile({
   decorate: Decorate | null;
   stillRef: RefObject<boolean>;
 }) {
-  const { d, viewBox } = tilePicture(pick.style, pick.stamp);
-  const { picture } = DECORATE.tile;
   const name = suggestionName(pick);
   return (
-    <button
-      type="button"
-      className="stamp-icon decor-tile decor-pick"
-      aria-label={`${DECORATE.suggest.label}: ${name}`}
-      {...tip(name)}
-      onClick={(event) => {
+    <DecorTile
+      style={pick.style}
+      stamp={pick.stamp}
+      name={name}
+      label={`${DECORATE.suggest.label}: ${name}`}
+      pick
+      onPress={(tile) => {
         // The tile just pressed stays under the finger: the row does not move to the style's own.
         stillRef.current = true;
         setTimeout(() => {
           stillRef.current = false;
         });
-        if (decorate && !decorate.pick(pick.style, pick)) shakeTile(event.currentTarget);
+        if (decorate && !decorate.pick(pick.style, pick)) shakeNo(tile);
       }}
-    >
-      <svg width={picture} height={picture} viewBox={viewBox} aria-hidden="true">
-        <path d={d} fill="currentColor" />
-      </svg>
-    </button>
+    />
   );
 }
 

@@ -89,7 +89,9 @@ async function pictureFolded(paper: ShelfFlake, known: History | null): Promise<
  * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
  * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
  * when the stage is about to show another paper (another order dialed, an earlier step of the
- * flake, a new sheet), which is why this listens to the store before the conductor does.
+ * flake, a decoration tried, a new sheet), which is why this listens to the store before the
+ * conductor does. A decoration kept on the open flake (Keep it) makes it a flake with one more
+ * cut, which is kept in the same way, after the flake it carries on from.
  *
  * Each paper put away folded that has no picture gets one, SHELF.pictureDelayMs after it is seen
  * on the shelf, so the drawing shares no frame with the new sheet's arrival. Each record is tried
@@ -113,22 +115,26 @@ export function connectShelf(snapshot: Snapshot): () => void {
       timers.add(timer);
     }
   };
+  /** The saves begun, one after another: a flake that carries on finds the one before it saved. */
+  let saving = Promise.resolve();
   const keep = (): void => {
     if (!waiting) return;
     const { history, timer } = waiting;
     clearTimeout(timer);
     waiting = null;
-    void thumbnail(snapshot)
-      .catch(() => null)
-      .then((thumb) => useStore.getState().keepOnShelf(history.doc, thumb));
+    const drawn = thumbnail(snapshot).catch(() => null);
+    const save = async () => useStore.getState().keepOnShelf(history.doc, await drawn);
+    saving = saving.then(save, save);
   };
   drawFolded(useStore.getState().shelf, null);
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (state.shelf !== prev.shelf) drawFolded(state.shelf, state.discarded);
     // The stage still shows the waiting flake's paper while this runs: draw it before it goes.
     if (waiting && selectShownPaper(state) !== currentPaper(waiting.history)) keep();
-    if (state.mode !== 'present' || prev.mode !== 'revealing' || state.origin !== 'work') return;
     const { history } = state;
+    const opened = prev.mode === 'revealing';
+    const keptOn = prev.mode === 'present' && prev.tried?.history === history;
+    if (state.mode !== 'present' || state.origin !== 'work' || !(opened || keptOn)) return;
     if (!hasUserCuts(history)) return;
     const id = documentId(history.doc);
     // A folded record of this paper, left behind, is not the flake: its picture is of the wedge.
