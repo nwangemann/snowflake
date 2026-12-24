@@ -845,9 +845,9 @@ interface Kept {
   readonly outlines: Map<string, Region>;
   /** How whole the paper is before a cut, and the paper that was measured. */
   whole?: { readonly paper: Region; readonly hold: number; readonly thin: number[] };
-  /** A paper joined to its mirror images, and shrunk by each amount asked so far. */
   /** What was laid out on a paper, by request. */
   readonly rows: WeakMap<Region, Map<string, Row>>;
+  /** A paper joined to its mirror images, and shrunk by each amount asked so far. */
   readonly shrunk: WeakMap<Region, { readonly whole: Region; readonly by: Map<number, Region> }>;
 }
 
