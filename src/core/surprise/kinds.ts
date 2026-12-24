@@ -6,12 +6,23 @@
 import { ALL_EDGES, EDGE, SHEET_EDGES, clearance, nearestOn, type CalmMap } from '../calm.ts';
 import { EPS } from '../constants.ts';
 import { hypot } from '../geom/vec.ts';
+import type { TrueEdges } from '../decor.ts';
 import { containsPoint } from '../paper.ts';
 import type { Region } from '../paper.ts';
 import type { PatternSpec } from '../patterns.ts';
 import { sheetMarks, sheetRim, type StartingShape } from '../shapes.ts';
 import { placeStamp, type StampId, type StampPlacement } from '../stamps.ts';
 import type { FoldPlan, Vec2 } from '../symmetry.ts';
+import {
+  borderCandidate,
+  borderFits,
+  edgingCandidate,
+  edgingFits,
+  fillCandidate,
+  fillFits,
+  haloCandidate,
+  haloFits,
+} from './adorn.ts';
 import { densestWith, rowStep, unitArea, unitReach } from './palette.ts';
 import { likeLast, type Style } from './sheet.ts';
 import {
@@ -32,6 +43,11 @@ const polar = (r: number, angle: number): Vec2 => [r * Math.cos(angle), r * Math
 /** What every candidate is built from: the paper, its calm map and the target on it. */
 export interface Aim {
   plan: FoldPlan;
+  paper: Region;
+  /** The paper's true edges, which decorations follow: worked out once a choice, when asked for. */
+  edges: () => TrueEdges;
+  /** The decorations this choice has already asked for: each is the same at every target. */
+  asked: Set<string>;
   map: CalmMap;
   shape: StartingShape;
   style: Style;
@@ -84,6 +100,10 @@ export interface Candidate {
   use: number;
   /** How calm its place is, when it was not built at the target. */
   calm?: number;
+  /** What the cut removes, when that was worked out to build it. */
+  removal?: Region;
+  /** What to try when a guard refuses it: a lighter one of its kind, or null when none is left. */
+  next?: () => Candidate | null;
 }
 
 /**
@@ -142,7 +162,7 @@ function stampSurprise(
   return {
     cut: {
       source: { tool: 'stamp', placement, keep: 0 },
-      guide: placeStamp(placement),
+      guide: [placeStamp(placement)],
       closed: true,
       kind,
       target,
@@ -226,7 +246,7 @@ function notchCandidate(aim: Aim, random: Random): Candidate | null {
   return {
     cut: {
       source: { tool: 'scissors', closed: false, points: guide, keep: 0 },
-      guide,
+      guide: [guide],
       closed: false,
       kind: 'notch',
       target: aim.target,
@@ -282,7 +302,7 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
   return {
     cut: {
       source: { tool: 'scissors', closed: false, points: path, keep: 0 },
-      guide: path,
+      guide: [path],
       closed: false,
       kind: 'trim',
       target: aim.target,
@@ -317,7 +337,7 @@ function patternCandidate(aim: Aim, random: Random): Candidate | null {
   return {
     cut: {
       source: { tool: 'pattern', spec, keep: 0 },
-      guide,
+      guide: [guide],
       closed: true,
       kind: 'pattern',
       target: at,
@@ -415,13 +435,13 @@ function edgeFits(aim: Aim): boolean {
 
 export const KINDS: Readonly<Record<SurpriseKind, Kind>> = {
   interior: {
-    weights: { shape: 0.25, detail: 0.3, adorn: 0.15 },
+    weights: { shape: 0.25, detail: 0.3, adorn: 0 },
     onPaper: true,
     fits: (aim) => stampFits(aim.style, aim.stage, aim.room),
     build: interiorCandidate,
   },
   edge: {
-    weights: { shape: 0.25, detail: 0.1, adorn: 0.05 },
+    weights: { shape: 0.25, detail: 0.1, adorn: 0 },
     onPaper: false,
     fits: edgeFits,
     build: edgeCandidate,
@@ -442,26 +462,66 @@ export const KINDS: Readonly<Record<SurpriseKind, Kind>> = {
     build: trimCandidate,
   },
   pattern: {
-    weights: { shape: 0.1, detail: 0.2, adorn: 0.25 },
+    weights: { shape: 0.1, detail: 0.2, adorn: 0 },
     onPaper: false,
     fits: patchFits,
     build: patternCandidate,
   },
   row: {
-    weights: { shape: 0, detail: 0.3, adorn: 0.55 },
+    weights: { shape: 0, detail: 0.3, adorn: 0 },
     onPaper: true,
     fits: (aim) => aim.rows.length > 0,
     build: rowCandidate,
   },
+  edging: {
+    weights: { shape: 0, detail: 0, adorn: 0.3 },
+    onPaper: false,
+    fits: edgingFits,
+    build: edgingCandidate,
+  },
+  border: {
+    weights: { shape: 0, detail: 0, adorn: 0.25 },
+    onPaper: false,
+    fits: borderFits,
+    build: borderCandidate,
+  },
+  fill: {
+    weights: { shape: 0, detail: 0, adorn: 0.15 },
+    onPaper: false,
+    fits: fillFits,
+    build: fillCandidate,
+  },
+  beading: {
+    weights: { shape: 0, detail: 0, adorn: 0.15 },
+    onPaper: false,
+    fits: haloFits,
+    build: haloCandidate('beading'),
+  },
+  echo: {
+    weights: { shape: 0, detail: 0, adorn: 0.15 },
+    onPaper: false,
+    fits: haloFits,
+    build: haloCandidate('echo'),
+  },
 };
+
+/** True for a kind only the last stage has: the decorations. */
+const adorns = (kind: SurpriseKind): boolean =>
+  KINDS[kind].weights.shape + KINDS[kind].weights.detail === 0;
 
 /**
  * The kinds that can be built at this target at all, each with its weight. The kind of the
  * sheet's last cut is not among them, nor is a kind the stage gives no weight.
  */
 export function kindsAt(aim: Aim): [SurpriseKind, number][] {
+  // A sheet whose rim is still whole is shaped a little longer before anything adorns it.
+  const early = !aim.stage.adorning && aim.style.rimCuts === 0;
   return SURPRISE_KINDS.filter(
-    (kind) => KINDS[kind].fits(aim) && kind !== aim.style.lastKind && aim.stage.weights[kind] > 0,
+    (kind) =>
+      kind !== aim.style.lastKind &&
+      aim.stage.weights[kind] > 0 &&
+      !(early && adorns(kind)) &&
+      KINDS[kind].fits(aim),
   ).map((kind) => [kind, weightOf(aim.style, aim.stage, kind)]);
 }
 
@@ -491,12 +551,11 @@ function cornerNear(
 
 /** A target drawn from the map, snapped onto the bisector when it lies close beside it. */
 export function takeAim(
-  common: Pick<Aim, 'plan' | 'map' | 'shape' | 'style' | 'stage' | 'share' | 'sheetArea' | 'rows'>,
-  paper: Region,
+  common: Omit<Aim, 'calm' | 'target' | 'snapped' | 'room' | 'edge' | 'fold' | 'corner'>,
   most: number,
   picked: { index: number; at: Vec2 },
 ): Aim {
-  const { plan, map, shape } = common;
+  const { plan, paper, map, shape } = common;
   let target = picked.at;
   let snapped = false;
   const nx = -Math.sin(plan.omega / 2);

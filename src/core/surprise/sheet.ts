@@ -11,6 +11,7 @@ import {
   rimLength as rimKept,
   type CalmMap,
 } from '../calm.ts';
+import { DECOR_STYLE, type DecorSpec } from '../decor.ts';
 import type { CutSource, FlakeDocument } from '../document.ts';
 import { removalOf, replayDocument } from '../document.ts';
 import { hypot } from '../geom/vec.ts';
@@ -74,8 +75,10 @@ export interface Style {
   sizes: ReadonlyMap<StampId, number>;
   /** The stamps cut clear of the sheet's edges, oldest first: what a row may carry on from. */
   stamps: readonly StampPlacement[];
-  /** How many cuts the sheet has in its rim: trims, and stamps hung on the rim. */
+  /** How many cuts the sheet has in its rim: trims, stamps hung on the rim, an edge treatment. */
   rimCuts: number;
+  /** The decorations it wears. */
+  worn: readonly DecorSpec[];
 }
 
 /** True when a stamp of `size` is neither clearly larger nor clearly smaller than its last use. */
@@ -106,14 +109,14 @@ function offRim(plan: FoldPlan, shape: StartingShape, at: Vec2): number {
   return Math.abs(hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
 }
 
-/** True when a cut of this kind is in the sheet's rim: a trim, or a stamp hung on the rim. */
+/** True when a cut of this kind is in the sheet's rim: a trim, an edging, a stamp hung on it. */
 export function cutsRim(
   plan: FoldPlan,
   shape: StartingShape,
   source: CutSource,
   kind: SurpriseKind | null,
 ): boolean {
-  if (kind === 'trim') return true;
+  if (kind === 'trim' || kind === 'edging') return true;
   if (kind !== 'edge' || source.tool !== 'stamp') return false;
   return offRim(plan, shape, [source.placement.x, source.placement.y]) < SURPRISE.palette.onEdge;
 }
@@ -130,6 +133,15 @@ function tookRim(plan: FoldPlan, shape: StartingShape, before: Region, after: Re
   return kept(before) - kept(after) >= SURPRISE.notchFloor;
 }
 
+/** The kind a decoration is: by its shelf, and a border by whether it goes round windows alone. */
+function decorKind({ style, where }: DecorSpec): SurpriseKind {
+  const { shelf } = DECOR_STYLE[style];
+  if (shelf === 'edges') return 'edging';
+  if (shelf === 'fills') return 'fill';
+  if (where !== 'windows') return 'border';
+  return style === 'echo' ? 'echo' : 'beading';
+}
+
 /**
  * The kind of cut a stored source is, as Surprise names them; null for one it does not make: a
  * closed outline, or an open stroke that is no notch and leaves the rim whole (a snip across the
@@ -144,8 +156,7 @@ export function kindOf(
   inRim: () => boolean,
 ): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
-  // A decoration is none of the kinds Surprise cuts.
-  if (source.tool === 'decor') return null;
+  if (source.tool === 'decor') return decorKind(source.spec);
   if (source.tool === 'pattern') return 'pattern';
   if (source.tool === 'stamp') {
     const at: Vec2 = [source.placement.x, source.placement.y];
@@ -206,6 +217,7 @@ export function styleOf(
     sizes,
     stamps,
     rimCuts,
+    worn: cuts.flatMap((cut) => (cut.tool === 'decor' ? [cut.spec] : [])),
   };
 }
 

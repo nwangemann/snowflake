@@ -7,8 +7,8 @@
 // has; a few targets are drawn from the calmest part, and at each a kind of cut is built, sized so
 // that it reaches over at most its stage's `fill` of the room and so leaves a bridge to the cuts
 // round it: a stamp on the target, a stamp on the nearest fold edge or rim, a notch in the nearest
-// fold edge, a trim across a rim corner near by, a pattern patch on the target, or one of the sheet's
-// stamps cut again one step beside itself (a row).
+// fold edge, a trim across a rim corner near by, a pattern patch on the target, one of the sheet's
+// stamps cut again one step beside itself (a row), or, late on a sheet, a decoration (`adorn.ts`).
 //
 // A sheet keeps to a palette: two stamps and one pattern motif, read from the document (the first
 // ones cut on the sheet, whoever cut them; the rest drawn from a seed taken from its first cut), so
@@ -23,8 +23,8 @@
 // A sheet has an arc (`SURPRISE.arc`). Its progress runs from 0 to 1 with the cuts on it and the
 // paper taken, through three stages that blend into each other: Shape (notches, trims, edge
 // stamps, large stamps; a cut takes a few percent), Detail (smaller stamps, patches, rows) and
-// Adorn (small stamps, small patches and rows, each taking very little). An adorning cut is
-// cosmetic by rule: it leaves the reach and the rim as they are and drops nothing but itself.
+// Adorn (decorations, each taking very little). An adorning cut is cosmetic by rule: it leaves the
+// reach as it is, and the rim too unless it is the one edge treatment, and drops nothing but itself.
 // When nothing more fits, the answer is `'ready'`: the only answer besides a cut.
 //
 // Candidates that pass are scored (`SURPRISE.score`): how well the cut uses the calmest room, how
@@ -38,11 +38,13 @@
 // The parts, each a module in `surprise/`: `table` (the kinds' names and every number),
 // `palette` (the sheet's stamps and motif, and what they measure), `sheet` (reading the document
 // and the starting sheet), `kinds` (one entry a kind: its builder, when it fits, its weights),
+// `adorn` (building the kinds that are decorations),
 // `arc` (progress and the stage), `guards` (`GUARD` and the judging of one cut). This module is
 // the choice itself, and the one the rest of the app imports from.
 
 import { bandOf, cutCentre, cutSpread, mostRoom, pickTarget, type Outline } from './calm.ts';
 import { EPS } from './constants.ts';
+import { trueEdges, type TrueEdges } from './decor.ts';
 import type { CutSource } from './document.ts';
 import type { Region } from './paper.ts';
 import { sheetRim } from './shapes.ts';
@@ -58,6 +60,7 @@ import {
   takeAim,
   weightOf,
   type Aim,
+  type Candidate,
   type RowSpot,
 } from './surprise/kinds.ts';
 import {
@@ -146,6 +149,8 @@ interface Passed {
   cut: Surprise;
   /** Its source as text: two candidates with the same one are the same cut. */
   key: string;
+  /** What it removes, when that was worked out to build it. */
+  removal: Region | undefined;
   /** True when it puts a cut edge in a band of the sheet that had none. */
   fills: boolean;
   /** True when its middle lies in the sheet's crowded band. */
@@ -195,7 +200,20 @@ export function chooseSurprise(
   for (let k = 0; k < map.room.length; k++) if (map.on[k]) most = Math.max(most, map.room[k]!);
   const sheetArea = ground.sheet.area;
   const rows = rowSpots(paper, map, style, held, sheetArea, most);
-  const common = { plan, map, shape, style, stage, share, sheetArea, rows };
+  let followed: TrueEdges | undefined;
+  const common = {
+    plan,
+    paper,
+    edges: () => (followed ??= trueEdges(plan, paper)),
+    asked: new Set<string>(),
+    map,
+    shape,
+    style,
+    stage,
+    share,
+    sheetArea,
+    rows,
+  };
   const rim = sheetRim(plan, shape);
   const spreadOf = (outline: Outline): number[] =>
     cutSpread(outline, rim, plan.omega, SURPRISE.bands, SURPRISE.bandStep);
@@ -224,23 +242,30 @@ export function chooseSurprise(
   const enough = (): boolean => passed.length > 0 && late();
   // The sources a full cut was refused for: built again, they are not judged again.
   const spent = new Set<string>();
-  /** Builds one candidate of a kind at a target and keeps it if every guard lets it through. */
+  /**
+   * Builds one candidate of a kind at a target and keeps it if every guard lets it through. One
+   * that is refused may have a lighter one to try instead.
+   */
   const attempt = (aim: Aim, built: SurpriseKind, spot?: RowSpot): void => {
-    const made = KINDS[built].build(spot ? { ...aim, rows: [spot] } : aim, random);
-    if (!made) return;
+    let made = KINDS[built].build(spot ? { ...aim, rows: [spot] } : aim, random);
+    while (made && !passes(aim, built, made)) made = made.next?.() ?? null;
+  };
+  /** True when a guard lets this candidate through, or it is not wanted: nothing more to try. */
+  const passes = (aim: Aim, built: SurpriseKind, made: Candidate): boolean => {
     // The cut is named as the sheet will remember it, so the next tap knows what it follows.
     const { cut } = made;
     // An open stroke Surprise builds is a notch in a fold edge or a trim, which runs off the rim.
     cut.kind = kindOf(plan, shape, cut.source, style.stamps, () => true) ?? built;
-    if (cut.kind === style.lastKind) return;
+    if (cut.kind === style.lastKind) return true;
     const key = JSON.stringify(cut.source);
-    if (spent.has(key)) return;
-    const verdict = judge(ground, cut.source, KINDS[built].onPaper, true);
-    if (verdict.refused) return;
+    if (spent.has(key)) return false;
+    const verdict = judge(ground, cut.source, KINDS[built].onPaper, true, made.removal);
+    if (verdict.refused) return false;
     const lengths = spreadOf(verdict.outline);
     passed.push({
       cut,
       key,
+      removal: made.removal,
       fills: lengths.some((length, k) => bare[k] === true && length >= EPS),
       crowds: crowds(cut.source),
       shapes: rimFirst && cutsRim(plan, shape, cut.source, cut.kind),
@@ -250,6 +275,7 @@ export function chooseSurprise(
       even: evenness(lengths),
       score: 0,
     });
+    return true;
   };
   /**
    * The answer among the candidates that passed, or null when a full cut is refused for each of
@@ -288,9 +314,9 @@ export function chooseSurprise(
     // after the stage's own size the smaller cuts. The same source is cut in full once.
     const first = late() ? 0 : Math.floor(random() * Math.min(SURPRISE.best, ranked.length));
     const rest = passed.filter((p) => !pool.includes(p));
-    for (const { cut, key } of [...ranked.splice(first, 1), ...ranked, ...rest]) {
+    for (const { cut, key, removal } of [...ranked.splice(first, 1), ...ranked, ...rest]) {
       if (spent.has(key)) continue;
-      if (!judge(ground, cut.source, KINDS[cut.kind].onPaper, false).refused) return cut;
+      if (!judge(ground, cut.source, KINDS[cut.kind].onPaper, false, removal).refused) return cut;
       spent.add(key);
     }
     passed.length = 0;
@@ -302,7 +328,7 @@ export function chooseSurprise(
       // The first round aims at a bare band, if the sheet has one; none at a crowded band.
       const among = round === 0 && bare.includes(true) ? inBare : offCrowd;
       const picked = pickTarget(map, random, SURPRISE.calm, among);
-      const aim = picked && takeAim(common, paper, most, picked);
+      const aim = picked && takeAim(common, most, picked);
       const kinds = aim ? kindsAt(aim) : [];
       if (aim && kinds.length > 0) aims.push({ aim, kinds });
     }
@@ -317,7 +343,7 @@ export function chooseSurprise(
   let rowsTried = false;
   for (const picked of mostRoom(map, SURPRISE.sweep)) {
     if (enough()) break;
-    const aim = takeAim(common, paper, most, picked);
+    const aim = takeAim(common, most, picked);
     for (const [kind] of kindsAt(aim)) {
       if (kind !== 'row') attempt(aim, kind);
       else if (!rowsTried) for (const spot of rows) attempt(aim, kind, spot);

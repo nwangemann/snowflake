@@ -13,6 +13,7 @@ import {
   type Outline,
 } from '../calm.ts';
 import { EPS } from '../constants.ts';
+import { DECOR_STYLE } from '../decor.ts';
 import type { CutSource } from '../document.ts';
 import { removalOf } from '../document.ts';
 import { applyCut, joined, regionArea, toRings } from '../paper.ts';
@@ -47,6 +48,8 @@ export interface CutMeasure {
   apart: number;
   /** True when the sheet is in the last stage of its arc, where a cut only adorns. */
   adorning: boolean;
+  /** True for an edge treatment, the one adorning cut made in the rim itself. */
+  edging: boolean;
   /** False when the cut left the paper as it was. */
   changed: boolean;
   /** The share of the sheet it took. */
@@ -110,13 +113,14 @@ export const GUARD = {
     m.after.neck >= Math.min(SURPRISE.guards.bridge, m.before.neck) - SURPRISE.guards.settle,
   /**
    * An adorning cut is cosmetic: the reach and the rim stay as they are (to within what a cut's
-   * clean-up moves them by, `drift`) and no piece falls.
+   * clean-up moves them by, `drift`) and no piece falls. An edge treatment works in the rim, so it
+   * may shorten what is left of the sheet's own line; the reach stays for it too.
    */
-  cosmetic: (m: Pick<CutMeasure, 'adorning' | 'loose' | 'before' | 'after'>) =>
+  cosmetic: (m: Pick<CutMeasure, 'adorning' | 'edging' | 'loose' | 'before' | 'after'>) =>
     !m.adorning ||
     (m.loose <= SURPRISE.guards.speck &&
       m.after.reach >= m.before.reach - SURPRISE.guards.drift &&
-      m.after.rim >= m.before.rim - SURPRISE.guards.drift),
+      (m.edging || m.after.rim >= m.before.rim - SURPRISE.guards.drift)),
   /** One continuous piece: never looser than before. */
   joined: (m: Pick<CutMeasure, 'rankBefore' | 'rankAfter'>) => m.rankAfter <= m.rankBefore,
 } as const;
@@ -164,15 +168,16 @@ const refuse = (refused: SurpriseGuard): Verdict => ({ refused });
  * The cheap guards come first: the bridge needs no cut at all, and a stamp wholly on the paper
  * takes its own area at least, so one that is too large is refused before it is tried. `quick`
  * cuts without the neck and slit clean-up: enough to compare candidates, not to commit one.
+ * `removal` is what the source removes, when it has been worked out already.
  */
 export function judge(
   ground: Ground,
   source: CutSource,
   onPaper: boolean,
   quick: boolean,
+  removal: Region = removalOf(source, ground.paper, ground.plan),
 ): Verdict {
   const { plan, paper, shape, sheet, before, rankBefore, range, adorning } = ground;
-  const removal = removalOf(source, paper, plan);
   const { bridge: narrow, touch } = SURPRISE.guards;
   const rings = toRings(removal);
   const bridge = bridgeBeside(ground.outline, rings, touch, narrow);
@@ -211,7 +216,8 @@ export function judge(
   if (!GUARD.loose({ loose })) return refuse('loose');
   const outline = paperOutline(plan, outcome.paper, shape, SURPRISE.calm.onSheet);
   const after = standingOf(plan, outcome.paper, shape, sheet, outline);
-  if (!GUARD.cosmetic({ adorning, loose, before, after })) return refuse('cosmetic');
+  const edging = source.tool === 'decor' && DECOR_STYLE[source.spec.style].shelf === 'edges';
+  if (!GUARD.cosmetic({ adorning, edging, loose, before, after })) return refuse('cosmetic');
   if (!GUARD.reach({ before, after })) return refuse('reach');
   if (!GUARD.rim({ before, after })) return refuse('rim');
   if (!GUARD.crossing({ before, after })) return refuse('crossing');

@@ -5,9 +5,11 @@ import { sheetRim, type StartingShape } from './shapes.ts';
 import { OFFERED_ORDERS, type FoldPlan, type Vec2 } from './symmetry.ts';
 import type { CutSource } from './document.ts';
 import { bridgeWithin } from './calm.ts';
-import { removalOf } from './document.ts';
+import { DECOR_STYLE, type DecorSpec } from './decor.ts';
+import { removalOf, validateDocument } from './document.ts';
 import { GRID, joined, pieces, regionArea, toRings, unfold, type Region } from './paper.ts';
 import {
+  GUARD,
   SURPRISE,
   chooseSurprise,
   surpriseProgress,
@@ -47,6 +49,11 @@ interface Tap {
   loose: number;
   reachBefore: number;
   reachAfter: number;
+  /** The length of the sheet's own rim before and after it. */
+  rimBefore: number;
+  rimAfter: number;
+  kind: string;
+  decorates: boolean;
 }
 
 let taps: Tap[] | null = null;
@@ -59,7 +66,8 @@ function arcTaps(): Tap[] {
   for (const [i, n] of OFFERED_ORDERS.entries()) {
     for (const seed of [11, 23]) {
       const random = seeded(seed * 1000 + n);
-      let history = newHistory(n, shapes[(i + seed) % shapes.length]);
+      const shape = shapes[(i + seed) % shapes.length]!;
+      let history = newHistory(n, shape);
       const sheet = regionArea(currentPaper(history));
       for (let tap = 0; tap < 16; tap++) {
         const paper = currentPaper(history);
@@ -76,6 +84,10 @@ function arcTaps(): Tap[] {
           loose: (fell.reduce((sum, a) => sum + a, 0) - (open ? Math.max(0, ...fell) : 0)) / sheet,
           reachBefore: reachOf(paper),
           reachAfter: reachOf(after),
+          rimBefore: outlineOf(history.plan, shape, paper).rimKept,
+          rimAfter: outlineOf(history.plan, shape, after).rimKept,
+          kind: found.kind,
+          decorates: found.source.tool === 'decor',
         });
         history = tried.history;
       }
@@ -187,6 +199,8 @@ function crowdedCuts(plan: FoldPlan, shape: StartingShape, third: number): CutSo
     return { tool: 'scissors', closed: true, points, keep: 0 };
   });
 }
+
+const shelf = (spec: DecorSpec): string => DECOR_STYLE[spec.style].shelf;
 
 /** The middle of a cut as it was made. */
 function middleOf(source: CutSource): Vec2 {
@@ -341,7 +355,8 @@ describe('chooseSurprise', () => {
           const before = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
           for (let tap = 0; tap < 6; tap++) {
             const found = chooseSurprise(plan, currentPaper(history), random, history);
-            if (typeof found === 'string') break;
+            // An edge treatment is no cut that shapes the rim: a sheet may have one as well.
+            if (typeof found === 'string' || found.kind === 'edging') break;
             history = commit(history, found.source);
           }
           const after = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
@@ -362,7 +377,7 @@ describe('chooseSurprise', () => {
         for (let tap = 0; tap < 12; tap++) {
           const found = chooseSurprise(history.plan, currentPaper(history), random, history);
           if (typeof found === 'string') continue;
-          expect(found.guide.flat().every(Number.isFinite)).toBe(true);
+          expect(found.guide.flat(2).every(Number.isFinite)).toBe(true);
           history = commit(history, found.source);
         }
       }
@@ -551,6 +566,64 @@ describe('chooseSurprise', () => {
     for (const tap of adorning) {
       expect(tap.reachAfter).toBeCloseTo(tap.reachBefore, 3);
       expect(tap.loose).toBeLessThanOrEqual(SURPRISE.guards.speck);
+      // The rim's outline is left alone too, but for the one edge treatment.
+      if (tap.kind !== 'edging') expect(tap.rimAfter / tap.rimBefore).toBeGreaterThan(0.998);
     }
+  });
+
+  it('cuts a sheet while it is young and decorates it once it is not', () => {
+    const { detail } = SURPRISE.arc;
+    const blending = detail.until - SURPRISE.arc.blend;
+    for (const tap of arcTaps()) {
+      if (tap.p >= detail.until) expect(tap.decorates, tap.kind).toBe(true);
+      if (tap.p <= blending) expect(tap.decorates, tap.kind).toBe(false);
+    }
+  });
+
+  it('gives a sheet shaped by nine hand cuts adornments only, within their numbers', () => {
+    const made = new Set<string>();
+    for (const [i, n] of OFFERED_ORDERS.entries()) {
+      for (const seed of [11, 23]) {
+        const shape = SHAPES[(i + seed) % SHAPES.length]!;
+        const where = `${n} points, ${shape}, seed ${seed}`;
+        let history = newHistory(n, shape);
+        for (let third = 0; third < THIRDS; third++)
+          for (const cut of crowdedCuts(history.plan, shape, third)) history = commit(history, cut);
+        const hand = history.doc.cuts.length;
+        expect(hand, where).toBe(shape === 'plain' ? 9 : 10);
+        const random = seeded(seed * 1000 + n);
+        for (let tap = 0; tap < 12; tap++) {
+          const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+          if (typeof found === 'string') break;
+          expect(found.source.tool, where).toBe('decor');
+          made.add(found.kind);
+          history = commit(history, found.source);
+        }
+        const worn = history.doc.cuts.flatMap((cut) => (cut.tool === 'decor' ? [cut.spec] : []));
+        expect(worn.length, where).toBeGreaterThan(0);
+        expect(worn.filter((spec) => shelf(spec) === 'edges').length, where).toBeLessThan(2);
+        expect(
+          worn.filter((spec) => shelf(spec) === 'borders' && spec.where === 'rim').length,
+          where,
+        ).toBeLessThan(2);
+        expect(worn.filter((spec) => shelf(spec) === 'fills').length, where).toBeLessThan(3);
+        // Each is a decoration anyone could have asked for: the document is one the app opens.
+        expect(validateDocument(history.doc), where).toEqual(history.doc);
+        expect(joined(history.plan, currentPaper(history)), where).toBe('whole');
+      }
+    }
+    expect(made.size).toBeGreaterThan(2);
+  });
+
+  it('allows an adorning cut in the rim only as an edge treatment, and never a shorter reach', () => {
+    const still = { left: 0.8, reach: 1, rim: 0.9, crossing: Infinity, neck: Infinity };
+    const measure = { adorning: true, edging: false, loose: 0, before: still };
+    const notched = { ...still, rim: 0.7 };
+    const shorter = { ...still, reach: 0.95 };
+    expect(GUARD.cosmetic({ ...measure, after: still })).toBe(true);
+    expect(GUARD.cosmetic({ ...measure, after: notched })).toBe(false);
+    expect(GUARD.cosmetic({ ...measure, edging: true, after: notched })).toBe(true);
+    expect(GUARD.cosmetic({ ...measure, edging: true, after: shorter })).toBe(false);
+    expect(GUARD.cosmetic({ ...measure, edging: true, loose: 0.01, after: still })).toBe(false);
   });
 });

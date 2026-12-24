@@ -5,7 +5,19 @@ import type { CutSource } from '../document.ts';
 import type { Vec2 } from '../symmetry.ts';
 
 /** The kinds of cut Surprise makes. */
-export const SURPRISE_KINDS = ['interior', 'edge', 'notch', 'trim', 'pattern', 'row'] as const;
+export const SURPRISE_KINDS = [
+  'interior',
+  'edge',
+  'notch',
+  'trim',
+  'pattern',
+  'row',
+  'edging',
+  'border',
+  'fill',
+  'beading',
+  'echo',
+] as const;
 export type SurpriseKind = (typeof SURPRISE_KINDS)[number];
 
 /** The stages of a sheet's arc, in order. */
@@ -62,7 +74,8 @@ export const SURPRISE = {
    * share range, patch sizes and fill run smoothly into the next stage's, as do the kinds'
    * weights (each kind's own, in `KINDS`). `share` is what one cut takes of the sheet; `patch`
    * is a pattern patch's radius; `fill` is the most of the room where a cut is built that it
-   * reaches over, so a later cut may be made to leave more paper round it.
+   * reaches over, so a later cut may be made to leave more paper round it. Decorations have
+   * neither: Adorn's `patch` and `fill` are what the cuts still made on the way to it run toward.
    */
   arc: {
     cuts: 9,
@@ -82,7 +95,7 @@ export const SURPRISE = {
     },
     adorn: {
       until: 1,
-      share: [0.004, 0.01],
+      share: [0.004, 0.02],
       patch: [0.05, 0.1],
       fill: 0.4,
     },
@@ -95,6 +108,32 @@ export const SURPRISE = {
     gap: 1.5,
     /** Two sizes, or a distance and the row's step, this close are the same. */
     same: 1e-3,
+  },
+  /** The decorations a nearly finished sheet is given (`adorn.ts`). */
+  adorn: {
+    /** The amount is drawn from this, and lowered by `ease` each time a guard refuses it. */
+    amount: [0.3, 0.7],
+    ease: 0.25,
+    /** Depths in from the edge: of the edge treatment, the rim's border and a row round windows. */
+    edgeDepth: [0.02, 0.035],
+    borderDepth: [0.04, 0.065],
+    haloDepth: [0.03, 0.045],
+    /**
+     * The edge treatment used. A tooth of Pinking or a knob of Picots meets its neighbour on one
+     * point, where no bridge lies, so neither can pass the guards; Scallops nearly always take
+     * more than an adorning cut may, or bite the farthest tip off.
+     */
+    edge: 'fringe',
+    edgeAmount: [0, 0.4],
+    /** The fills used, and how many a sheet may wear. */
+    fills: { styles: ['graded', 'rings', 'rays'], most: 2 },
+    /** A row is made when this share of its places holds a unit, and at least this many do. */
+    whole: 0.5,
+    row: 3,
+    /** Rows round windows, and the edge treatment, are made on a sheet with at most this many. */
+    windows: 12,
+    /** The most patches a decoration is kept to; a document holds no more. */
+    patches: 16,
   },
   /** What a cut must leave true of the paper. Shares are of the starting sheet. */
   guards: {
@@ -188,8 +227,8 @@ export const SURPRISE = {
 /** One chosen cut: what to commit, and the line the interface draws on before it happens. */
 export interface Surprise {
   source: CutSource;
-  /** Paper-unit points of the line to stroke on (a ring when `closed`). */
-  guide: Vec2[];
+  /** The lines to stroke on together, in paper-unit points (rings when `closed`). */
+  guide: Vec2[][];
   closed: boolean;
   /** The kind of cut it is. */
   kind: SurpriseKind;

@@ -1,4 +1,4 @@
-// Surprise on the screen: the one-tap random cut (the line strokes on, then the cut happens) and
+// Surprise on the screen: the one-tap random cut (its lines stroke on together, then the cut happens) and
 // the arrival cue (a dotted arc sweeps across the rim corner after a quiet spell). Both draw on
 // the SVG overlay in paper coordinates, so a pan or zoom leaves them on the paper.
 //
@@ -67,7 +67,8 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   const root = document.createElementNS(NS, 'g');
   root.setAttribute('pointer-events', 'none');
   deps.svg.append(root);
-  let drawing: { guide: Vec2[]; closed: boolean; line: SVGPathElement } | null = null;
+  /** The cut's lines, stroked on together: a path each in one group. */
+  let drawing: { guide: Vec2[][]; closed: boolean; lines: SVGGElement } | null = null;
   let animation: Animation | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cueDots: { at: Vec2; el: SVGCircleElement }[] = [];
@@ -87,7 +88,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   const clearLine = (): void => {
     animation?.cancel();
     animation = null;
-    drawing?.line.remove();
+    drawing?.lines.remove();
     drawing = null;
   };
 
@@ -118,18 +119,23 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
       deps.commit(found.source);
       return true;
     }
-    const line = document.createElementNS(NS, 'path');
-    line.setAttribute('fill', 'none');
-    line.setAttribute('stroke', colors.amber);
-    line.setAttribute('stroke-width', String(SURPRISE_DRAW.width));
-    line.setAttribute('stroke-linecap', 'round');
-    line.setAttribute('stroke-linejoin', 'round');
-    line.setAttribute('d', pathOf(found.guide, found.closed));
-    root.append(line);
-    drawing = { guide: found.guide, closed: found.closed, line };
-    const length = line.getTotalLength() || 1;
-    line.setAttribute('stroke-dasharray', String(length));
-    const stroke = line.animate([{ strokeDashoffset: length }, { strokeDashoffset: 0 }], {
+    const lines = document.createElementNS(NS, 'g');
+    lines.setAttribute('fill', 'none');
+    lines.setAttribute('stroke', colors.amber);
+    lines.setAttribute('stroke-width', String(SURPRISE_DRAW.width));
+    lines.setAttribute('stroke-linecap', 'round');
+    lines.setAttribute('stroke-linejoin', 'round');
+    for (const guide of found.guide) {
+      const line = document.createElementNS(NS, 'path');
+      // Each line counts as one long, so the group's one offset draws them all in the same time.
+      line.setAttribute('pathLength', '1');
+      line.setAttribute('stroke-dasharray', '1');
+      line.setAttribute('d', pathOf(guide, found.closed));
+      lines.append(line);
+    }
+    root.append(lines);
+    drawing = { guide: found.guide, closed: found.closed, lines };
+    const stroke = lines.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
       duration: SURPRISE_DRAW.drawMs,
       easing: 'ease-out',
       fill: 'forwards',
@@ -212,7 +218,10 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   return {
     run,
     refresh: () => {
-      if (drawing) drawing.line.setAttribute('d', pathOf(drawing.guide, drawing.closed));
+      if (drawing) {
+        for (const [k, guide] of drawing.guide.entries())
+          drawing.lines.children[k]?.setAttribute('d', pathOf(guide, drawing.closed));
+      }
       placeDots();
     },
     cancel: clearLine,
