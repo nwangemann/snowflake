@@ -181,21 +181,7 @@ const windowed: CutSource[] = [
  * The styles whose numbers are still free to change: no link fixture wears one, so no paper of
  * theirs is held fast. Every other style is worn by a fixture.
  */
-const FREE_STYLES: readonly string[] = [
-  'pinking',
-  'waves',
-  'fringe',
-  'picots',
-  'deckle',
-  'eyelets',
-  'stitches',
-  'teardrops',
-  'diamonds',
-  'leaves',
-  'ladder',
-  'chevrons',
-  'stamps',
-];
+const FREE_STYLES: readonly string[] = [];
 /** The edge treatments: each reshapes the rim, so one paper wears one of them at a time. */
 const EDGES = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'edges');
 /** The borders: rows set in from an edge, which take one another's room on one paper. */
@@ -210,12 +196,25 @@ const wornWith = (edge: DecorStyle): DecorStyle[] =>
       ? style === edge
       : !BORDERS.includes(style) || BORDERS.indexOf(style) % EDGES.length === EDGES.indexOf(edge),
   );
+/** Which round of the deal gave a border to its paper: 0 for anything else. */
+const dealtAt = (style: DecorStyle): number =>
+  Math.floor(Math.max(0, BORDERS.indexOf(style)) / EDGES.length);
+/** The fills. */
+const FILLS = DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === 'fills');
 /**
  * Of two borders on one paper the later of the list is cut first: Beads and Echo, the first of it,
- * find room beside a row that is there, and a row of larger units might not.
+ * find room beside a row that is there, and a row of larger units might not. A fill that needs
+ * a clear circle or a clear fold line is cut before any border, and Graded fill, which dots
+ * whatever open paper is left, after them all.
  */
 const placeOf = (source: CutSource): number =>
-  source.tool === 'decor' ? -BORDERS.indexOf(source.spec.style) : 0;
+  source.tool !== 'decor'
+    ? 0
+    : source.spec.style === 'graded'
+      ? 1
+      : FILLS.includes(source.spec.style)
+        ? -BORDERS.length - FILLS.indexOf(source.spec.style)
+        : -BORDERS.indexOf(source.spec.style);
 /**
  * Every style at every place it offers, each at numbers of its own, some kept to patches; of the
  * edge treatments only the one named.
@@ -232,7 +231,10 @@ function everyStyle(edge: DecorStyle): CutSource[] {
         decor(style, {
           where,
           amount: ((37 + 53 * i) % (2 * QUANT.ratio)) / QUANT.ratio / 2,
-          depth: (least + Math.floor(((greatest - least) * (i % 4)) / 3)) / QUANT.length,
+          // Two borders dealt to one paper walk the depths a step apart, never in step.
+          depth:
+            (least + Math.floor(((greatest - least) * ((i + dealtAt(style)) % 4)) / 3)) /
+            QUANT.length,
           ...(i % 3 === 0 ? { patches: [{ shape: 'circle', x: 0.6, y: 0.2, size: 0.3 }] } : {}),
           ...(takesStamp(style) ? { stamp: STAMP_IDS[i % STAMP_IDS.length]! } : {}),
         }),
@@ -258,8 +260,8 @@ function everyStyle(edge: DecorStyle): CutSource[] {
   ];
 }
 
-/** A seeded run of many cuts: a second or more on a quiet machine, several on a busy one. */
-const HEAVY_TIMEOUT_MS = 20_000;
+/** Four papers wearing a dozen rows each take seconds on a quiet machine, more on a busy one. */
+const WORN_TIMEOUT_MS = 60_000;
 
 describe('codec', () => {
   it(
@@ -299,7 +301,7 @@ describe('codec', () => {
       // every stamp went through a link as the unit of a row
       expect(named).toEqual(new Set(STAMP_IDS));
     },
-    HEAVY_TIMEOUT_MS,
+    WORN_TIMEOUT_MS,
   );
 
   it('round-trips a document with every tool, with and without compression', async () => {

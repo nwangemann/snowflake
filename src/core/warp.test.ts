@@ -92,7 +92,10 @@ describe('warp', () => {
         const styles = [
           edge,
           ...dealt,
-          ...DECOR_STYLES.filter((style) => !edges.includes(style) && !borders.includes(style)),
+          // Of the fills the later of the list is cut first: Graded fill dots what they leave.
+          ...DECOR_STYLES.filter(
+            (style) => !edges.includes(style) && !borders.includes(style),
+          ).toReversed(),
         ];
         const depthOf = (style: (typeof DECOR_STYLES)[number]): number => {
           const [, greatest, usual] = DECOR_STYLE[style].depth;

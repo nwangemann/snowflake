@@ -77,7 +77,7 @@ function pattern(
 
 /**
  * A decoration from its amount in ratio steps, its depth in length steps and the patches it is
- * kept to as [shape, x, y, size]; a fill names its lattice.
+ * kept to as [shape, x, y, size]; a fill on a lattice names it, a row of a stamp its stamp.
  */
 function decor(
   style: DecorStyle,
@@ -86,6 +86,7 @@ function decor(
   depth: number,
   patches: [Patch['shape'], number, number, number][] = [],
   lattice?: FillLattice,
+  unit?: StampId,
 ): CutSource {
   return {
     tool: 'decor',
@@ -95,6 +96,7 @@ function decor(
       amount: ratio(amount),
       depth: length(depth),
       ...(lattice ? { lattice } : {}),
+      ...(unit ? { stamp: unit } : {}),
       patches: patches.map(([shape, x, y, size]) => ({
         shape,
         x: length(x),
@@ -475,5 +477,82 @@ export const LINK_FIXTURES: readonly LinkFixture[] = [
     raw: 'rAQgKCASAgAHmDMwZyAKNBYYX9RGPBQEIzFn2Eb4UgAK8BQEB2McBqDiGF8AC3AsAA5qzAdcH1geGF64PhRcCBZoBgAEDAKg4ngr2EQGKrgGKLq4PAMJr3B7mDAMAAIABswYAAwIAgAHNCQADAQCAAb0EAAMAAckBvQQAAwMDgAEAAAA',
     deflated:
       'zY-Tg4mBpaGB8xnNG8gRTL2ub-FfBflZGjjOR3wT3iTQw7WFlZLxxnHGFRZv4AaY73AzMszYzXme_xt4mvo6_VZyJdRZjAyMzwwqLeVzfBBm71jF26a3jZziUfUfuGQ8zA0MD42Y2BmYmhgbGs5wMzIwMDYx7WRiYGRhPgmlm5gZGBgYGAA',
+  },
+  {
+    // Order 6: a pinked rim, eyelets inside it, stitches round the window, a ring of beads.
+    key: 'pinked6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        scissors(true, 0, [9830, 1638, 11469, 1638, 11469, 3277, 9830, 3277]),
+        decor('pinking', 'rim', 128, 492),
+        decor('eyelets', 'rim', 128, 900),
+        decor('stitches', 'windows', 179, 573),
+        decor('rings', 'open', 91, 0),
+      ],
+    },
+    raw: 'rAQYFCATMmQHMGc4ZAADOGc0ZAAMEAIAB7AMAAwcAgAGEBwADCAGzAb0EAAMNA1sAAA',
+    deflated: 'zY2Rj5WA5M5PxjOQ5SQaGc5JnJRmYWRgaGN8wMzCzMzQwtrAzMHMwbmbcy8LAzMsczcAAAA',
+  },
+  {
+    // Order 5: a fringe, teardrops round every edge, leaves kept to a patch deeper in, rays.
+    key: 'fringed5',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        stamp('circle', 8192, 2458, 1638, 256, 0, 0),
+        decor('fringe', 'rim', 91, 655),
+        decor('teardrops', 'all', 128, 819),
+        decor('leaves', 'rim', 201, 1474, [['circle', 11469, 3277, 6000]]),
+        decor('rays', 'open', 128, 0),
+      ],
+    },
+    raw: 'rAQUFAQCAgAG0JswZgAIAAwUAW48FAAMJAoABswYAAwoAyQHCCwEAmrMBmjPgXQMOA4ABAAA',
+    deflated: 'zY2RlZWRoaGDconZGsoGJgZmVIbqflYGZk6mBcTMbAzMXw0nGQ9yMDLM2M84yfhDLzMfcwMjAAAA',
+  },
+  {
+    // Order 4: picots, a ladder, two rows of stamps (one of them the first stamp of the list,
+    // one round the window), three rings of beads and rays kept to a patch.
+    key: 'picots4',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 4,
+      cuts: [
+        scissors(true, 0, [6554, 1638, 8192, 1638, 8192, 3277, 6554, 3277]),
+        decor('picots', 'rim', 128, 410),
+        decor('ladder', 'rim', 128, 819),
+        decor('stamps', 'rim', 128, 1400, [], undefined, 'heart'),
+        decor('stamps', 'windows', 60, 655, [], undefined, 'circle'),
+        decor('rings', 'open', 255, 0),
+        decor('rays', 'open', 37, 0, [['square', 4915, 2458, 4915]]),
+      ],
+    },
+    raw: 'rAQQHCAS0ZswZzBkAAM4ZyxkAAwYAgAGaAwADCwCAAbMGAAMMAIAB-AoGAAMMATyPBQAAAw0D_wEAAAMOAyUAAQHmTLQm5kw',
+    deflated:
+      'zY2Rh52DZknZG8owkA8M5ydOSDMxsDA2Ms5gZmLkZGhg3szEw8zA0MP7gAjEYbfpZGRiYeZn_MzIwMPMxqzIwMj7z2aL2zAcA',
+  },
+  {
+    // Order 12: borders and fills at their fullest and least, where a wedge is narrowest.
+    key: 'rows12',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 12,
+      cuts: [
+        stamp('diamond', 9011, 1147, 1311, 256, 0, 0),
+        decor('stitches', 'rim', 255, 492),
+        decor('eyelets', 'all', 0, 1000),
+        decor('stamps', 'rim', 255, 1474, [], undefined, 'moon'),
+        decor('rings', 'open', 128, 0),
+        decor('rays', 'open', 255, 0),
+      ],
+    },
+    raw: 'rAQwGAQHmjAH2Eb4UgAIAAwgA_wHsAwADBwIA6AcAAwwA_wHCCwgAAw0DgAEAAAMOA_8BAAA',
+    deflated: 'zY-RhY2R81sP4TXCfSAMTAzMHw3_GN8wMzOxMDC_YGZh5GP4zHuLmYGDmZW5gZGBg5mP-z8jAAAA',
   },
 ];

@@ -405,8 +405,7 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
   });
 
   // The same papers wearing each of the other edge treatments in turn, and a second one cut
-  // into the first: rows laid along a rim that many cuts have shaped, one of them seeded from
-  // the paper itself.
+  // into the first: rows laid along a rim that many cuts have shaped.
   const edges = DECOR_STYLES.filter(
     (style) => DECOR_STYLE[style].shelf === 'edges' && style !== 'scallops',
   );
@@ -454,6 +453,21 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
     ]);
     const { papers } = replayDocument(worn);
     out[`strung:${i}`] = papers
+      .slice(doc.cuts.length + 1)
+      .map(paperHash)
+      .join(',');
+  });
+
+  // The same papers wearing the fills that stand on no lattice: circles of beads that slide to
+  // where they fit, then rays along the folds, then a lattice of dots over what is left.
+  docs.forEach((doc, i) => {
+    const worn = wearing(doc, [
+      decoration('rings', 'open', amountAt(i), 0),
+      decoration('rays', 'open', amountAt(i + 2), 0),
+      decoration('graded', 'open', amountAt(i + 4), 0, DECOR_LATTICES[i % DECOR_LATTICES.length]),
+    ]);
+    const { papers } = replayDocument(worn);
+    out[`filled:${i}`] = papers
       .slice(doc.cuts.length + 1)
       .map(paperHash)
       .join(',');

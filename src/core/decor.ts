@@ -47,6 +47,11 @@
 //   of the rim is the one exception: it has a bite on each fold, half of it in the wedge, so no
 //   sliver of rim is left standing on a fold between a bite and its mirror image. Units are
 //   judged in that order, and one that fails a guard is left out without moving the others.
+// - Rings of beads and Rays, the two fills that stand on no lattice. A circle of beads is wanted
+//   at each distance of `DECOR.rings.at` in turn and slides from there a step at a time, inward
+//   first, to the first place where enough of its beads fit; across the wedge it holds a whole
+//   number of pitches with half a gap at each fold. A ray's dots stand a spacing apart from the
+//   center out, on both fold lines together or on neither.
 // - A fill's lattice. Rows run square to fold B, a row gap apart from the centre out, each from
 //   fold B to fold A. Row k holds a whole number of half steps, the nearest to its length, and
 //   its dots stand every second half step: from fold B itself when k is even, from half a step
@@ -63,14 +68,9 @@
 //   cut. So on a paper with a great length of edge such a border is the same thin row at every
 //   amount, and it is refused only when the widest of those is still too much.
 // - Edge treatments other than Scallops. Units stand along the rim as a row's units do, with
-//   half a unit's room at each fold, so the units of a row that tiles (Pinking, Waves, Picots,
-//   Deckle) meet their mirror images on the fold line and a tooth, a crest or a knob stands
-//   there. A unit is a fixed outline laid on the rim by the direction from one of its ends to the
+//   half a unit's room at each fold, so the units of a row that tiles (Pinking, Picots) meet
+//   their mirror images on the fold line and a tooth or a knob stands there. A unit is a fixed outline laid on the rim by the direction from one of its ends to the
 //   other, and a tiling unit is as wide as its share of the stretch.
-// - One seed. Deckle's depths are drawn from whole-number arithmetic on a seed, the stretch's
-//   place in the list and the unit's place in the stretch. The seed is stirred from the paper's
-//   own grid points, whatever order they come in, so the paper a decoration is asked of decides
-//   it and a replay draws the same edge. No other style draws a number.
 // - Borders of small outlines (every border after Beads and Echo). A unit is a fixed outline,
 //   u along the line and v toward the edge the line follows, laid at its place on the contour
 //   by the direction from the contour's point half the unit's length before the place to the one
@@ -232,12 +232,6 @@ export interface DecorNumbers {
      */
     readonly corner: number;
   };
-  /** Waves: troughs with a sine's profile, crest to crest. */
-  readonly waves: {
-    readonly pitch: Curve;
-    /** Corners along one wave. */
-    readonly sides: number;
-  };
   /** Fringe: thin slits square to the rim. */
   readonly fringe: {
     readonly width: number;
@@ -253,16 +247,6 @@ export interface DecorNumbers {
     readonly space: Curve;
     /** As Pinking's: past this turn no knob is left standing on the corner. */
     readonly corner: number;
-  };
-  /** Deckle: the rim trimmed back unevenly, as torn paper. */
-  readonly deckle: {
-    /** From one drawn depth to the next but one, along the rim. */
-    readonly pitch: Curve;
-    /** The shallowest trim, as a share of the depth. */
-    readonly least: number;
-    /** What the paper's points, a stretch's number and a unit's number are stirred with. */
-    readonly seed: number;
-    readonly stir: readonly [number, number, number];
   };
   /** What the borders made of small outlines share. */
   readonly row: {
@@ -306,13 +290,6 @@ export interface DecorNumbers {
     readonly wide: number;
     readonly gap: Curve;
   };
-  /** Diamonds: lozenges point to point along the line. */
-  readonly diamonds: {
-    readonly long: Curve;
-    /** A lozenge's width as a share of its length. */
-    readonly wide: number;
-    readonly gap: Curve;
-  };
   /** Leaves: pointed leaves leaning along the line, to its two sides in turn. */
   readonly leaves: {
     /** Corners along each side of a leaf. */
@@ -330,15 +307,6 @@ export interface DecorNumbers {
     /** A slit's length, across the line. */
     readonly long: Curve;
     readonly rung: Curve;
-  };
-  /** Chevrons: small V's pointing along the line. */
-  readonly chevrons: {
-    /** From one arm's end to the other's, across the line. */
-    readonly wide: Curve;
-    /** How far the point runs ahead of the arms' ends, and the stroke along the line, as shares of the width. */
-    readonly run: number;
-    readonly thick: number;
-    readonly gap: Curve;
   };
   /** A row of a stamp: any stamp's outline as the unit. */
   readonly stamps: {
@@ -396,6 +364,30 @@ export interface DecorNumbers {
      */
     readonly inside: number;
   };
+  /** Rings of beads: round holes on circles about the center. */
+  readonly rings: {
+    readonly sides: number;
+    readonly radius: Curve;
+    /** Paper between two beads, along the circle. */
+    readonly gap: Curve;
+    /** Where the circles are wanted, as distances from the center, in the order they are taken. */
+    readonly at: readonly number[];
+    /** A circle is tried this far to either side of where it is wanted, a `step` at a time. */
+    readonly slide: number;
+    readonly step: number;
+    /** A circle is cut when at least this share of its places can hold a bead. */
+    readonly whole: number;
+  };
+  /** Rays: graded dots along both fold lines and up the middle of the wedge. */
+  readonly rays: {
+    readonly sides: number;
+    /** From one dot to the next, along a ray. */
+    readonly spacing: Curve;
+    /** A dot's full radius. */
+    readonly radius: Curve;
+    /** The middle line is laid only on a sheet folded into this many wedges or fewer. */
+    readonly middle: number;
+  };
 }
 
 export const DECOR: DecorNumbers = {
@@ -428,15 +420,8 @@ export const DECOR: DecorNumbers = {
   },
   edge: { over: 0.004, probe: 0.0005, speck: 1e-6, shrinks: [0.5, 0.45, 0.4] },
   pinking: { pitch: [0.08, 0.04], corner: 0.9 },
-  waves: { pitch: [0.1, 0.05], sides: 16 },
   fringe: { width: 0.006, pitch: [0.04, 0.02] },
   picots: { sides: 24, knob: 2 / 3, space: [0.05, 0.016], corner: 0.6 },
-  deckle: {
-    pitch: [0.05, 0.024],
-    least: 0.3,
-    seed: 0x5eed1e,
-    stir: [0x9e3779b1, 0x85ebca6b, 0x6d2b79f5],
-  },
   row: { spare: 0.0001, probe: 0.004, beside: 0.001, thin: [1.5, 2, 3, 4, 6, 8] },
   eyelets: {
     sides: 14,
@@ -447,10 +432,8 @@ export const DECOR: DecorNumbers = {
   },
   stitches: { width: 0.007, dash: [0.018, 0.034], gap: [0.026, 0.013] },
   teardrops: { sides: 20, long: [0.02, 0.035], wide: 0.38, gap: [0.03, 0.013] },
-  diamonds: { long: [0.022, 0.036], wide: 0.6, gap: [0.024, 0.013] },
   leaves: { sides: 8, long: [0.022, 0.034], bulge: 0.24, lean: [1, 16], gap: [0.016, 0.012] },
   ladder: { width: 0.006, long: [0.016, 0.028], rung: [0.022, 0.013] },
-  chevrons: { wide: [0.018, 0.032], run: 0.5, thick: 0.3, gap: [0.022, 0.013] },
   stamps: { size: [0.02, 0.035], gap: [0.026, 0.013], fine: 65536 },
   echo: {
     width: 0.006,
@@ -475,6 +458,16 @@ export const DECOR: DecorNumbers = {
     span: 0.04,
     inside: 0.5,
   },
+  rings: {
+    sides: 14,
+    radius: [0.006, 0.013],
+    gap: [0.034, 0.016],
+    at: [0.5, 0.32, 0.68],
+    slide: 0.08,
+    step: 0.02,
+    whole: 0.6,
+  },
+  rays: { sides: 14, spacing: [0.065, 0.045], radius: [0.006, 0.012], middle: 8 },
 };
 
 /**
@@ -487,18 +480,16 @@ export const DECOR_STYLES = [
   'echo',
   'graded',
   'pinking',
-  'waves',
   'fringe',
   'picots',
-  'deckle',
   'eyelets',
   'stitches',
   'teardrops',
-  'diamonds',
   'leaves',
   'ladder',
-  'chevrons',
   'stamps',
+  'rings',
+  'rays',
 ] as const;
 export type DecorStyle = (typeof DECOR_STYLES)[number];
 
@@ -517,6 +508,9 @@ const BORDER = {
   depth: [0.03, 0.09, 0.05],
   amount: 0.5,
 } as const;
+
+/** What a fill may be asked for: the open paper, and no depth. */
+const FILL = { shelf: 'fills', places: ['open'], depth: [0, 0, 0], amount: 0.5 } as const;
 
 /** What each style may be asked for: where it goes, its depths (least, greatest, usual), its usual amount. */
 export const DECOR_STYLE: Record<
@@ -543,18 +537,16 @@ export const DECOR_STYLE: Record<
   },
   graded: { shelf: 'fills', places: ['open'], depth: [0, 0, 0], amount: 0.5 },
   pinking: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.03], amount: 0.5 },
-  waves: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.03], amount: 0.5 },
   fringe: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.04], amount: 0.5 },
   picots: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
-  deckle: { shelf: 'edges', places: ['rim'], depth: [0.02, 0.06, 0.025], amount: 0.5 },
   eyelets: BORDER,
   stitches: BORDER,
   teardrops: BORDER,
-  diamonds: BORDER,
   leaves: BORDER,
   ladder: BORDER,
-  chevrons: BORDER,
   stamps: BORDER,
+  rings: FILL,
+  rays: FILL,
 };
 
 /** True for the style whose unit is a stamp: only such a style's source names one. */
@@ -1584,7 +1576,7 @@ function bites(job: Job, r: number, amount: number): Row {
 }
 
 /** The edge treatments made of units laid along the rim: every one but Scallops. */
-type Trim = 'pinking' | 'waves' | 'fringe' | 'picots' | 'deckle';
+type Trim = 'pinking' | 'fringe' | 'picots';
 
 /** A unit's outline as it stands on the rim: u along it, v into the paper, in paper units. */
 type Outline = (readonly [number, number])[];
@@ -1597,18 +1589,6 @@ function notch(half: number, depth: number, over: number): Outline {
     [wide, -over],
     [0, depth],
   ];
-}
-
-/** A trough with a sine's profile: nothing at its two ends, the depth at its middle. */
-function trough(half: number, depth: number, over: number, numbers: DecorNumbers): Outline {
-  const { sides } = numbers.waves;
-  const out: Outline = [
-    [-half, -over],
-    [half, -over],
-  ];
-  for (let j = 0; j <= sides; j++)
-    out.push([half - (2 * half * j) / sides, (depth * (1 - turn(j, sides, numbers)[0])) / 2]);
-  return out;
 }
 
 /** A slit square to the rim. */
@@ -1644,35 +1624,6 @@ function between(half: number, depth: number, over: number, numbers: DecorNumber
     ...arc.map(([u, v]): [number, number] => [half - u, v]),
     ...arc.toReversed().map(([u, v]): [number, number] => [u - half, v]),
   ];
-}
-
-/** A stretch of torn edge: the depths drawn for its two ends and its middle, straight between. */
-function torn(half: number, over: number, left: number, middle: number, right: number): Outline {
-  return [
-    [-half, -over],
-    [half, -over],
-    [half, right],
-    [0, middle],
-    [-half, left],
-  ];
-}
-
-/** Two whole numbers stirred into a seed: whole-number arithmetic, alike in every engine. */
-function stirred(seed: number, a: number, b: number, numbers: DecorNumbers): number {
-  const [m1, m2, m3] = numbers.deckle.stir;
-  let t = (seed ^ Math.imul(a + 1, m1) ^ Math.imul(b + 1, m2)) >>> 0;
-  t = (t + m3) >>> 0;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return (t ^ (t >>> 14)) >>> 0;
-}
-
-/** A seed from a paper's grid points, the same whatever order its rings and points come in. */
-function seedOf(paper: Region, numbers: DecorNumbers): number {
-  let sum = numbers.deckle.seed >>> 0;
-  for (const ring of paper)
-    for (const p of ring) sum = (sum + stirred(numbers.deckle.seed, p.x, p.y, numbers)) >>> 0;
-  return sum;
 }
 
 /**
@@ -1735,8 +1686,7 @@ function farFrom(region: Region, x: number, y: number): number {
 }
 
 /**
- * An edge treatment made of units along the rim: Pinking, Waves, Fringe, Picots or Deckle at one
- * depth. Each unit is an outline laid on the rim where the rim is one plain run of edge within
+ * An edge treatment made of units along the rim: Pinking, Fringe or Picots at one depth. Each unit is an outline laid on the rim where the rim is one plain run of edge within
  * the unit's reach and a bridge, with paper behind it: clear of every window, no other stretch
  * of rim near, not on the tip of a point. A unit stands a bridge clear of every other unit in
  * every wedge. Units that tile are let touch the next one along, and across a fold their own
@@ -1756,25 +1706,16 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
   const pitch =
     style === 'pinking'
       ? curve(numbers.pinking.pitch, amount, numbers)
-      : style === 'waves'
-        ? curve(numbers.waves.pitch, amount, numbers)
-        : style === 'fringe'
-          ? curve(numbers.fringe.pitch, amount, numbers)
-          : style === 'picots'
-            ? rounded(2 * depth * numbers.picots.knob, numbers) +
-              curve(numbers.picots.space, amount, numbers)
-            : curve(numbers.deckle.pitch, amount, numbers);
+      : style === 'fringe'
+        ? curve(numbers.fringe.pitch, amount, numbers)
+        : rounded(2 * depth * numbers.picots.knob, numbers) +
+          curve(numbers.picots.space, amount, numbers);
   // No unit reaches farther from its place on the rim than this: a fitted unit is under two
   // pitches wide.
   const farthest = pitch + depth + over;
   const outside = grownOf(job.edges, 'rim', skin, numbers, farthest + numbers.bridge + skin);
   const windows = around(plan, job.edges.windows, farthest + numbers.bridge, numbers);
   const images = Array.from({ length: plan.layers }, (_, k) => image(plan, k, numbers));
-  const seed = style === 'deckle' ? seedOf(job.paper, numbers) : 0;
-  const drawn = (l: number, k: number): number =>
-    depth *
-    (numbers.deckle.least +
-      ((1 - numbers.deckle.least) * stirred(seed, l, k, numbers)) / 4294967296);
   // Every unit taken, in every wedge of the open sheet, with its stretch, its place in it and
   // whether it is the unit itself or one of its mirror images.
   const taken: { unit: Unit; l: number; i: number; self: boolean }[] = [];
@@ -1847,17 +1788,12 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
           if (sharp(tx, ty, -ox, -oy)) continue;
         }
       }
-      const next = line.closed ? (i + 1) % count : i + 1;
       const outline =
         style === 'pinking'
           ? notch(half, depth, out)
-          : style === 'waves'
-            ? trough(half, depth, out, numbers)
-            : style === 'fringe'
-              ? slit(depth, out, numbers)
-              : style === 'picots'
-                ? between(half, depth, out, numbers)
-                : torn(half, out, drawn(l, 2 * i), drawn(l, 2 * i + 1), drawn(l, 2 * next));
+          : style === 'fringe'
+            ? slit(depth, out, numbers)
+            : between(half, depth, out, numbers);
       const place = (u: number, v: number): Vec2 => [x + u * tx + v * nx, y + u * ty + v * ny];
       const { at, r, reach } = covered(outline, place);
       // Farther than the outlines were gathered for: a share of rim that swells too far out.
@@ -1909,8 +1845,7 @@ function trimmed(job: Job, style: Trim, depth: number, amount: number): Row {
 // ------------------------------------------------------------------ borders of small outlines
 
 /** The borders whose units are small outlines laid along a contour: every one but Beads and Echo. */
-type Strung =
-  'eyelets' | 'stitches' | 'teardrops' | 'diamonds' | 'leaves' | 'ladder' | 'chevrons' | 'stamps';
+type Strung = 'eyelets' | 'stitches' | 'teardrops' | 'leaves' | 'ladder' | 'stamps';
 
 /** True for a border of small outlines. */
 const isStrung = (style: DecorStyle): style is Strung =>
@@ -1979,16 +1914,6 @@ function bar(along: number, across: number): Outline {
   ];
 }
 
-/** A lozenge, its long points on the line. */
-function lozenge(long: number, wide: number): Outline {
-  return [
-    [-long / 2, 0],
-    [0, -wide / 2],
-    [long / 2, 0],
-    [0, wide / 2],
-  ];
-}
-
 /** A drop: a point toward the edge, swelling to a round end away from it. */
 function drop(long: number, numbers: DecorNumbers): Outline {
   const { sides, wide } = numbers.teardrops;
@@ -2024,21 +1949,6 @@ function leafOf(long: number, side: number, numbers: DecorNumbers): Outline {
     u1 = Math.max(u1, u);
   }
   return leaning.map(([u, v]): [number, number] => [u - (u0 + u1) / 2, side * v]);
-}
-
-/** A V pointing along the line, its stroke `thick` along it. */
-function vee(wide: number, numbers: DecorNumbers): Outline {
-  const run = wide * numbers.chevrons.run;
-  const thick = wide * numbers.chevrons.thick;
-  const tip = (run + thick) / 2;
-  return [
-    [tip - run, wide / 2],
-    [tip - run - thick, wide / 2],
-    [tip - thick, 0],
-    [tip - run - thick, -wide / 2],
-    [tip - run, -wide / 2],
-    [tip, 0],
-  ];
 }
 
 /** A stamp's outline at a size, its top toward the edge, from its unit square on a fine grid. */
@@ -2251,12 +2161,6 @@ function border(
       const pitch = 2 * spanOf(one).half + curve(numbers.teardrops.gap, amount, numbers);
       return strung(job, where, depth, pitch, spread, () => one, true);
     }
-    case 'diamonds': {
-      const long = curve(numbers.diamonds.long, amount, numbers);
-      const one = lozenge(long, long * numbers.diamonds.wide);
-      const pitch = long + curve(numbers.diamonds.gap, amount, numbers);
-      return strung(job, where, depth, pitch, spread, () => one, false);
-    }
     case 'leaves': {
       const long = curve(numbers.leaves.long, amount, numbers);
       const out = leafOf(long, 1, numbers);
@@ -2267,11 +2171,6 @@ function border(
     case 'ladder': {
       const one = bar(numbers.ladder.width, curve(numbers.ladder.long, amount, numbers));
       const pitch = numbers.ladder.width + curve(numbers.ladder.rung, amount, numbers);
-      return strung(job, where, depth, pitch, spread, () => one, false);
-    }
-    case 'chevrons': {
-      const one = vee(curve(numbers.chevrons.wide, amount, numbers), numbers);
-      const pitch = 2 * spanOf(one).half + curve(numbers.chevrons.gap, amount, numbers);
       return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'stamps': {
@@ -2291,25 +2190,15 @@ export const DECOR_LATTICES = ['honeycomb', 'dots'] as const;
 export type FillLattice = (typeof DECOR_LATTICES)[number];
 
 /** True for a style that stands on a lattice: only such a style's source names one. */
-export const takesLattice = (style: DecorStyle): boolean => DECOR_STYLE[style].shelf === 'fills';
+export const takesLattice = (style: DecorStyle): boolean => style === 'graded';
 
 /**
- * Graded fill: dots on a lattice over the open paper, small beside the true edges and full size
- * where the paper is most open. The lattice belongs to the sheet and has both fold lines as
- * mirror lines (the header says how it is laid), so it runs on across every fold of the open
- * flake. A dot whose place is on a fold line is cut there whole, half in this wedge; every other
- * dot stands clear of the folds.
+ * How far a point of the wedge stands from the nearest true edge, in paper units, told apart up
+ * to `reach` and no farther: the true edges within that of the wedge, as plain line segments.
  */
-function graded(job: Job, amount: number, lattice: FillLattice): Row {
-  const { plan, numbers } = job;
-  const { sides, least, margin, full, span, inside } = numbers.graded;
-  const spacing = curve(numbers.graded.spacing, amount, numbers);
-  const radius = curve(numbers.graded.radius, amount, numbers);
-  const [rowShare, alongShare] = numbers.graded.lattices[lattice];
-  const rowGap = spacing * rowShare;
-  // The true edges within reach of the grading, as plain line segments.
-  const near = around(plan, job.voids, full, numbers);
-  const distance = (x: number, y: number): number => {
+function openness(job: Job, reach: number): (x: number, y: number) => number {
+  const near = around(job.plan, job.voids, reach, job.numbers);
+  return (x, y) => {
     const gx = x * GRID;
     const gy = y * GRID;
     let best = Infinity;
@@ -2326,8 +2215,25 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
         best = Math.min(best, dx * dx + dy * dy);
       }
     }
-    return Math.min(full, Math.sqrt(best) / GRID);
+    return Math.min(reach, Math.sqrt(best) / GRID);
   };
+}
+
+/**
+ * Graded fill: dots on a lattice over the open paper, small beside the true edges and full size
+ * where the paper is most open. The lattice belongs to the sheet and has both fold lines as
+ * mirror lines (the header says how it is laid), so it runs on across every fold of the open
+ * flake. A dot whose place is on a fold line is cut there whole, half in this wedge; every other
+ * dot stands clear of the folds.
+ */
+function graded(job: Job, amount: number, lattice: FillLattice): Row {
+  const { numbers } = job;
+  const { sides, least, margin, full, span, inside } = numbers.graded;
+  const spacing = curve(numbers.graded.spacing, amount, numbers);
+  const radius = curve(numbers.graded.radius, amount, numbers);
+  const [rowShare, alongShare] = numbers.graded.lattices[lattice];
+  const rowGap = spacing * rowShare;
+  const distance = openness(job, full);
   const spots: { x: number; y: number; open: number; a: boolean; b: boolean }[] = [];
   let widest = 0;
   const spot = (px: number, py: number, a: boolean, b: boolean): void => {
@@ -2385,6 +2291,154 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
     taken.push(unit);
     row.removal.push(roundHole(at.x, at.y, r, sides, numbers));
     row.kept++;
+  }
+  return row;
+}
+
+/**
+ * Rings of beads: round holes on circles about the center, one to three of them by the amount.
+ * Each circle is wanted at a distance of its own and tried there first, then a step nearer the
+ * center, a step farther out, and so on as far as the slide; the first try where enough of its
+ * places can hold a bead is cut. Across the wedge a circle has half a gap at each fold, so the
+ * beads run on evenly round the open flake.
+ */
+function beadRings(job: Job, amount: number): Row {
+  const { plan, numbers } = job;
+  const { sides, at, slide, step, whole } = numbers.rings;
+  const radius = curve(numbers.rings.radius, amount, numbers);
+  const pitch = 2 * radius + curve(numbers.rings.gap, amount, numbers);
+  const count = Math.min(at.length, 1 + Math.floor(amount * at.length));
+  const need = radius + numbers.bridge;
+  const distance = openness(job, 2 * need);
+  const tries = Math.floor(steps(slide, numbers) / steps(step, numbers));
+  const taken: Unit[] = [];
+  const row: Row = { removal: [], placed: 0, kept: 0 };
+  /** The beads a circle of this size can hold, and how many places it has where it was asked. */
+  const circle = (size: number): { units: Unit[]; asked: number } => {
+    // The wedge's share of the circle: one part in `layers` of the whole way round.
+    const arc = (size * 2 * Math.PI) / plan.layers;
+    const fit = Math.floor(steps(arc, numbers) / steps(pitch, numbers));
+    const units: Unit[] = [];
+    let asked = 0;
+    for (let i = 0; i < fit; i++) {
+      const [c, s] = turn(2 * i + 1, 2 * fit * plan.layers, numbers);
+      const x = rounded(size * c, numbers);
+      const y = rounded(size * s, numbers);
+      if (!job.here(x, y)) continue;
+      asked++;
+      if (!containsPoint(job.paper, [x, y]) || distance(x, y) < need) continue;
+      if (!clearOfFolds(job, x, y, radius)) continue;
+      const unit = unitOf([x, y], radius);
+      if (apart(taken, unit, numbers.bridge)) units.push(unit);
+    }
+    return { units, asked };
+  };
+  for (let k = 0; k < count; k++) {
+    for (let t = 0; t <= 2 * tries; t++) {
+      // Where it is wanted, then a step in, a step out, two steps in, and so on.
+      const off = t % 2 === 1 ? -(t + 1) / 2 : t / 2;
+      const size = rounded(at[k]! + off * step, numbers);
+      const { units, asked } = circle(size);
+      if (asked === 0 || units.length < whole * asked) continue;
+      row.placed += asked;
+      row.kept += units.length;
+      for (const unit of units) {
+        taken.push(unit);
+        row.removal.push(roundHole(unit.at[0]!, unit.at[1]!, radius, sides, numbers));
+      }
+      break;
+    }
+  }
+  return row;
+}
+
+/**
+ * Rays: dots along both fold lines, and up the middle of the wedge where the wedges are few and
+ * wide (`DECOR.rays.middle`), a spacing apart from the center out, graded as a Graded fill's are. A dot on a fold line is cut whole, half of it in
+ * this wedge. At one distance the two fold lines have a dot each or neither, so every ray of the
+ * open flake begins as far out as its neighbors; the middle line's dot is cut where it then
+ * stands clear of both.
+ */
+function rays(job: Job, amount: number): Row {
+  const { numbers } = job;
+  const { least, margin, full, span, inside } = numbers.graded;
+  const { sides } = numbers.rays;
+  const spacing = curve(numbers.rays.spacing, amount, numbers);
+  const radius = curve(numbers.rays.radius, amount, numbers);
+  const distance = openness(job, full);
+  interface Spot {
+    x: number;
+    y: number;
+    open: number;
+  }
+  let widest = 0;
+  let placed = 0;
+  /** A place and how open it is; none where it was not asked for, is off the paper or by an edge. */
+  const spot = (px: number, py: number, inX: number, inY: number): Spot | undefined => {
+    const x = rounded(px, numbers);
+    const y = rounded(py, numbers);
+    if (!job.here(x, y)) return undefined;
+    placed++;
+    // A place on a fold line is asked about a step inside the wedge, where the answer is plain.
+    const step = margin * inside;
+    if (!containsPoint(job.paper, [x + inX * step, y + inY * step])) return undefined;
+    const open = distance(x, y);
+    if (open < margin) return undefined;
+    widest = Math.max(widest, open);
+    return { x, y, open };
+  };
+  const count = Math.floor(numbers.graded.rows / spacing);
+  const sets: (readonly [Spot | undefined, Spot | undefined, Spot | undefined])[] = [];
+  for (let k = 1; k <= count; k++) {
+    const reach = k * spacing;
+    sets.push([
+      spot(reach, 0, 0, 1),
+      spot(reach * job.cos, reach * job.sin, job.sin, -job.cos),
+      job.plan.layers <= numbers.rays.middle
+        ? spot(reach * job.fold.halfCos, reach * job.fold.halfSin, 0, 0)
+        : undefined,
+    ]);
+  }
+  const top = Math.max(margin + span, widest);
+  const sized = (at: Spot | undefined): number | undefined => {
+    if (!at) return undefined;
+    const t = Math.min(1, (at.open - margin) / (top - margin));
+    const r = rounded(radius * (least + (1 - least) * t), numbers);
+    return at.open >= r + numbers.bridge ? r : undefined;
+  };
+  const taken: Unit[] = [];
+  const row: Row = { removal: [], placed, kept: 0 };
+  const cut = (at: Spot, r: number): void => {
+    taken.push(unitOf([at.x, at.y], r));
+    row.removal.push(roundHole(at.x, at.y, r, sides, numbers));
+    row.kept++;
+  };
+  for (const [onA, onB, mid] of sets) {
+    const ra = sized(onA);
+    const rb = sized(onB);
+    const half = numbers.bridge / 2;
+    // A dot on one fold line stands clear of the other, and of the dot there.
+    const a = onA && ra !== undefined && fromFoldB(job, onA.x, onA.y) >= ra + half;
+    const b = onB && rb !== undefined && onB.y >= rb + half;
+    const both =
+      a &&
+      b &&
+      hypot(onA.x - onB.x, onA.y - onB.y) >= ra + rb + numbers.bridge &&
+      apart(taken, unitOf([onA.x, onA.y], ra), numbers.bridge) &&
+      apart(taken, unitOf([onB.x, onB.y], rb), numbers.bridge);
+    // Where a fold line has no place at all (it is cut away there), the other is on its own.
+    const lone = (at: Spot | undefined, r: number | undefined, ok: boolean | undefined): boolean =>
+      !!at && r !== undefined && !!ok && apart(taken, unitOf([at.x, at.y], r), numbers.bridge);
+    if (both) {
+      cut(onA, ra);
+      cut(onB, rb);
+    } else if (!onB && lone(onA, ra, a)) cut(onA!, ra!);
+    else if (!onA && lone(onB, rb, b)) cut(onB!, rb!);
+    const rm = sized(mid);
+    if (mid && rm !== undefined && clearOfFolds(job, mid.x, mid.y, rm)) {
+      const unit = unitOf([mid.x, mid.y], rm);
+      if (apart(taken, unit, numbers.bridge)) cut(mid, rm);
+    }
   }
   return row;
 }
@@ -2508,17 +2562,21 @@ export function decorate(
               ? bites(job, depth, amount)
               : spec.style === 'graded'
                 ? graded(job, amount, lattice)
-                : style.shelf === 'edges'
-                  ? trimmed(job, spec.style as Trim, depth, amount)
-                  : border(
-                      job,
-                      spec.style as Strung,
-                      spec.where as Where,
-                      depth,
-                      amount,
-                      stamp,
-                      wider > 0 ? thin[wider - 1]! : 1,
-                    );
+                : spec.style === 'rings'
+                  ? beadRings(job, amount)
+                  : spec.style === 'rays'
+                    ? rays(job, amount)
+                    : style.shelf === 'edges'
+                      ? trimmed(job, spec.style as Trim, depth, amount)
+                      : border(
+                          job,
+                          spec.style as Strung,
+                          spec.where as Where,
+                          depth,
+                          amount,
+                          stamp,
+                          wider > 0 ? thin[wider - 1]! : 1,
+                        );
       if (row.kept === 0) break;
       const took = taken(row.removal);
       let over = took > most;

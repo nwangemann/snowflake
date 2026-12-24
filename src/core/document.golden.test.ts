@@ -173,6 +173,42 @@ const GOLDEN: Record<string, Golden> = {
     name: 'Mitten Compass',
     number: 55784,
   },
+  pinked6: {
+    area: 0.876879330112,
+    rings: 47,
+    points: 401,
+    hash: '900cc338',
+    id: '469ee0a-2fac2d70-31',
+    name: 'Hearth Mirror',
+    number: 20975,
+  },
+  fringed5: {
+    area: 0.888435329751,
+    rings: 42,
+    points: 1094,
+    hash: 'e9bb181b',
+    id: 'e8e60582-22f5b7bc-35',
+    name: 'Lantern Sparrow',
+    number: 34566,
+  },
+  picots4: {
+    area: 0.834481929176,
+    rings: 74,
+    points: 2254,
+    hash: 'b88bd9ee',
+    id: 'f26af5dd-d0184247-47',
+    name: 'Pale Sparrow',
+    number: 85672,
+  },
+  rows12: {
+    area: 0.920777957856,
+    rings: 21,
+    points: 653,
+    hash: '60a627fe',
+    id: 'f5331707-2eceff59-35',
+    name: 'Wandering Ribbon',
+    number: 25575,
+  },
 };
 
 /** How near a replayed area must come to its golden share of the sheet. */
