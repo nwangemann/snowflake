@@ -1535,6 +1535,14 @@ button[data-quiet]:focus-visible {
     justify-items: center;
     gap: 4px;
   }
+
+  /* The sets have the first row to themselves. */
+  .card-try-tiles > .card-try-sets {
+    grid-column: 1 / -1;
+    padding: 0 0 4px;
+    margin: 0;
+    border: 0;
+  }
 }
 
 /* The points dial: its name, and at the end of the same line the button that keeps the order on
@@ -2226,8 +2234,10 @@ button[data-quiet]:focus-visible {
   border-radius: 8px;
 }
 
-/* The decorations picked for this sheet lead the tiles, set off from the shelf by a hairline. */
-.decor-picks {
+/* The sets lead the tiles, then the decorations picked for this sheet, each set off by a hairline. */
+.decor-sets,
+.decor-picks,
+.card-try-sets {
   display: flex;
   flex: none;
   gap: 4px;

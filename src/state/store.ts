@@ -43,12 +43,15 @@ import {
   hasWork,
   newHistory,
   redo,
+  redoSteps,
   tryCut,
   undo,
+  undoSteps,
   type History,
   type TriedCut,
 } from '../core/history.ts';
 import { DECOR_STYLE, type DecorStyle } from '../core/decor.ts';
+import { DECOR_SET, type DecorSetId } from '../core/decorSets.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
 import { PATTERN, type Motif } from '../core/patterns.ts';
@@ -191,6 +194,10 @@ export interface AppState {
   patternAngle: number;
   /** The decoration style that is armed: the one last chosen, none before the first. */
   decorStyle: DecorStyle | null;
+  /** The set of decorations that is armed; never one together with a style. */
+  decorSet: DecorSetId | null;
+  /** A set's Amount, 0 to 1, as last set. */
+  decorSetAmount: number;
   /** The shelf whose tiles show. */
   decorShelf: DecorShelf;
   /** True while a decoration is shown on the sheet, to keep or to drop. */
@@ -283,6 +290,8 @@ export interface AppState {
    * is, so the cut is not worked out again.
    */
   commitCut: (source: CutSource, tried?: TriedCut) => void;
+  /** Adds what was tried on the history as it is now, as it is: a set of decorations, one step. */
+  commitTried: (tried: TriedCut) => void;
   undo: () => void;
   redo: () => void;
   setStepping: (on: boolean) => void;
@@ -311,10 +320,11 @@ export interface AppState {
   showStep: (cuts: number | null) => void;
   /**
    * Shows the visitor's open flake with one more cut, a decoration to try, in place of any other
-   * view of it; null shows it without. Changes nothing that is saved. False when the cut takes
-   * nothing from this flake: what was on show stays.
+   * view of it; null shows it without. A set of decorations is handed in already tried on the work.
+   * Changes nothing that is saved. False when the cut takes nothing from this flake: what was on
+   * show stays.
    */
-  tryOn: (source: CutSource | null) => boolean;
+  tryOn: (cut: CutSource | TriedCut | null) => boolean;
   /**
    * Keep it: the decoration being tried becomes one more cut of the work, which Undo takes off
    * again. The flake stays open. One of this visit is the same flake: its record on the shelf
@@ -408,11 +418,13 @@ export interface AppState {
   setHistory: (history: History) => void;
   setTool: (tool: ToolId) => void;
   setStampId: (id: StampId) => void;
+  /** Arms a set of decorations, in place of a style. */
+  setDecorSet: (set: DecorSetId) => void;
   /** Arms a style and shows its shelf. */
   setDecorStyle: (style: DecorStyle) => void;
   setDecorShelf: (shelf: DecorShelf) => void;
   setDecorPending: (pending: boolean) => void;
-  /** Sets a slider's value for the armed style's shelf. */
+  /** Sets a slider's value for the armed style's shelf, or Amount for the armed set. */
   setDecorValue: (slider: 'amount' | 'depth', value: number) => void;
   setDecorDepthNow: (steps: number | null) => void;
   setDecorBrush: (on: boolean) => void;
@@ -519,6 +531,8 @@ export const useStore = create<AppState>()((set, get) => ({
   patternShape: 'circle',
   patternAngle: 0,
   decorStyle: null,
+  decorSet: null,
+  decorSetAmount: DECOR_SET.usual,
   decorShelf: 'borders',
   decorPending: false,
   decorAmount: NO_SHELF_VALUES,
@@ -552,7 +566,11 @@ export const useStore = create<AppState>()((set, get) => ({
   commitCut: (source, tried) => {
     if (get().mode !== 'cutting') return;
     const h = get().history;
-    set({ history: tried?.from === h ? tried.history : commit(h, source) });
+    get().commitTried(tried?.from === h ? tried : tryCut(h, source));
+  },
+  commitTried: (tried) => {
+    if (get().mode !== 'cutting' || tried.from !== get().history) return;
+    set({ history: tried.history });
     if (!get().introSeen) {
       set({ introSeen: true });
       mark(INTRO_SEEN_KEY);
@@ -602,15 +620,15 @@ export const useStore = create<AppState>()((set, get) => ({
     if (step === state.step) return;
     set(step === null ? { step } : { step, tried: null });
   },
-  tryOn: (source) => {
+  tryOn: (cut) => {
     const state = get();
     if (!dialOpen(state)) return false;
-    if (source === null) {
+    if (cut === null) {
       if (state.tried) set({ tried: null });
       return true;
     }
-    const tried = tryCut(state.history, source);
-    if (!tried.changed) return false;
+    const tried = 'history' in cut ? cut : tryCut(state.history, cut);
+    if (!tried.changed || tried.from !== state.history) return false;
     // An order still on its way does not take its place.
     dialRequest += 1;
     set({ variant: null, step: null, tried });
@@ -832,7 +850,9 @@ export const useStore = create<AppState>()((set, get) => ({
   setHistory: (history) => set({ history }),
   setTool: (tool) => set({ tool }),
   setStampId: (stampId) => set({ stampId }),
-  setDecorStyle: (decorStyle) => set({ decorStyle, decorShelf: DECOR_STYLE[decorStyle].shelf }),
+  setDecorSet: (decorSet) => set({ decorSet, decorStyle: null }),
+  setDecorStyle: (decorStyle) =>
+    set({ decorStyle, decorSet: null, decorShelf: DECOR_STYLE[decorStyle].shelf }),
   setDecorShelf: (decorShelf) => set({ decorShelf }),
   setDecorPending: (decorPending) => {
     if (get().decorPending !== decorPending) set({ decorPending });
@@ -844,7 +864,8 @@ export const useStore = create<AppState>()((set, get) => ({
     if (get().decorBrush !== decorBrush) set({ decorBrush });
   },
   setDecorValue: (slider, value) => {
-    const { decorStyle, decorAmount, decorDepth } = get();
+    const { decorStyle, decorSet, decorAmount, decorDepth } = get();
+    if (decorSet && slider === 'amount') set({ decorSetAmount: value });
     if (!decorStyle) return;
     const shelf = DECOR_STYLE[decorStyle].shelf;
     set(
@@ -994,13 +1015,14 @@ export const selectShownPaper = (s: AppState): Region => {
 };
 
 /**
- * How many steps Undo can take on this sheet: the visitor's own cuts. A starting shape is not one
- * of them, so Undo never turns a round or pointed sheet plain. Bringing the old paper back is one
+ * How many steps Undo can take on this sheet: the visitor's own cuts, a set of decorations put on
+ * with one press being one. A starting shape is not one of them, so Undo never turns a round or
+ * pointed sheet plain. Bringing the old paper back is one
  * step, whatever that sheet holds.
  */
 export const selectUndoSteps = (s: AppState): number =>
-  undoBringsBack(s) ? 1 : userCuts(s.history.doc);
-export const selectRedoSteps = (s: AppState): number => s.history.redo.length;
+  undoBringsBack(s) ? 1 : undoSteps(s.history);
+export const selectRedoSteps = (s: AppState): number => redoSteps(s.history);
 
 /**
  * The shape the next sheet starts in: the one picked while this sheet was on the table; failing

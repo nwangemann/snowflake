@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
-import { commit, hasWork, historyFromDocument, newHistory, redo, undo } from '../core/history.ts';
+import { dress, isDressed } from '../core/decorSets.ts';
+import {
+  changeBetween,
+  commit,
+  hasWork,
+  historyFromDocument,
+  newHistory,
+  redo,
+  undo,
+} from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { startingShape, userCuts } from '../core/shapes.ts';
-import { selectRedoSteps, selectUndoSteps, useStore } from './store.ts';
+import { selectRedoSteps, selectShownPaper, selectUndoSteps, useStore } from './store.ts';
 
 const s = () => useStore.getState();
 const doc = () => s().history.doc;
@@ -323,5 +332,117 @@ describe('Undo on a sheet with a starting shape', () => {
     const back = s().history;
     s().undo();
     expect(s().history).toBe(back);
+  });
+});
+
+/** Two cuts, the set, and one more cut. */
+const wear = (): number => {
+  s().commitCut(snip(0.2));
+  s().commitCut(snip(0.4));
+  const made = dress(s().history, 'lace');
+  expect(isDressed(made)).toBe(true);
+  s().commitTried(made);
+  s().commitCut(snip(0.6));
+  return made.parts;
+};
+
+describe('a set of decorations, put on with one press', () => {
+  beforeEach(() => {
+    useStore.setState(useStore.getInitialState(), true);
+    useStore.setState({ restored: true });
+    s().setHistory(newHistory(6, 'round'));
+  });
+
+  it('is one step of Undo and of Redo, and the counts say so', () => {
+    const parts = wear();
+    const all = doc();
+    const papers = s().history.papers;
+    expect(userCuts(all)).toBe(3 + parts);
+    expect(steps()).toBe(4);
+    s().undo();
+    expect([steps(), selectRedoSteps(s())]).toEqual([3, 1]);
+    s().undo();
+    expect(userCuts(doc())).toBe(2);
+    expect([steps(), selectRedoSteps(s())]).toEqual([2, 2]);
+    s().redo();
+    expect(userCuts(doc())).toBe(2 + parts);
+    expect([steps(), selectRedoSteps(s())]).toEqual([3, 1]);
+    s().redo();
+    expect(doc()).toEqual(all);
+    expect(s().history.papers).toEqual(papers);
+    expect([steps(), selectRedoSteps(s())]).toEqual([4, 0]);
+  });
+
+  it('is one beat of a held Undo, which still stops at the starting shape', () => {
+    wear();
+    let beats = 0;
+    while (steps() > 0) {
+      s().undo();
+      beats += 1;
+    }
+    expect(beats).toBe(4);
+    expect(startingShape(doc())).toBe('round');
+    expect(doc().cuts).toHaveLength(1);
+    const shaped = s().history;
+    s().undo();
+    expect(s().history).toBe(shaped);
+  });
+
+  it('is forgotten once a new cut takes the place of an undone one', () => {
+    wear();
+    s().undo();
+    s().undo();
+    for (const x of [0.5, 0.7, 0.8, 0.9]) s().commitCut(snip(x));
+    expect(steps()).toBe(6);
+    s().undo();
+    expect(userCuts(doc())).toBe(5);
+  });
+
+  it('comes apart into its parts when the paper is saved and read again', () => {
+    const parts = wear();
+    s().setHistory(historyFromDocument(doc()));
+    expect(steps()).toBe(3 + parts);
+    s().undo();
+    s().undo();
+    expect(userCuts(doc())).toBe(1 + parts);
+  });
+
+  it('is told to the stage as one change, both ways', () => {
+    s().commitCut(snip(0.2));
+    const before = s().history;
+    s().commitTried(dress(before, 'frost'));
+    const after = s().history;
+    expect(changeBetween(before, after)?.kind).toBe('cut');
+    expect(changeBetween(after, before)?.kind).toBe('undo');
+    expect(changeBetween(before, before)).toBeNull();
+  });
+
+  it('is a step of the open flake for each of its cuts, and one press once it is kept', () => {
+    s().commitCut(snip(0.2));
+    s().setMode('present');
+    const work = s().history;
+    const made = dress(work, 'night');
+    expect(s().tryOn(made)).toBe(true);
+    expect(s().history).toBe(work);
+    s().keepTried();
+    const cuts = userCuts(doc());
+    expect(cuts).toBe(1 + made.parts);
+    for (let cut = 1; cut < cuts; cut++) {
+      s().showStep(cut);
+      expect(s().step).toBe(cut);
+      expect(selectShownPaper(s())).toBe(s().history.papers[cut + 1]);
+    }
+    s().setMode('cutting');
+    expect(steps()).toBe(2);
+    s().undo();
+    expect(doc()).toEqual(work.doc);
+  });
+
+  it('is refused when it was tried on another paper', () => {
+    const made = dress(s().history, 'folk');
+    s().commitCut(snip(0.2));
+    const now = s().history;
+    s().commitTried(made);
+    expect(s().history).toBe(now);
   });
 });

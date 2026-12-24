@@ -17,6 +17,10 @@
 // paper leaves patches along its way and the decoration is kept to them; they are stored with
 // it. "For this one": the tool tries what `decorSuggest` would offer on the paper as it is and
 // hands back the first few that cut enough to be worth a tile.
+//
+// A set (`core/decorSets.ts`) is pending in the same way, all its parts at once, and is kept as
+// one step. Amount moves all of it, Depth and the brush are not for it, and the arrows go from
+// set to set.
 
 import {
   decorate,
@@ -27,6 +31,7 @@ import {
   type DecorStyle,
   type TrueEdges,
 } from '../../core/decor.ts';
+import { DECOR_SET_IDS, isDressed, type DecorSetId, type Dressed } from '../../core/decorSets.ts';
 import { QUANT, SOURCE_LIMITS, type CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
@@ -38,6 +43,7 @@ import { NO_INPUT, type ScreenPoint, type ToolInput } from '../input/pointerInpu
 import { actionsAt } from './actions.ts';
 import { DECORATE, PATTERNS } from './constants.ts';
 import type { DecorOverlay } from './decorOverlay.ts';
+import { dressed } from './decorSet.ts';
 import { steppedDepth } from './decorStack.ts';
 import {
   ownCuts,
@@ -57,6 +63,12 @@ export interface DecorateDeps {
   host: HTMLElement;
   history: () => History;
   commit: (source: CutSource, tried?: TriedCut) => void;
+  /** Commits a set that was tried, its parts one step. */
+  commitTried: (tried: TriedCut) => void;
+  /** Arms a set: the one a tile shows as chosen. */
+  setSet: (set: DecorSetId) => void;
+  /** The armed set, and the amount a set is asked at. */
+  set: () => { armed: DecorSetId | null; amount: number };
   /** Arms a style: the one a tile shows as chosen. */
   setStyle: (style: DecorStyle) => void;
   /** The armed style, and the first style of the shelf that shows. */
@@ -88,9 +100,11 @@ export interface Decorate extends Tool {
    * cut on this paper: nothing is then pending.
    */
   pick: (style: DecorStyle, at?: Suggestion) => boolean;
+  /** The same for a set. False when too little of it finds room on this paper. */
+  pickSet: (set: DecorSetId) => boolean;
   /**
    * Moves to the next style (1) or the one before (-1) that cuts anything on this paper, round
-   * the whole list, and shows it. False when no other style does.
+   * the whole list, and shows it; from a set, to the next set. False when no other one does.
    */
   step: (by: 1 | -1) => boolean;
   /**
@@ -132,8 +146,14 @@ const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButt
 export function createDecorate(deps: DecorateDeps): Decorate {
   const { port, overlay, host } = deps;
 
-  /** What is pending: what was asked, and the paper its holes were worked out on. */
-  let pending: { spec: DecorSpec; paper: Region } | null = null;
+  /**
+   * What is pending: what was asked, and the paper its holes were worked out on. A set keeps what
+   * it came to as well, until its amount moves.
+   */
+  let pending:
+    | { spec: DecorSpec; paper: Region }
+    | { set: DecorSetId; made: Dressed | null; paper: Region }
+    | null = null;
   /** The true edges of the paper last decorated, kept while that paper is the current one. */
   let kept: { paper: Region; edges: TrueEdges } | null = null;
   let frameRequest = 0;
@@ -286,6 +306,27 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     return true;
   };
 
+  /** The holes of a whole set, in the same way; true when enough of it finds room. */
+  const workSet = (set: DecorSetId, hold = false): boolean => {
+    const h = deps.history();
+    const before = performance.now();
+    const made = dressed(h, set, deps.set().amount);
+    slow = performance.now() - before > DECORATE.live.budgetMs;
+    if (!isDressed(made) && !hold) return false;
+    pending = { set, made, paper: currentPaper(h) };
+    overlay.set(made.removal);
+    place();
+    deps.setPending(true);
+    return true;
+  };
+
+  /** Arms a set and shows it, pending; false, and nothing pending, when it finds too little room. */
+  const showSet = (set: DecorSetId): boolean => {
+    clear();
+    deps.setSet(set);
+    return workSet(set);
+  };
+
   /**
    * What is pending is worked out again. A paper that changed under it lets it go if nothing is
    * left; a slider that moved keeps it, whatever it cuts.
@@ -296,7 +337,11 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     restTimer = undefined;
     if (!pending) return;
     const moved = pending.paper === currentPaper(deps.history());
-    if (!work(pending.spec, moved || patches.length > 0)) clear();
+    const holds =
+      'set' in pending
+        ? workSet(pending.set, moved)
+        : work(pending.spec, moved || patches.length > 0);
+    if (!holds) clear();
   };
 
   /** Arms a style and shows it, pending; false, and nothing pending, when it cuts nothing. */
@@ -329,6 +374,17 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   /** One cut with what is pending. `drop` lets a decoration that cuts nothing go without a shake. */
   const confirm = (drop: boolean): void => {
     if (!pending || dropTimer !== undefined) return;
+    if ('set' in pending) {
+      const h = deps.history();
+      const { set, made } = pending;
+      const out = made?.from === h ? made : dressed(h, set, deps.set().amount);
+      if (isDressed(out)) {
+        clear();
+        deps.commitTried(out);
+      } else if (drop) clear();
+      else shakeAndDrop();
+      return;
+    }
     const source: CutSource = { tool: 'decor', spec: pending.spec, keep: 0 };
     const out = tryCut(deps.history(), source);
     if (out.changed) {
@@ -357,6 +413,19 @@ export function createDecorate(deps: DecorateDeps): Decorate {
 
   const step = (by: 1 | -1): boolean => {
     if (dropTimer !== undefined) return false;
+    const from = deps.set().armed;
+    if (from) {
+      const count = DECOR_SET_IDS.length;
+      const here = DECOR_SET_IDS.indexOf(from);
+      for (let tried = 1; tried < count; tried++) {
+        const set = DECOR_SET_IDS[(here + by * tried + count) % count]!;
+        if (!workSet(set)) continue;
+        halt();
+        deps.setSet(set);
+        return true;
+      }
+      return false;
+    }
     const order = styleOrder();
     const { armed, first } = deps.style();
     // With no style armed yet, the first step forward lands on the first tile that shows.
@@ -408,7 +477,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
 
   /** The patches changed: the outlines follow at once, the holes on the next frame. */
   const repaint = (): void => {
-    if (!pending) return;
+    if (!pending || 'set' in pending) return;
     pending = { spec: brushed(pending.spec), paper: pending.paper };
     overlay.setPatches(patches);
     if (frameRequest === 0) frameRequest = requestAnimationFrame(rework);
@@ -443,9 +512,15 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       deps.onMiss?.();
       return false;
     },
+    pickSet: (set) => {
+      if (showSet(set)) return true;
+      deps.say(DECORATE.lines.nothing);
+      deps.onMiss?.();
+      return false;
+    },
     step,
     brush: (on) => {
-      deps.setBrush(on && pending !== null);
+      deps.setBrush(on && pending !== null && 'spec' in pending);
       last = null;
       if (!on && patches.length > 0) {
         patches = [];
@@ -491,15 +566,18 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     },
     adjust: (resting) => {
       if (!pending || dropTimer !== undefined) return;
-      const { where, stamp } = pending.spec;
-      pending = {
-        spec: brushed({
-          ...deps.spec(pending.spec.style, false),
-          where,
-          ...(stamp !== undefined ? { stamp } : {}),
-        }),
-        paper: pending.paper,
-      };
+      if ('set' in pending) pending = { ...pending, made: null };
+      else {
+        const { where, stamp } = pending.spec;
+        pending = {
+          spec: brushed({
+            ...deps.spec(pending.spec.style, false),
+            where,
+            ...(stamp !== undefined ? { stamp } : {}),
+          }),
+          paper: pending.paper,
+        };
+      }
       if (slow && !resting) {
         overlay.stale(true);
         clearTimeout(restTimer);

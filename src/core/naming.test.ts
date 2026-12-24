@@ -58,6 +58,11 @@ const PINNED: Record<string, readonly [id: string, number: number, first: number
     fringed5: ['e8e60582-22f5b7bc-35', 34566, 0, 9],
     picots4: ['f26af5dd-d0184247-47', 85672, 0, 2],
     rows12: ['f5331707-2eceff59-35', 25575, 2, 2],
+    lace6: ['d024a960-d76a204e-24', 92667, 1, 6],
+    frost5: ['a7d1dda9-8f2c97f7-24', 88396, 1, 2],
+    folk8: ['df9fe1b5-cdfcad4f-20', 23279, 1, 2],
+    night4: ['375dcd29-ad3b05d7-27', 55551, 1, 7],
+    garden12: ['fab2092f-3a316279-27', 24765, 2, 7],
   };
 
 describe('naming', () => {

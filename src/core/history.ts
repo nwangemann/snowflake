@@ -9,6 +9,10 @@
 // it did, so a tool can check it, commit it and drop its pieces from the same result. The
 // pieces a cut let fall are remembered beside the paper it made (`fallenOfLast` reads them
 // back), so the scraps never need the cut run again.
+//
+// Cuts made by one press (a set of decorations) are one step to take back or put back. Which cuts
+// those are is kept here, in `sets`, and nowhere else: the document holds them as the ordinary
+// cuts they are, so a paper that was saved and read again takes them back one at a time.
 
 import {
   quantise,
@@ -28,7 +32,16 @@ export interface History {
   papers: Region[];
   /** Undone cuts, the next one to redo last. */
   redo: CutSource[];
+  /**
+   * The runs of cuts made by one press, each from its first cut to the one after its last, counted
+   * along every cut there is: the ones made, then the undone ones in the order Redo puts them
+   * back. Undo and Redo only move along that line, so they leave this as it is. None when absent.
+   */
+  sets?: readonly CutRun[];
 }
+
+/** A run of cuts: the index of its first, and of the one after its last. */
+export type CutRun = readonly [from: number, to: number];
 
 /**
  * A fresh sheet folded to order `n`. One that starts round or pointed has that shape as its
@@ -79,6 +92,34 @@ export function hasWork(h: History): boolean {
   return !onlyShape;
 }
 
+/** How many cuts Undo takes off: one, or all of a run made by one press. */
+function undoRun(h: History): number {
+  const made = h.doc.cuts.length;
+  const run = h.sets?.find(([, to]) => to === made);
+  return run ? run[1] - run[0] : Math.min(1, made);
+}
+
+/** How many cuts Redo puts back: one, or all of a run taken off by one press. */
+function redoRun(h: History): number {
+  const made = h.doc.cuts.length;
+  const run = h.sets?.find(([from]) => from === made);
+  return run ? run[1] - run[0] : Math.min(1, h.redo.length);
+}
+
+/** Cuts from `from` to `to` that are a step with the cut before them, not one of their own. */
+const joinedOn = (h: History, from: number, to: number): number =>
+  (h.sets ?? []).reduce((n, [a, b]) => (a >= from && b <= to ? n + (b - a - 1) : n), 0);
+
+/** How many presses of Undo take off every cut of the visitor's own (a starting shape is none). */
+export const undoSteps = (h: History): number =>
+  userCuts(h.doc) - joinedOn(h, 0, h.doc.cuts.length);
+
+/** How many presses of Redo put back every undone cut. */
+export const redoSteps = (h: History): number => {
+  const made = h.doc.cuts.length;
+  return h.redo.length - joinedOn(h, made, made + h.redo.length);
+};
+
 /** The pieces each cut let fall, keyed by the paper it made (a paper is never shared). */
 const fallenBy = new WeakMap<Region, Region[]>();
 
@@ -88,6 +129,8 @@ export interface TriedCut {
   from: History;
   /** `from` with the cut added (quantised) and redo cleared. */
   history: History;
+  /** What the cut takes away, as it was worked out: the holes of a decoration, a scissors line's gap. */
+  removal: Region;
   /** False when the cut removed nothing (a slit, or a stroke that missed). */
   changed: boolean;
   /** How many pieces could have been kept; "keep the other piece" needs at least 2. */
@@ -99,7 +142,10 @@ export interface TriedCut {
 function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
   const q = quantise(source);
   const before = currentPaper(h);
-  const out = applyCut(h.plan, before, removalOf(q, before, h.plan), { keep: q.keep });
+  // A new cut takes the place of the undone ones, and of the runs among them.
+  const sets = undone.length > 0 ? h.sets : h.sets?.filter(([, to]) => to <= h.doc.cuts.length);
+  const removal = removalOf(q, before, h.plan);
+  const out = applyCut(h.plan, before, removal, { keep: q.keep });
   if (out.paper !== before) fallenBy.set(out.paper, out.fallen);
   return {
     from: h,
@@ -108,7 +154,9 @@ function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
       plan: h.plan,
       papers: [...h.papers, out.paper],
       redo: undone,
+      ...(sets && sets.length > 0 ? { sets } : {}),
     },
+    removal,
     changed: out.changed,
     choices: out.choices,
     fallen: out.fallen,
@@ -128,43 +176,64 @@ export function commit(h: History, source: CutSource): History {
   return push(h, source, []).history;
 }
 
-/** Takes the last cut back; it can be redone. A history with no cuts is returned as it is. */
+/** The history with its cuts from `from` on made one step: one press takes them all off. */
+export function asOneStep(h: History, from: number): History {
+  const to = h.doc.cuts.length;
+  if (to - from < 2) return h;
+  const before = (h.sets ?? []).filter((run) => run[1] <= from);
+  return { ...h, sets: [...before, [from, to]] };
+}
+
+/**
+ * Takes the last cut back, or every cut of the last press where that made several; it can be
+ * redone. A history with no cuts is returned as it is.
+ */
 export function undo(h: History): History {
   if (!canUndo(h)) return h;
-  const cuts = h.doc.cuts.slice(0, -1);
+  const left = h.doc.cuts.length - undoRun(h);
   return {
-    doc: { ...h.doc, cuts },
-    plan: h.plan,
-    papers: h.papers.slice(0, cuts.length + 1),
-    redo: [...h.redo, h.doc.cuts[cuts.length]!],
+    ...h,
+    doc: { ...h.doc, cuts: h.doc.cuts.slice(0, left) },
+    papers: h.papers.slice(0, left + 1),
+    redo: [...h.redo, ...h.doc.cuts.slice(left).toReversed()],
   };
 }
 
-/** Puts the last undone cut back. A history with nothing to redo is returned as it is. */
+/** Puts back what the last Undo took off. A history with nothing to redo is returned as it is. */
 export function redo(h: History): History {
-  if (!canRedo(h)) return h;
-  return push(h, h.redo[h.redo.length - 1]!, h.redo.slice(0, -1)).history;
+  let back = h;
+  for (let left = redoRun(h); left > 0; left--)
+    back = push(back, back.redo.at(-1)!, back.redo.slice(0, -1)).history;
+  // The last of them leaves nothing to redo, which `push` reads as a new cut: the runs stand.
+  return h.sets && back !== h ? { ...back, sets: h.sets } : back;
 }
 
-/** The pieces the last cut let fall, as the full cut finds them (none for an empty history). */
-export function fallenOfLast(h: History): Region[] {
-  const last = h.doc.cuts[h.doc.cuts.length - 1];
+/** The pieces the cut at `at` let fall, as the full cut finds them. */
+function fallenAt(h: History, at: number): Region[] {
+  const last = h.doc.cuts[at];
   if (!last) return [];
-  const before = h.papers[h.doc.cuts.length - 1]!;
-  const after = h.papers[h.doc.cuts.length]!;
+  const before = h.papers[at]!;
+  const after = h.papers[at + 1]!;
   // A cut that changed nothing leaves the same paper, whose entry belongs to an earlier cut.
   const known = after === before ? undefined : fallenBy.get(after);
   if (known) return known;
   return applyCut(h.plan, before, removalOf(last, before, h.plan), { keep: last.keep }).fallen;
 }
 
-/** How one history became another when it was by a single cut: pieces to drop or to bring back. */
+/** The pieces the last cut let fall (none for an empty history). */
+export const fallenOfLast = (h: History): Region[] => fallenAt(h, h.doc.cuts.length - 1);
+
+/** The pieces every cut from `from` on let fall. */
+const fallenFrom = (h: History, from: number): Region[] =>
+  h.doc.cuts.slice(from).flatMap((_, i) => fallenAt(h, from + i));
+
+/** How one history became another when it was by a single step: pieces to drop or to bring back. */
 export type Change = { kind: 'cut' | 'undo'; pieces: Region[] };
 
 /**
  * Describes the step from `from` to `to` when it is one cut made (`cut`, including a redo and
- * a cut that replaces the last one) or one cut taken back (`undo`); null for anything else
- * (a new sheet, a restored document).
+ * a cut that replaces the last one) or one cut taken back (`undo`), or the same of a run of cuts
+ * that is one step; null for anything else (a new sheet, a restored document).
  */
 export function changeBetween(from: History, to: History): Change | null {
   // Histories that share no paper are different documents (a new sheet, a restored one).
@@ -178,6 +247,12 @@ export function changeBetween(from: History, to: History): Change | null {
   }
   if (a.length === shared + 1 && b.length === shared) {
     return { kind: 'undo', pieces: fallenOfLast(from) };
+  }
+  if (b.length > shared && a.length === shared && b.length - undoRun(to) === shared) {
+    return { kind: 'cut', pieces: fallenFrom(to, shared) };
+  }
+  if (a.length > shared && b.length === shared && a.length - undoRun(from) === shared) {
+    return { kind: 'undo', pieces: fallenFrom(from, shared) };
   }
   return null;
 }

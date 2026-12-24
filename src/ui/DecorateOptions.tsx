@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { DECOR_SET_IDS, type DecorSetId } from '../core/decorSets.ts';
 import type { DecorStyle } from '../core/decor.ts';
 import { useStore } from '../state/store.ts';
 import { DecorTile } from './DecorTile.tsx';
 import { shakeNo } from './missFrames.ts';
 import { Segmented } from './Segmented.tsx';
 import { tip } from './tips.ts';
-import { DECOR_SHELVES, DECORATE, PATTERNS, decorName } from './tools/constants.ts';
+import { DECOR_SHELVES, DECORATE, PATTERNS, decorName, setName } from './tools/constants.ts';
 import type { Decorate } from './tools/decorate.ts';
 import {
   loadPalette,
@@ -13,7 +14,8 @@ import {
   type PaletteOf,
   type Suggestion,
 } from './tools/decorSuggest.ts';
-import { rowStamp, shelfStyles } from './tools/decorTile.ts';
+import { useCrowdedSets, useSetPicture } from './decorSets.ts';
+import { rowStamp, shelfStyles, tilePicture } from './tools/decorTile.ts';
 import { swatchPath } from './tools/patternSwatch.ts';
 
 /** One style as a tile: a small true picture of a plain flake's edge wearing it. */
@@ -38,14 +40,54 @@ function StyleTile({
   return (
     <DecorTile
       ref={ref}
-      style={style}
-      stamp={stamp}
+      picture={tilePicture(style, stamp)}
       name={decorName(style)}
       pressed={armed}
       onPress={(tile) => {
         if (decorate && !decorate.pick(style)) shakeNo(tile);
       }}
     />
+  );
+}
+
+/** One set of decorations as a tile: a press shows all of it on the sheet at once. */
+function SetTile({
+  set,
+  crowded,
+  decorate,
+}: {
+  set: DecorSetId;
+  crowded: boolean;
+  decorate: Decorate | null;
+}) {
+  const armed = useStore((s) => s.decorSet === set);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (armed) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [armed]);
+  return (
+    <DecorTile
+      ref={ref}
+      picture={useSetPicture(set)}
+      name={setName(set)}
+      pressed={armed}
+      dimmed={crowded}
+      onPress={(tile) => {
+        if (decorate && !decorate.pickSet(set)) shakeNo(tile);
+      }}
+    />
+  );
+}
+
+/** The sets, leading the tiles; one there is no room for on the sheet as it is shows dimmed. */
+function Sets({ decorate }: { decorate: Decorate | null }) {
+  const crowded = useCrowdedSets(useStore((s) => s.history));
+  return (
+    <div className="decor-sets" role="group" aria-label={DECORATE.sets.label}>
+      {DECOR_SET_IDS.map((set) => (
+        <SetTile key={set} set={set} crowded={crowded.has(set)} decorate={decorate} />
+      ))}
+    </div>
   );
 }
 
@@ -62,8 +104,7 @@ function SuggestionTile({
   const name = suggestionName(pick);
   return (
     <DecorTile
-      style={pick.style}
-      stamp={pick.stamp}
+      picture={tilePicture(pick.style, pick.stamp)}
       name={name}
       label={`${DECORATE.suggest.label}: ${name}`}
       pick
@@ -80,7 +121,7 @@ function SuggestionTile({
 }
 
 /**
- * "For this one": the decorations picked for the sheet as it is, leading the tiles. They are
+ * "For this one": the decorations picked for the sheet as it is, before the shelf's own tiles. They are
  * picked again whenever the paper changes, and once more when the sheet's palette has arrived.
  */
 function Suggestions({
@@ -139,8 +180,8 @@ function PatchTile() {
 }
 
 /**
- * The Decorate tool's options: the three shelves as a switch, then the decorations picked for
- * this sheet and the tiles of the shelf that shows, the patterns' tile last among the fills. A press on a style shows it on the whole sheet
+ * The Decorate tool's options: the three shelves as a switch, then the sets, the decorations
+ * picked for this sheet and the tiles of the shelf that shows, the patterns' tile last among the fills. A press on a style shows it on the whole sheet
  * at once, to keep or to drop. On a touch screen, while a style is pending, a swipe along the
  * tiles moves through the styles instead of scrolling them, the sheet following.
  */
@@ -197,6 +238,7 @@ export function DecorateOptions({ decorate }: { decorate: Decorate | null }) {
           swipe.current = null;
         }}
       >
+        <Sets decorate={decorate} />
         <Suggestions decorate={decorate} stillRef={stillRef} />
         {shelfStyles(shelf).map((style) => (
           <StyleTile key={style} style={style} decorate={decorate} stillRef={stillRef} />

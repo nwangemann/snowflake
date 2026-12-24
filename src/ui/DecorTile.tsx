@@ -1,39 +1,38 @@
 import type { Ref } from 'react';
-import type { DecorStyle } from '../core/decor.ts';
-import type { StampId } from '../core/stamps.ts';
 import { tip } from './tips.ts';
 import { DECORATE } from './tools/constants.ts';
-import { tilePicture } from './tools/decorTile.ts';
+import type { TilePicture } from './tools/decorTile.ts';
 
 /**
- * One decoration as a button: a small true picture of a plain flake's edge wearing it, a row of a
- * stamp with `stamp`. It is the same tile wherever a decoration is chosen. `label` is its name for
+ * One decoration, or a set of them, as a button: a small true picture of a plain flake's edge
+ * wearing it. It is the same tile wherever a decoration is chosen. `label` is its name for
  * a screen reader where that says more than `name`, its tooltip.
  */
 export function DecorTile({
-  style,
-  stamp,
+  picture,
   name,
   label = name,
   pressed,
+  dimmed = false,
   pick = false,
   onPress,
   ref,
 }: {
-  style: DecorStyle;
-  stamp?: StampId | undefined;
+  /** `tilePicture` or `setPicture`; none while it is being worked out. */
+  picture: TilePicture | null;
   name: string;
   label?: string | undefined;
   /** Whether it is the one chosen; not said where a tile is only a suggestion. */
   pressed?: boolean | undefined;
+  /** There is no room for it on this sheet: a press only says so. */
+  dimmed?: boolean | undefined;
   /** One picked for this sheet, drawn in amber. */
   pick?: boolean | undefined;
   /** Given the button itself. */
   onPress: (tile: HTMLElement) => void;
   ref?: Ref<HTMLButtonElement> | undefined;
 }) {
-  const { d, viewBox } = tilePicture(style, stamp);
-  const { picture } = DECORATE.tile;
+  const side = DECORATE.tile.picture;
   return (
     <button
       ref={ref}
@@ -41,11 +40,12 @@ export function DecorTile({
       className={`stamp-icon decor-tile${pick ? ' decor-pick' : ''}`}
       aria-label={label}
       aria-pressed={pressed}
+      aria-disabled={dimmed || undefined}
       {...tip(name)}
       onClick={(event) => onPress(event.currentTarget)}
     >
-      <svg width={picture} height={picture} viewBox={viewBox} aria-hidden="true">
-        <path d={d} fill="currentColor" />
+      <svg width={side} height={side} viewBox={picture?.viewBox} aria-hidden="true">
+        <path d={picture?.d} fill="currentColor" />
       </svg>
     </button>
   );

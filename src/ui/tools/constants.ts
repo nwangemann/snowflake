@@ -1,5 +1,6 @@
 // Scissors numbers: sizes in CSS pixels, times in milliseconds, opacities 0 to 1.
 
+import type { DecorSetId } from '../../core/decorSets.ts';
 import type { DecorStyle } from '../../core/decor.ts';
 import type { StampId } from '../../core/stamps.ts';
 import type { DecorShelf } from '../../state/store.ts';
@@ -169,6 +170,21 @@ export const DECORATE = {
     least: { edges: 1, borders: 4, fills: 8 },
     waitMs: 60,
   },
+  /** The sets of decorations, which lead the tiles; `label` names them together. */
+  sets: {
+    label: 'Sets',
+    /**
+     * A set's tile frames the same uncut flake as a style's, wider, so that every part shows:
+     * `span` paper units a side, the middle `inset` in from the middle of a side of the rim.
+     */
+    views: {
+      lace: { span: 0.3, inset: 0.11 },
+      frost: { span: 0.36, inset: 0.14 },
+      folk: { span: 0.2, inset: 0.065 },
+      night: { span: 0.36, inset: 0.13 },
+      garden: { span: 0.22, inset: 0.075 },
+    } satisfies Record<DecorSetId, { span: number; inset: number }>,
+  },
   /** What the dock says when a style has nothing to cut on this sheet. */
   lines: {
     windows: 'Cut a window first, then frame it.',
@@ -194,6 +210,9 @@ export const DECOR_NAMES: Partial<Record<DecorStyle, string>> = {
   stamps: 'Row of a stamp',
   rings: 'Rings of beads',
 };
+
+/** A set's name: its id with a capital. */
+export const setName = (set: DecorSetId): string => set.charAt(0).toUpperCase() + set.slice(1);
 
 /** A style's name: the table's, else its id with a capital, so a style new to the list has one. */
 export const decorName = (style: DecorStyle): string =>

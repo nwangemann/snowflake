@@ -555,4 +555,88 @@ export const LINK_FIXTURES: readonly LinkFixture[] = [
     raw: 'rAQwGAQHmjAH2Eb4UgAIAAwgA_wHsAwADBwIA6AcAAwwA_wHCCwgAAw0DgAEAAAMOA_8BAAA',
     deflated: 'zY-RhY2R81sP4TXCfSAMTAzMHw3_GN8wMzOxMDC_YGZh5GP4zHuLmYGDmZW5gZGBg5mP-z8jAAAA',
   },
+  {
+    // Order 6: a window, then the parts of the set "lace" as the app first put it on.
+    key: 'lace6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        stamp('circle', 8192, 1638, 1311, 256, 0, 0),
+        decor('scallops', 'rim', 90, 524),
+        decor('eyelets', 'rim', 102, 737),
+        decor('graded', 'open', 102, 0, [], 'honeycomb'),
+      ],
+    },
+    raw: 'rAQYEAQCAgAHMGb4UgAIAAwEAWowEAAMHAGbhBQADAwNmAAAA',
+    deflated: 'zY2RjYWRoaGA8I7lPpIGJgZmRIaqHhYGZnSHtISsDMzNzGgMDAwA',
+  },
+  {
+    // Order 5: a window, then the parts of the set "frost" as the app first put it on.
+    key: 'frost5',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        stamp('circle', 8192, 1638, 1311, 256, 0, 0),
+        decor('pinking', 'rim', 77, 459),
+        decor('echo', 'rim', 102, 492),
+        decor('rays', 'open', 128, 0),
+      ],
+    },
+    raw: 'rAQUEAQCAgAHMGb4UgAIAAwQATcsDAAMCAGbsAwADDgOAAQAA',
+    deflated: 'zY2RlYWRoaGA8I7lPpIGJgZmFwfc0MwMzE0PaG2YGZj7mBkYGBgA',
+  },
+  {
+    // Order 8: a window, then the parts of the set "folk" as the app first put it on.
+    key: 'folk8',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 8,
+      cuts: [
+        stamp('circle', 8192, 1638, 1311, 256, 0, 0),
+        decor('stamps', 'rim', 192, 655, [], undefined, 'heart'),
+        decor('stitches', 'rim', 128, 1311),
+      ],
+    },
+    raw: 'rAQgDAQCAgAHMGb4UgAIAAwwAwAGPBQYAAwgAgAGfCgA',
+    deflated: 'zY-RgZmRoaGA8I7lPpIGJgZmH4QBjPysbAzMHQwPjfC4GAA',
+  },
+  {
+    // Order 4: a window, then the parts of the set "night" as the app first put it on.
+    key: 'night4',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 4,
+      cuts: [
+        stamp('circle', 8192, 1638, 1311, 256, 0, 0),
+        decor('picots', 'rim', 128, 410),
+        decor('stamps', 'rim', 192, 737, [], undefined, 'star6'),
+        decor('rings', 'open', 128, 0),
+      ],
+    },
+    raw: 'rAQQEAQCAgAHMGb4UgAIAAwYAgAGaAwADDADAAeEFBQADDQOAAQAA',
+    deflated: 'zY2RhYWRoaGA8I7lPpIGJgZmNoYFxFjMDMw_DAcaHrKwMzLzMDYwMDAA',
+  },
+  {
+    // Order 12: a window, then the parts of the set "garden" as the app first put it on.
+    key: 'garden12',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 12,
+      cuts: [
+        stamp('circle', 8192, 1638, 1311, 256, 0, 0),
+        decor('fringe', 'rim', 128, 492),
+        decor('teardrops', 'windows', 128, 492),
+        decor('leaves', 'rim', 128, 819),
+      ],
+    },
+    raw: 'rAQwEAQCAgAHMGb4UgAIAAwUAgAHsAwADCQGAAewDAAMKAIABswYA',
+    deflated: 'zY-RhYWRoaGA8I7lPpIGJgZmVoYHxDTMDMycjhOZiaGDczMYAAA',
+  },
 ];

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sets of decorations. Lace, Frost, Folk, Night and Garden lead the tiles of Decorate, and of Try a border on the card: one tap dresses the whole sheet in two or three decorations that belong together, one check keeps them, and one press of Undo takes them all off.
 - Surprise finishes a sheet with decorations. Once a sheet is nearly done its taps add a fringed rim, a border of the sheet's own stamps, dots over the open paper, and beads or an echo round the windows, in place of more small cuts. At 8 and 12 points it starts to do so a cut or two sooner, which keeps those snowflakes calmer.
 - Try a border on the open snowflake: under Play with it, press a tile and the whole snowflake wears that decoration at once. Keep it adds it to your paper as one more cut; anything else leaves the paper as it was. The card says what a snowflake wears.
 - A card that holds more than it shows fades at its lower edge, and on a phone the title Play with it is in view under the actions.

@@ -227,7 +227,10 @@ export function App() {
         host: chrome.current,
         history,
         commit,
+        commitTried: (tried) => answered('snip', () => store().commitTried(tried)),
         setStyle: (style) => store().setDecorStyle(style),
+        setSet: (set) => store().setDecorSet(set),
+        set: () => ({ armed: store().decorSet, amount: store().decorSetAmount }),
         style: () => {
           const s = store();
           return { armed: s.decorStyle, first: shelfStyles(s.decorShelf)[0] ?? DECOR_STYLES[0] };
