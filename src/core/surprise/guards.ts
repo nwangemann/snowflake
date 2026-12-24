@@ -17,7 +17,7 @@ import { DECOR_STYLE } from '../decor.ts';
 import type { CutSource } from '../document.ts';
 import { removalOf } from '../document.ts';
 import { applyCut, joined, regionArea, toRings } from '../paper.ts';
-import type { Region } from '../paper.ts';
+import type { CutOutcome, Region } from '../paper.ts';
 import { startingShape, type StartingShape } from '../shapes.ts';
 import type { FoldPlan } from '../symmetry.ts';
 import { heldTo, surpriseProgress, surpriseStage } from './arc.ts';
@@ -168,7 +168,8 @@ const refuse = (refused: SurpriseGuard): Verdict => ({ refused });
  * The cheap guards come first: the bridge needs no cut at all, and a stamp wholly on the paper
  * takes its own area at least, so one that is too large is refused before it is tried. `quick`
  * cuts without the neck and slit clean-up: enough to compare candidates, not to commit one.
- * `removal` is what the source removes, when it has been worked out already.
+ * `removal` is what the source removes, when it has been worked out already, and `tried` the
+ * paper with that cut in full.
  */
 export function judge(
   ground: Ground,
@@ -176,6 +177,7 @@ export function judge(
   onPaper: boolean,
   quick: boolean,
   removal: Region = removalOf(source, ground.paper, ground.plan),
+  tried?: CutOutcome,
 ): Verdict {
   const { plan, paper, shape, sheet, before, rankBefore, range, adorning } = ground;
   const { bridge: narrow, touch } = SURPRISE.guards;
@@ -196,7 +198,7 @@ export function judge(
     const early = sized(drawn, before.left - drawn);
     if (early) return refuse(early);
   }
-  const outcome = applyCut(plan, paper, removal, { keep: source.keep, quick });
+  const outcome = tried ?? applyCut(plan, paper, removal, { keep: source.keep, quick });
   if (!GUARD.changed(outcome)) return refuse('changed');
   const left = regionArea(outcome.paper) / sheet.area;
   const share = before.left - left;

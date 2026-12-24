@@ -9,19 +9,21 @@
 // brush would. The guards then judge it like any other candidate; when one refuses it, the same
 // decoration is offered again at a lower amount, and then in the next style (`Candidate.next`).
 
-import { bridgeBeside, type Outline } from '../calm.ts';
+import { EDGE, bridgeBeside, clearance, type Outline } from '../calm.ts';
 import { EPS } from '../constants.ts';
 import {
   DECOR,
   DECOR_STYLE,
   decorate,
   type Decoration,
+  laidOut,
+  rowPlaces,
   type DecorSpec,
   type DecorStyle,
 } from '../decor.ts';
 import { QUANT, depthSteps, quantise } from '../document.ts';
 import { hypot } from '../geom/vec.ts';
-import { toRings } from '../paper.ts';
+import { containsPoint, toRings } from '../paper.ts';
 import { MOTIFS, PATTERN, type Patch } from '../patterns.ts';
 import type { Vec2 } from '../symmetry.ts';
 import type { Aim, Candidate } from './kinds.ts';
@@ -119,30 +121,73 @@ function patchesOver(keep: readonly Unit[], drop: readonly Unit[], most: number)
   return patches;
 }
 
-/** A decoration as it would be stored, worked out on the paper. */
-const worked = (aim: Aim, spec: DecorSpec): { spec: DecorSpec; made: Decoration } => {
+/** A decoration's request as it would be stored. */
+const storedAs = (spec: DecorSpec): DecorSpec => {
   const source = quantise({ tool: 'decor', spec, keep: 0 });
-  const stored = source.tool === 'decor' ? source.spec : spec;
-  return { spec: stored, made: decorate(aim.plan, aim.paper, stored, DECOR, aim.edges()) };
+  return source.tool === 'decor' ? source.spec : spec;
 };
 
-/**
- * The units to keep of a decoration worked out on the whole sheet (none when too few stand):
- * `clear` are those that stand a full bridge clear among `units`, all it cut, and `placed` is how
- * many places its row has.
- */
-type Choose = (clear: ReadonlySet<Unit>, units: readonly Unit[], placed: number) => readonly Unit[];
+/** Which units a kind keeps of a decoration laid out on the whole sheet. */
+interface Choose {
+  /** The fewest units that must stand clear, of `placed` places, for it to keep any. */
+  least: (placed: number) => number;
+  /** Those it keeps: `clear` are those that stand a full bridge clear among `units`, all laid. */
+  pick: (clear: ReadonlySet<Unit>, units: readonly Unit[]) => readonly Unit[];
+}
 
-/** One decoration as a candidate, kept to the units that stand clear and `choose` wants. */
-function candidateOf(
+const areaOf = (rings: Iterable<readonly Vec2[]>): number => {
+  let sum = 0;
+  for (const ring of rings) sum += ringArea(ring);
+  return sum;
+};
+
+/** True for a row whose places can be asked for ahead of the row itself. */
+const isRow = (spec: DecorSpec): spec is DecorSpec & { readonly style: 'beads' | 'stamps' } =>
+  spec.style === 'beads' || spec.style === 'stamps';
+
+/**
+ * How many units of a row could stand a full bridge clear, at most, told from where their middles
+ * are: finding that too few can costs a small part of working the row out.
+ */
+function thoseThatMay(
   aim: Aim,
-  kind: SurpriseKind,
-  asked: DecorSpec,
-  choose: Choose,
-): Candidate | null {
+  spec: DecorSpec & { readonly style: 'beads' | 'stamps' },
+): { may: number; placed: number } {
   const { bridge, touch } = SURPRISE.guards;
-  let { spec, made } = worked(aim, asked);
-  if (made.kept === 0) return null;
+  const { at, core } = rowPlaces(aim.edges(), spec);
+  const { outline } = aim.map;
+  let may = 0;
+  for (const p of at)
+    if (
+      clearance(outline, p, EDGE.cut | EDGE.rim) >= core + bridge - touch &&
+      clearance(outline, p, EDGE.foldA | EDGE.foldB) >= core + bridge / 2 - touch &&
+      (core <= 0 || containsPoint(aim.paper, p))
+    )
+      may++;
+  return { may, placed: at.length };
+}
+
+/** Too little of a decoration fits: a lighter one of its style would take less still. */
+const SLIGHT = 'slight';
+
+/** A decoration laid out on the whole sheet. */
+export interface Laid {
+  readonly spec: DecorSpec;
+  readonly made: Pick<Decoration, 'removal' | 'placed' | 'kept'>;
+  readonly units: readonly Unit[];
+  /** The units that stand a full bridge clear of everything. */
+  readonly clear: ReadonlySet<Unit>;
+}
+
+/** Lays a decoration out on the whole sheet; null when fewer units stand clear than it needs. */
+function layOut(aim: Aim, asked: DecorSpec, choose: Choose): Laid | null {
+  const { bridge, touch } = SURPRISE.guards;
+  const spec = storedAs(asked);
+  if (isRow(spec)) {
+    const { may, placed } = thoseThatMay(aim, spec);
+    if (may < Math.max(1, choose.least(placed))) return null;
+  }
+  const made = laidOut(aim.plan, aim.paper, spec, aim.edges());
   const units = toRings(made.removal).map(unitOf);
   const edging = DECOR_STYLE[spec.style].shelf === 'edges';
   const tips = edging ? tipsOf(aim.map.outline) : [];
@@ -155,15 +200,39 @@ function candidateOf(
         hypot(unit.at[0], unit.at[1]) > unit.reach,
     ),
   );
-  const keep = choose(clear, units, made.placed);
+  if (clear.size < Math.max(1, choose.least(made.placed))) return null;
+  return { spec, made, units, clear };
+}
+
+/** One decoration as a candidate, kept to the units that stand clear and `choose` wants. */
+function candidateOf(
+  aim: Aim,
+  kind: SurpriseKind,
+  asked: DecorSpec,
+  choose: Choose,
+): Candidate | typeof SLIGHT | null {
+  // The same request comes back at another target: it is laid out once a choice.
+  const key = JSON.stringify(asked);
+  let laid = aim.laid.get(key);
+  if (laid === undefined) {
+    laid = layOut(aim, asked, choose);
+    aim.laid.set(key, laid);
+  }
+  if (!laid) return null;
+  const { units, clear } = laid;
+  const keep = choose.pick(clear, units);
   if (keep.length === 0) return null;
+  const least = aim.least * aim.sheetArea;
+  if (areaOf(keep.map((unit) => unit.ring)) < least) return SLIGHT;
+  let { spec, made } = laid;
   if (keep.length < units.length) {
     const kept = new Set(keep);
     const drop = units.filter((unit) => !kept.has(unit));
     const patches = patchesOver(keep, drop, SURPRISE.adorn.patches);
     if (patches.length === 0) return null;
-    ({ spec, made } = worked(aim, { ...asked, patches }));
-    if (made.kept === 0) return null;
+    spec = storedAs({ ...asked, patches });
+    made = laidOut(aim.plan, aim.paper, spec, aim.edges());
+    if (areaOf(toRings(made.removal)) < least) return SLIGHT;
   }
   return {
     cut: {
@@ -174,20 +243,33 @@ function candidateOf(
       target: aim.target,
     },
     removal: made.removal,
+    // `decorate` tries the whole decoration on a copy of the paper: only for the one that wins.
+    confirm: () => decorate(aim.plan, aim.paper, spec, DECOR, aim.edges()),
     use: Math.min(1, made.kept / Math.max(1, made.placed)),
   };
 }
 
-/** The first of these requests that comes to a candidate; the rest follow as its `next`. */
+/** Requests in turn. Told that the last one came to too little, it goes on to the next style. */
+type Requests = Generator<DecorSpec, void, boolean>;
+
+/**
+ * The first of these requests that comes to a candidate; the rest follow as its `next`. Out of
+ * time with another cut to offer, it looks no further.
+ */
 function firstOf(
   aim: Aim,
   kind: SurpriseKind,
-  requests: Iterator<DecorSpec>,
+  requests: Requests,
   choose: Choose,
 ): Candidate | null {
-  for (let r = requests.next(); !r.done; r = requests.next()) {
-    const made = candidateOf(aim, kind, r.value, choose);
-    if (made) return { ...made, next: () => firstOf(aim, kind, requests, choose) };
+  let slight = false;
+  while (!aim.enough()) {
+    const request = requests.next(slight);
+    if (request.done) return null;
+    const made = candidateOf(aim, kind, request.value, choose);
+    slight = made === SLIGHT;
+    if (made && made !== SLIGHT)
+      return { ...made, next: () => firstOf(aim, kind, requests, choose) };
   }
   return null;
 }
@@ -197,10 +279,11 @@ function* eased(
   styles: readonly Omit<DecorSpec, 'amount'>[],
   amount: number,
   ease: number,
-): Generator<DecorSpec> {
+): Requests {
   for (const style of styles) {
-    for (let a = amount; a > EPS; a -= ease) yield { ...style, amount: a };
-    yield { ...style, amount: 0 };
+    let slight = false;
+    for (let a = amount; a > EPS && !slight; a -= ease) slight = yield { ...style, amount: a };
+    if (!slight) yield { ...style, amount: 0 };
   }
 }
 
@@ -218,11 +301,13 @@ const from = <T>(list: readonly T[], at: number): T[] => {
 };
 
 /** Enough of the row's places hold a unit for it to read as a row. */
-const mostly: Choose = (clear, _, placed) =>
-  clear.size >= placed * SURPRISE.adorn.whole ? [...clear] : [];
+const mostly: Choose = {
+  least: (placed) => placed * SURPRISE.adorn.whole,
+  pick: (clear) => [...clear],
+};
 
 /** A fill has no row to keep whole: it goes wherever there is room for it. */
-const wherever: Choose = (clear) => [...clear];
+const wherever: Choose = { least: () => 1, pick: (clear) => [...clear] };
 
 /** True the first time a choice asks for this: a decoration of the sheet is the same at any target. */
 function firstAsked(aim: Aim, what: string): boolean {
@@ -255,7 +340,8 @@ export function edgingCandidate(aim: Aim, random: Random): Candidate | null {
   const depth = depthOf(style, edgeDepth, random);
   // Working one out is most of what a tap costs, so it is asked for at one amount.
   const amount = between(random, edgeAmount);
-  return candidateOf(aim, 'edging', { style, where: 'rim', depth, amount }, mostly);
+  const made = candidateOf(aim, 'edging', { style, where: 'rim', depth, amount }, mostly);
+  return made === SLIGHT ? null : made;
 }
 
 export const borderFits = (aim: Aim): boolean =>
@@ -316,9 +402,16 @@ export const haloCandidate =
     if (windows.length === 0 || !firstAsked(aim, `${kind} ${windows[0]!.ring[0]!.join()}`))
       return null;
     const style = kind === 'echo' ? 'echo' : 'beads';
-    const { amount, ease, whole, haloDepth, row: least } = SURPRISE.adorn;
-    const spec = { style, where: 'windows', depth: depthOf(style, haloDepth, random) } as const;
-    const choose: Choose = (clear, units) => {
+    const { ease, whole, row: least } = SURPRISE.adorn;
+    // Drawn once a choice, so a row laid out for one target serves the next.
+    let drawn = aim.drawn.get(kind);
+    if (!drawn) {
+      const { haloDepth, amount } = SURPRISE.adorn;
+      drawn = { depth: depthOf(style, haloDepth, random), amount: between(random, amount) };
+      aim.drawn.set(kind, drawn);
+    }
+    const spec = { style, where: 'windows', depth: drawn.depth } as const;
+    const pick: Choose['pick'] = (clear, units) => {
       const rows = windows.map((): Unit[] => []);
       for (const unit of units) {
         let near = 0;
@@ -334,14 +427,17 @@ export const haloCandidate =
       for (const all of rows) {
         const row = all.filter((unit) => clear.has(unit));
         if (row.length < Math.max(least, all.length * whole)) continue;
-        const area = row.reduce((sum, unit) => sum + ringArea(unit.ring), 0) / aim.sheetArea;
+        const area = areaOf(row.map((unit) => unit.ring)) / aim.sheetArea;
         if (taken + area > aim.share[1]) continue;
         taken += area;
         kept.push(...row);
       }
       return kept;
     };
-    return firstOf(aim, kind, eased([spec], between(random, amount), ease), choose);
+    return firstOf(aim, kind, eased([spec], drawn.amount, ease), {
+      least: () => least,
+      pick,
+    });
   };
 
 function ringArea(ring: readonly Vec2[]): number {

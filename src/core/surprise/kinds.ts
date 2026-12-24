@@ -6,7 +6,7 @@
 import { ALL_EDGES, EDGE, SHEET_EDGES, clearance, nearestOn, type CalmMap } from '../calm.ts';
 import { EPS } from '../constants.ts';
 import { hypot } from '../geom/vec.ts';
-import type { TrueEdges } from '../decor.ts';
+import type { Decoration, TrueEdges } from '../decor.ts';
 import { containsPoint } from '../paper.ts';
 import type { Region } from '../paper.ts';
 import type { PatternSpec } from '../patterns.ts';
@@ -22,6 +22,7 @@ import {
   fillFits,
   haloCandidate,
   haloFits,
+  type Laid,
 } from './adorn.ts';
 import { densestWith, rowStep, unitArea, unitReach } from './palette.ts';
 import { likeLast, type Style } from './sheet.ts';
@@ -48,6 +49,9 @@ export interface Aim {
   edges: () => TrueEdges;
   /** The decorations this choice has already asked for: each is the same at every target. */
   asked: Set<string>;
+  /** Those laid out so far, by request, and the depth and amount rows round windows were drawn. */
+  laid: Map<string, Laid | null>;
+  drawn: Map<SurpriseKind, { depth: number; amount: number }>;
   map: CalmMap;
   shape: StartingShape;
   style: Style;
@@ -55,6 +59,10 @@ export interface Aim {
   /** The share of the sheet a cut is sized to take, and the sheet's area. */
   share: ShareRange;
   sheetArea: number;
+  /** The least share of the sheet a cut may take at all. */
+  least: number;
+  /** True when the choice is out of time and has a cut to offer: nothing more need be built. */
+  enough: () => boolean;
   /** The places a row could carry on, the same for every target of one choice. */
   rows: readonly RowSpot[];
   /** The target's room as a share of the most room on the map: 1 at the calmest point. */
@@ -94,6 +102,9 @@ interface Anchor {
 const reachIn = (stage: Stage, room: number): number =>
   Math.min(stage.fill * room, room - SURPRISE.guards.bridge);
 
+/** What a cut removes, and the paper with it cut if that had to be tried to know it. */
+export type Confirmed = Pick<Decoration, 'removal' | 'tried'>;
+
 /** A candidate, and the share of the room allowed it that it uses (0 to 1). */
 export interface Candidate {
   cut: Surprise;
@@ -102,6 +113,8 @@ export interface Candidate {
   calm?: number;
   /** What the cut removes, when that was worked out to build it. */
   removal?: Region;
+  /** Works the removal out as the cut will be made, for a kind that guesses it cheaply first. */
+  confirm?: () => Confirmed;
   /** What to try when a guard refuses it: a lighter one of its kind, or null when none is left. */
   next?: () => Candidate | null;
 }

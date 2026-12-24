@@ -36,8 +36,13 @@ export const SURPRISE = {
   sweep: 12,
   /** The cut is drawn evenly from this many of the best-scored candidates. */
   best: 3,
-  /** Given a clock, a choice with a candidate builds no more after this many milliseconds. */
+  /**
+   * Given a clock, the milliseconds a whole choice is to keep to, and those of them kept back for
+   * making the chosen cut in full: with a candidate passed, no more are built once only those are
+   * left.
+   */
   budgetMs: 24,
+  fullMs: 14,
   /** What a candidate's score is made of (the weights sum to 1). */
   score: { room: 0.4, novelty: 0.3, balance: 0.3 },
   /** Balance: the cut edges' lengths in this many bands from centre to rim, walked in steps. */
@@ -70,15 +75,21 @@ export const SURPRISE = {
   share: [0.004, 0.06],
   /**
    * The arc: a sheet's progress is the larger of its cuts over `cuts` and the paper taken over
-   * `taken`, held to 1. A stage ends at `until`; the `blend` of progress before that, its
-   * share range, patch sizes and fill run smoothly into the next stage's, as do the kinds'
-   * weights (each kind's own, in `KINDS`). `share` is what one cut takes of the sheet; `patch`
-   * is a pattern patch's radius; `fill` is the most of the room where a cut is built that it
-   * reaches over, so a later cut may be made to leave more paper round it. Decorations have
-   * neither: Adorn's `patch` and `fill` are what the cuts still made on the way to it run toward.
+   * `taken`, held to 1. A flake of many points repeats every cut more often and fills up sooner, so
+   * it has fewer: `cuts` gives how many from that many points on. A stage ends at `until`; the
+   * `blend` of progress before that, its share range, patch sizes and fill run smoothly into the
+   * next stage's, as do the kinds' weights (each kind's own, in `KINDS`). `share` is what one cut
+   * takes of the sheet; `patch` is a pattern patch's radius; `fill` is the most of the room where a
+   * cut is built that it reaches over, so a later cut may be made to leave more paper round it.
+   * Decorations have neither: Adorn's `patch` and `fill` are what the cuts still made on the way to
+   * it run toward.
    */
   arc: {
-    cuts: 9,
+    cuts: [
+      { points: 0, count: 9 },
+      { points: 8, count: 7 },
+      { points: 12, count: 6 },
+    ],
     taken: 0.32,
     blend: 0.15,
     shape: {

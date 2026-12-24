@@ -46,7 +46,7 @@ import { bandOf, cutCentre, cutSpread, mostRoom, pickTarget, type Outline } from
 import { EPS } from './constants.ts';
 import { trueEdges, type TrueEdges } from './decor.ts';
 import type { CutSource } from './document.ts';
-import type { Region } from './paper.ts';
+import { toRings, type Region } from './paper.ts';
 import { sheetRim } from './shapes.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
 import { heldTo, surpriseProgress, surpriseStage } from './surprise/arc.ts';
@@ -61,6 +61,7 @@ import {
   weightOf,
   type Aim,
   type Candidate,
+  type Confirmed,
   type RowSpot,
 } from './surprise/kinds.ts';
 import {
@@ -151,6 +152,8 @@ interface Passed {
   key: string;
   /** What it removes, when that was worked out to build it. */
   removal: Region | undefined;
+  /** Works that out as the cut will be made, when `removal` is only a cheap first look. */
+  confirm: (() => Confirmed) | undefined;
   /** True when it puts a cut edge in a band of the sheet that had none. */
   fills: boolean;
   /** True when its middle lies in the sheet's crowded band. */
@@ -175,7 +178,8 @@ interface Passed {
  * passes. The search goes on, through fresh targets and then the last sweep, until a cut passes
  * in full or the sweep is done: only then is the answer `'ready'`. `context` is the document the
  * paper came from (and a clock, if the choice is to keep to its time budget: once a candidate
- * has passed, no more are built after `SURPRISE.budgetMs`; a search with none yet runs on);
+ * has passed, no more are built once `SURPRISE.budgetMs` is up but for the `SURPRISE.fullMs` the
+ * chosen cut needs; a search with none yet runs on);
  * `range`, when given, replaces the share of the sheet the arc would hold a cut to.
  */
 export function chooseSurprise(
@@ -186,8 +190,8 @@ export function chooseSurprise(
   range?: ShareRange,
 ): Surprise | NoSurprise {
   const started = context?.now?.();
-  const late = (): boolean =>
-    started !== undefined && context!.now!() - started > SURPRISE.budgetMs;
+  const after = (ms: number): boolean => started !== undefined && context!.now!() - started > ms;
+  const late = (): boolean => after(SURPRISE.budgetMs);
   const { map, shape } = surpriseMap(plan, paper, context);
   const stage = surpriseStage(surpriseProgress(plan, paper, context));
   const held = range ?? heldTo(stage);
@@ -206,12 +210,16 @@ export function chooseSurprise(
     paper,
     edges: () => (followed ??= trueEdges(plan, paper)),
     asked: new Set<string>(),
+    laid: new Map(),
+    drawn: new Map(),
     map,
     shape,
     style,
     stage,
     share,
     sheetArea,
+    least: finishingRange(held)[0],
+    enough: (): boolean => enough(),
     rows,
   };
   const rim = sheetRim(plan, shape);
@@ -239,7 +247,7 @@ export function chooseSurprise(
   const rimFirst = stage.p < SURPRISE.arc.shape.until && style.rimCuts === 0;
   const passed: Passed[] = [];
   // Out of time with a cut to offer: build no more. With none yet, the search runs to its end.
-  const enough = (): boolean => passed.length > 0 && late();
+  const enough = (): boolean => passed.length > 0 && after(SURPRISE.budgetMs - SURPRISE.fullMs);
   // The sources a full cut was refused for: built again, they are not judged again.
   const spent = new Set<string>();
   /**
@@ -248,7 +256,7 @@ export function chooseSurprise(
    */
   const attempt = (aim: Aim, built: SurpriseKind, spot?: RowSpot): void => {
     let made = KINDS[built].build(spot ? { ...aim, rows: [spot] } : aim, random);
-    while (made && !passes(aim, built, made)) made = made.next?.() ?? null;
+    while (made && !passes(aim, built, made) && !enough()) made = made.next?.() ?? null;
   };
   /** True when a guard lets this candidate through, or it is not wanted: nothing more to try. */
   const passes = (aim: Aim, built: SurpriseKind, made: Candidate): boolean => {
@@ -266,6 +274,7 @@ export function chooseSurprise(
       cut,
       key,
       removal: made.removal,
+      confirm: made.confirm,
       fills: lengths.some((length, k) => bare[k] === true && length >= EPS),
       crowds: crowds(cut.source),
       shapes: rimFirst && cutsRim(plan, shape, cut.source, cut.kind),
@@ -314,9 +323,14 @@ export function chooseSurprise(
     // after the stage's own size the smaller cuts. The same source is cut in full once.
     const first = late() ? 0 : Math.floor(random() * Math.min(SURPRISE.best, ranked.length));
     const rest = passed.filter((p) => !pool.includes(p));
-    for (const { cut, key, removal } of [...ranked.splice(first, 1), ...ranked, ...rest]) {
+    for (const p of [...ranked.splice(first, 1), ...ranked, ...rest]) {
+      const { cut, key } = p;
       if (spent.has(key)) continue;
-      if (!judge(ground, cut.source, KINDS[cut.kind].onPaper, false, removal).refused) return cut;
+      const { onPaper } = KINDS[cut.kind];
+      const sure = p.confirm?.();
+      const removal = sure ? sure.removal : p.removal;
+      if (!judge(ground, cut.source, onPaper, false, removal, sure?.tried).refused)
+        return sure ? { ...cut, guide: toRings(sure.removal) } : cut;
       spent.add(key);
     }
     passed.length = 0;

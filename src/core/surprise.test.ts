@@ -215,6 +215,24 @@ function middleOf(source: CutSource): Vec2 {
   ];
 }
 
+/** How far along its arc a plain sheet is after three small cuts. */
+function afterThree(n: (typeof OFFERED_ORDERS)[number]): number {
+  let history = newHistory(n);
+  const w = history.plan.omega / 2;
+  const bit = 0.01;
+  for (const r of [0.3, 0.5, 0.7]) {
+    const [x, y] = [r * Math.cos(w), r * Math.sin(w)];
+    const points: Vec2[] = [
+      [x + bit, y],
+      [x, y + bit],
+      [x - bit, y],
+      [x, y - bit],
+    ];
+    history = commit(history, { tool: 'scissors', closed: true, points, keep: 0 });
+  }
+  return surpriseProgress(history.plan, currentPaper(history), history);
+}
+
 /** Twenty-four taps on every order and starting shape: seconds on a quiet machine, more on a busy one. */
 const HEAVY_TIMEOUT_MS = 20_000;
 
@@ -284,8 +302,9 @@ describe('chooseSurprise', () => {
   );
 
   it('cuts away from three hand cuts crowded in one third of the sheet', () => {
+    let checked = 0;
     for (const [i, n] of OFFERED_ORDERS.entries()) {
-      for (const seed of [3, 8]) {
+      for (const seed of [3, 8, 13]) {
         const shape = SHAPES[(i + seed) % SHAPES.length]!;
         const third = (i + seed) % THIRDS;
         let history = newHistory(n, shape);
@@ -296,11 +315,19 @@ describe('chooseSurprise', () => {
           const found = chooseSurprise(history.plan, currentPaper(history), random, history);
           const where = `${n} points, ${shape}, third ${third}, seed ${seed}, cut ${tap + 1}`;
           if (typeof found === 'string') throw new Error(`${where}: ${found}`);
-          expect(thirdOf(history.plan, shape, middleOf(found.source)), where).not.toBe(third);
+          // A flake of many points may adorn by the third tap: a decoration has no one middle.
+          if (found.source.tool === 'decor') {
+            const p = surpriseProgress(history.plan, currentPaper(history), history);
+            expect(p, where).toBeGreaterThan(SURPRISE.arc.detail.until - SURPRISE.arc.blend);
+          } else {
+            expect(thirdOf(history.plan, shape, middleOf(found.source)), where).not.toBe(third);
+            checked++;
+          }
           history = commit(history, found.source);
         }
       }
     }
+    expect(checked).toBeGreaterThanOrEqual(OFFERED_ORDERS.length * 2 * 3);
   });
 
   it('cuts the rim of every sheet before it starts to adorn', () => {
@@ -484,10 +511,11 @@ describe('chooseSurprise', () => {
   });
 
   it('looks further when a full cut refuses every candidate of a round', () => {
-    // With no allowance for the hair a full cut's clean-up moves the rim by, some candidates on
-    // this sheet pass when they are compared and are refused once cut in full; others stand.
-    const random = seeded(37 * 1000 + 8);
-    let history = newHistory(8);
+    // With no allowance for the hair a full cut's clean-up moves the rim by, every candidate of a
+    // round on this sheet passes when compared and is refused once cut in full, for the second and
+    // the sixth of these seeds; a later round finds one that stands.
+    const random = seeded(28 * 1000 + 6);
+    let history = newHistory(6);
     const CUTS = 7;
     while (history.doc.cuts.length < CUTS) {
       const found = chooseSurprise(history.plan, currentPaper(history), random, history);
@@ -499,7 +527,7 @@ describe('chooseSurprise', () => {
     const allowed = guards.drift;
     guards.drift = 0;
     try {
-      for (let seed = 1; seed <= 3; seed++) {
+      for (const seed of [1, 2, 3, 4, 6]) {
         const found = chooseSurprise(history.plan, paper, seeded(seed), history);
         if (typeof found === 'string') throw new Error(`seed ${seed}: ${found}`);
         expect(surpriseRefusal(history.plan, paper, found.source, history)).toBeNull();
@@ -569,6 +597,12 @@ describe('chooseSurprise', () => {
       // The rim's outline is left alone too, but for the one edge treatment.
       if (tap.kind !== 'edging') expect(tap.rimAfter / tap.rimBefore).toBeGreaterThan(0.998);
     }
+  });
+
+  it('brings a flake of many points to its decorations in fewer cuts', () => {
+    expect(afterThree(4)).toBeCloseTo(afterThree(6), 6);
+    expect(afterThree(8)).toBeGreaterThan(afterThree(6));
+    expect(afterThree(12)).toBeGreaterThan(afterThree(8));
   });
 
   it('cuts a sheet while it is young and decorates it once it is not', () => {

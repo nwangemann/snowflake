@@ -43,16 +43,20 @@ export function surpriseStage(p: number): Stage {
   };
 }
 
+/** The cuts that bring a flake of this many points to the end of its arc. */
+const arcCuts = (points: number): number =>
+  SURPRISE.arc.cuts.findLast((from) => points >= from.points)!.count;
+
 /**
- * How far a sheet is on its arc, 0 to 1: the larger of its cuts over `SURPRISE.arc.cuts` (every
- * cut made on it after its starting shape, whoever made it) and the paper taken over
- * `SURPRISE.arc.taken` of the sheet.
+ * How far a sheet is on its arc, 0 to 1: the larger of its cuts over its order's
+ * `SURPRISE.arc.cuts` (every cut made on it after its starting shape, whoever made it) and the
+ * paper taken over `SURPRISE.arc.taken` of the sheet.
  */
 export function surpriseProgress(plan: FoldPlan, paper: Region, context?: SurpriseContext): number {
   const shape = context ? startingShape(context.doc) : 'plain';
   const cuts = context ? madeOn(context.doc, shape).length : 0;
   const taken = 1 - regionArea(paper) / startingSheet(plan, shape).area;
-  return Math.min(1, Math.max(cuts / SURPRISE.arc.cuts, taken / SURPRISE.arc.taken, 0));
+  return Math.min(1, Math.max(cuts / arcCuts(plan.layers / 2), taken / SURPRISE.arc.taken, 0));
 }
 
 /** The share one cut is held to at a stage: no less than any stage's least, at most its own. */

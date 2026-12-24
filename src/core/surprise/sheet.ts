@@ -33,8 +33,9 @@ export interface SurpriseContext {
   readonly papers?: readonly Region[];
   /**
    * A clock in milliseconds (`performance.now` in the app). With one, a choice that has a
-   * candidate stops building more at `SURPRISE.budgetMs` and takes the best it has; without one
-   * it builds them all, and the same random source always gives the same cut.
+   * candidate builds no more once only the time for the full cut is left of
+   * `SURPRISE.budgetMs`, and takes the best it has; without one it builds them all, and the same
+   * random source always gives the same cut.
    */
   readonly now?: () => number;
 }

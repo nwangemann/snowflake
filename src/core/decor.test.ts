@@ -5,6 +5,8 @@ import {
   DECOR_STYLES,
   contours,
   decorate,
+  laidOut,
+  rowPlaces,
   trueEdges,
   turn,
   type DecorSpec,
@@ -19,6 +21,7 @@ import {
   regionArea,
   sheetRegion,
   toRegion,
+  toRings,
   type Region,
 } from './paper.ts';
 import { PATTERN } from './patterns.ts';
@@ -60,6 +63,14 @@ function cutByHand(n: SymmetryOrder): { plan: FoldPlan; paper: Region } {
     if (tried.history) history = tried.history;
   }
   return { plan, paper: currentPaper(history) };
+}
+
+/** The distance from a point to the straight line between two others. */
+function toLine([px, py]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): number {
+  const [vx, vy] = [bx - ax, by - ay];
+  const t = ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy);
+  const at = Math.min(1, Math.max(0, t));
+  return Math.hypot(px - ax - vx * at, py - ay - vy * at);
 }
 
 const RANK = { whole: 2, pairs: 1, loose: 0 } as const;
@@ -491,6 +502,41 @@ describe('decorations', () => {
     },
     SEEDED_TIMEOUT_MS,
   );
+
+  it('cuts the same holes from units already laid out as from none', () => {
+    const { plan, paper } = cutByHand(6);
+    const edges = trueEdges(plan, paper);
+    for (const style of DECOR_STYLES) {
+      const { places, depth, amount } = DECOR_STYLE[style];
+      const spec: DecorSpec = { style, where: places[0]!, amount, depth: depth[2] };
+      const laid = laidOut(plan, paper, spec, edges);
+      expect(laid.placed, style).toBeGreaterThan(0);
+      expect(decorate(plan, paper, spec, DECOR, edges), style).toEqual(decorate(plan, paper, spec));
+    }
+  });
+
+  it('names where a row stands, and a disc there that every unit of it covers', () => {
+    const { plan, paper } = cutByHand(5);
+    const edges = trueEdges(plan, paper);
+    const rows = [
+      { style: 'beads' as const },
+      ...STAMP_IDS.map((stamp) => ({ style: 'stamps' as const, stamp })),
+    ];
+    for (const row of rows) {
+      const spec = { ...row, where: 'rim' as const, amount: 0.5, depth: 0.05 };
+      const { at, core } = rowPlaces(edges, spec);
+      const laid = laidOut(plan, paper, spec, edges);
+      const what = JSON.stringify(row);
+      expect(laid.placed, what).toBe(at.length);
+      expect(laid.kept, what).toBeGreaterThan(0);
+      for (const ring of toRings(laid.removal)) {
+        const covers = at.some((p) =>
+          ring.every((q, i) => toLine(p, q, ring[(i + 1) % ring.length]!) >= core - 2 / GRID),
+        );
+        expect(covers, what).toBe(true);
+      }
+    }
+  });
 
   it('sets a border thinner still where its least amount would take too much', () => {
     // Twelve points, five cuts of Surprise: the edges are long for so small a wedge, and a row

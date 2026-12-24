@@ -124,6 +124,7 @@ import {
   pieces,
   regionArea,
   sheetRegion,
+  type CutOutcome,
   type GridPoint,
   type Region,
   type Ring,
@@ -844,6 +845,10 @@ interface Kept {
   readonly outlines: Map<string, Region>;
   /** How whole the paper is before a cut, and the paper that was measured. */
   whole?: { readonly paper: Region; readonly hold: number; readonly thin: number[] };
+  /** A paper joined to its mirror images, and shrunk by each amount asked so far. */
+  /** What was laid out on a paper, by request. */
+  readonly rows: WeakMap<Region, Map<string, Row>>;
+  readonly shrunk: WeakMap<Region, { readonly whole: Region; readonly by: Map<number, Region> }>;
 }
 
 const KEPT = new WeakMap<TrueEdges, Kept>();
@@ -852,13 +857,19 @@ const KEPT = new WeakMap<TrueEdges, Kept>();
 function keptFor(edges: TrueEdges, numbers: DecorNumbers): Kept {
   const had = KEPT.get(edges);
   if (had && had.numbers === numbers) return had;
-  const made: Kept = { numbers, lines: new Map(), outlines: new Map() };
+  const made: Kept = {
+    numbers,
+    lines: new Map(),
+    outlines: new Map(),
+    rows: new WeakMap(),
+    shrunk: new WeakMap(),
+  };
   KEPT.set(edges, made);
   return made;
 }
 
 /** The value kept under a key, worked out and kept when it is not there yet. */
-function keep<T>(kept: Map<string, T>, key: string, make: () => T): T {
+function keep<K, T>(kept: Map<K, T>, key: K, make: () => T): T {
   const had = kept.get(key);
   if (had !== undefined) return had;
   const made = make();
@@ -1334,23 +1345,32 @@ function shrunk(job: Job, region: Region): Region {
 /** The paper beside its mirror images, shrunk by `by` all round and cut back to the wedge. */
 function shrunkBy(job: Job, region: Region, by: number): Region {
   const { plan, numbers } = job;
-  const images = inflatePaths(
-    [...copyTo(plan, region, 1, numbers), ...copyTo(plan, region, plan.layers - 1, numbers)],
-    numbers.lap * ON_EDGE,
-    JoinType.Miter,
-    EndType.Polygon,
-    numbers.miter,
-  );
-  const whole = union(region, images, FillRule.NonZero);
-  const less = inflatePaths(
-    whole,
-    -by * GRID,
-    JoinType.Round,
-    EndType.Polygon,
-    numbers.miter,
-    numbers.arc * GRID,
-  );
-  return intersect(less, sheetRegion(plan), FillRule.NonZero);
+  // One paper is shrunk by several amounts, some of them twice: its images are joined on once.
+  const { shrunk: kept } = keptFor(job.edges, numbers);
+  let had = kept.get(region);
+  if (!had) {
+    const images = inflatePaths(
+      [...copyTo(plan, region, 1, numbers), ...copyTo(plan, region, plan.layers - 1, numbers)],
+      numbers.lap * ON_EDGE,
+      JoinType.Miter,
+      EndType.Polygon,
+      numbers.miter,
+    );
+    had = { whole: union(region, images, FillRule.NonZero), by: new Map() };
+    kept.set(region, had);
+  }
+  const { whole } = had;
+  return keep(had.by, by, () => {
+    const less = inflatePaths(
+      whole,
+      -by * GRID,
+      JoinType.Round,
+      EndType.Polygon,
+      numbers.miter,
+      numbers.arc * GRID,
+    );
+    return intersect(less, sheetRegion(plan), FillRule.NonZero);
+  });
 }
 
 /**
@@ -1385,12 +1405,29 @@ function partsOf(job: Job, region: Region, share: number): number {
  * thin tooth with a head a little wider than its neck shows at one share and not at the next.
  */
 function fine(job: Job, cut: { paper: Region }): boolean {
-  return job.numbers.edge.shrinks.every(
-    (share) => partsOf(job, cut.paper, share) <= partsOf(job, job.paper, share),
-  );
+  const { shrinks } = job.numbers.edge;
+  const most = Math.max(...shrinks);
+  return shrinks.every((share) => {
+    const now = partsOf(job, cut.paper, share);
+    // What is left of the paper shrunk the most is still there shrunk less: one part at least.
+    if (now <= 1 && partsOf(job, job.paper, most) >= 1) return true;
+    return now <= partsOf(job, job.paper, share);
+  });
 }
 
 // ------------------------------------------------------------------ the styles
+
+/** A bead's radius at an amount, and how far along the contour the next one stands. */
+function beadSize(amount: number, numbers: DecorNumbers): { r: number; pitch: number } {
+  const r = curve(numbers.beads.radius, amount, numbers);
+  return { r, pitch: 2 * r + curve(numbers.beads.gap, amount, numbers) };
+}
+
+/** A place along a contour, on the rounding grid. */
+function placeAt(line: Line, s: number, numbers: DecorNumbers): Vec2 {
+  const [x, y] = pointAt(line, s);
+  return [rounded(x, numbers), rounded(y, numbers)];
+}
 
 /**
  * Beads: a row of round holes along the contours at `depth`. A bead is cut only where it lies
@@ -1400,17 +1437,14 @@ function fine(job: Job, cut: { paper: Region }): boolean {
 function beads(job: Job, where: Where, depth: number, amount: number): Row {
   const { numbers } = job;
   const { sides } = numbers.beads;
-  const r = curve(numbers.beads.radius, amount, numbers);
-  const pitch = 2 * r + curve(numbers.beads.gap, amount, numbers);
+  const { r, pitch } = beadSize(amount, numbers);
   // Where a bead's centre may not sit: nearer than its radius and a bridge to any true edge.
   const guard = grownOf(job.edges, 'all', r + numbers.bridge, numbers);
   const taken: Unit[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
   for (const line of stretches(job.edges, where, depth, numbers)) {
     for (const s of placesAlong(line, pitch, numbers)) {
-      const [px, py] = pointAt(line, s);
-      const x = rounded(px, numbers);
-      const y = rounded(py, numbers);
+      const [x, y] = placeAt(line, s, numbers);
       if (!job.here(x, y)) continue;
       row.placed++;
       if (!clearOfFolds(job, x, y, r) || containsPoint(guard, [x, y])) continue;
@@ -2116,6 +2150,46 @@ function strung(
   return row;
 }
 
+/** A row's stamp at its size for an amount, and how far along the contour the next one stands. */
+function stampUnit(
+  stamp: StampId,
+  amount: number,
+  numbers: DecorNumbers,
+): { one: Outline; pitch: number } {
+  const one = stamped(stamp, curve(numbers.stamps.size, amount, numbers), numbers);
+  const pitch = rounded(2 * spanOf(one).half, numbers) + curve(numbers.stamps.gap, amount, numbers);
+  return { one, pitch };
+}
+
+/** The radius of the largest disc about an outline's own middle that it holds; 0 when none. */
+function coreOf(outline: Outline): number {
+  const ring = outline.map(([u, v]) => ({ x: u * GRID, y: v * GRID }));
+  return containsPoint([ring], [0, 0]) ? farFrom([ring], 0, 0) : 0;
+}
+
+/**
+ * Where the units of a row of Beads or of a stamp would stand, before any is asked whether it
+ * fits, and the disc round its place that a unit covers however it is turned. Far cheaper than the
+ * row itself, for a caller that can tell from it that too few would fit.
+ */
+export function rowPlaces(
+  edges: TrueEdges,
+  spec: DecorSpec & { readonly style: 'beads' | 'stamps' },
+  numbers: DecorNumbers = DECOR,
+): { at: Vec2[]; core: number } {
+  const beaded = spec.style === 'beads';
+  const bead = beadSize(spec.amount, numbers);
+  const unit = beaded ? null : stampUnit(spec.stamp ?? STAMP_IDS[0], spec.amount, numbers);
+  // A bead has corners: between them it reaches a little less far than its radius.
+  const core = unit ? coreOf(unit.one) : bead.r * Math.cos(Math.PI / numbers.beads.sides);
+  const pitch = unit ? unit.pitch : bead.pitch;
+  const depth = rounded(spec.depth, numbers);
+  const at: Vec2[] = [];
+  for (const line of stretches(edges, spec.where as Where, depth, numbers, !beaded))
+    for (const s of placesAlong(line, pitch, numbers)) at.push(placeAt(line, s, numbers));
+  return { at, core };
+}
+
 /** One of the borders of small outlines, at its sizes for an amount. */
 function border(
   job: Job,
@@ -2174,9 +2248,7 @@ function border(
       return strung(job, where, depth, pitch, spread, () => one, false);
     }
     case 'stamps': {
-      const one = stamped(stamp, curve(numbers.stamps.size, amount, numbers), numbers);
-      const pitch =
-        rounded(2 * spanOf(one).half, numbers) + curve(numbers.stamps.gap, amount, numbers);
+      const { one, pitch } = stampUnit(stamp, amount, numbers);
       return strung(job, where, depth, pitch, spread, () => one, true);
     }
   }
@@ -2471,6 +2543,8 @@ export interface Decoration {
   /** The amount and depth it was cut at: lower than asked when the guards had to ease it. */
   readonly amount: number;
   readonly depth: number;
+  /** The paper with it cut, when it had to be tried on a copy to know it may be made. */
+  readonly tried?: CutOutcome;
   /**
    * Why nothing was cut: `nothing` when the sheet has nothing the style applies to or no unit
    * fits, `harm` when it would loosen the flake or take too much of it at any amount, `invalid`
@@ -2491,6 +2565,85 @@ function inPatches(patches: readonly Patch[], x: number, y: number): boolean {
       return true;
   }
   return false;
+}
+
+function jobOf(
+  plan: FoldPlan,
+  paper: Region,
+  spec: DecorSpec,
+  numbers: DecorNumbers,
+  edges: TrueEdges,
+): Job {
+  const patches = spec.patches ?? [];
+  const fold = foldOf(plan, numbers);
+  return {
+    plan,
+    paper,
+    edges,
+    numbers,
+    voids: voidsOf(edges, 'all'),
+    cos: fold.cos,
+    sin: fold.sin,
+    fold,
+    here: patches.length === 0 ? () => true : (x, y) => inPatches(patches, x, y),
+  };
+}
+
+/**
+ * The units of a style that fit at a depth and an amount; `spread` as in `strung`. Kept for the
+ * paper: what was laid out to see whether it fits is not laid out again to be cut.
+ */
+function rowOf(job: Job, spec: DecorSpec, depth: number, amount: number, spread: number): Row {
+  const kept = keptFor(job.edges, job.numbers).rows;
+  let rows = kept.get(job.paper);
+  if (!rows) {
+    rows = new Map();
+    kept.set(job.paper, rows);
+  }
+  const { style, where, lattice, stamp, patches } = spec;
+  const key = JSON.stringify([style, where, lattice, stamp, patches, depth, amount, spread]);
+  return keep(rows, key, () => layRow(job, spec, depth, amount, spread));
+}
+
+function layRow(job: Job, spec: DecorSpec, depth: number, amount: number, spread: number): Row {
+  const { style } = spec;
+  const where = spec.where as Where;
+  switch (style) {
+    case 'beads':
+      return beads(job, where, depth, amount);
+    case 'echo':
+      return echo(job, where, depth, amount);
+    case 'scallops':
+      return bites(job, depth, amount);
+    case 'graded':
+      return graded(job, amount, spec.lattice ?? 'honeycomb');
+    case 'rings':
+      return beadRings(job, amount);
+    case 'rays':
+      return rays(job, amount);
+    case 'pinking':
+    case 'fringe':
+    case 'picots':
+      return trimmed(job, style, depth, amount);
+    default:
+      return border(job, style, where, depth, amount, spec.stamp ?? STAMP_IDS[0], spread);
+  }
+}
+
+/**
+ * The units of a decoration as they are first laid on a paper: what `decorate` starts from,
+ * before it asks whether they take too much together or loosen the flake. For a caller that wants
+ * to know where units would fit, and asks `decorate` for the decoration itself.
+ */
+export function laidOut(
+  plan: FoldPlan,
+  paper: Region,
+  spec: DecorSpec,
+  edges: TrueEdges,
+  numbers: DecorNumbers = DECOR,
+): Pick<Decoration, 'removal' | 'placed' | 'kept'> {
+  const job = jobOf(plan, paper, spec, numbers, edges);
+  return rowOf(job, spec, rounded(spec.depth, numbers), spec.amount, 1);
 }
 
 /**
@@ -2523,19 +2676,7 @@ export function decorate(
   if (!Object.hasOwn(numbers.graded.lattices, lattice)) return none('invalid');
   const stamp = spec.stamp ?? STAMP_IDS[0];
   if (!STAMP_IDS.includes(stamp)) return none('invalid');
-  const patches = spec.patches ?? [];
-  const fold = foldOf(plan, numbers);
-  const job: Job = {
-    plan,
-    paper,
-    edges,
-    numbers,
-    voids: voidsOf(edges, 'all'),
-    cos: fold.cos,
-    sin: fold.sin,
-    fold,
-    here: patches.length === 0 ? () => true : (x, y) => inPatches(patches, x, y),
-  };
+  const job = jobOf(plan, paper, spec, numbers, edges);
   const sheet = regionArea(sheetRegion(plan));
   const edge = style.shelf === 'edges';
   const most = (edge ? numbers.edgeCap : numbers.cap) * sheet;
@@ -2553,33 +2694,11 @@ export function decorate(
   for (const share of edge ? numbers.scallops.tries : [1]) {
     const depth = rounded(spec.depth * share, numbers);
     for (let amount = spec.amount, wider = 0; ;) {
-      const row =
-        spec.style === 'beads'
-          ? beads(job, spec.where as Where, depth, amount)
-          : spec.style === 'echo'
-            ? echo(job, spec.where as Where, depth, amount)
-            : spec.style === 'scallops'
-              ? bites(job, depth, amount)
-              : spec.style === 'graded'
-                ? graded(job, amount, lattice)
-                : spec.style === 'rings'
-                  ? beadRings(job, amount)
-                  : spec.style === 'rays'
-                    ? rays(job, amount)
-                    : style.shelf === 'edges'
-                      ? trimmed(job, spec.style as Trim, depth, amount)
-                      : border(
-                          job,
-                          spec.style as Strung,
-                          spec.where as Where,
-                          depth,
-                          amount,
-                          stamp,
-                          wider > 0 ? thin[wider - 1]! : 1,
-                        );
+      const row = rowOf(job, spec, depth, amount, wider > 0 ? thin[wider - 1]! : 1);
       if (row.kept === 0) break;
       const took = taken(row.removal);
       let over = took > most;
+      let tried: CutOutcome | undefined;
       if (!over && (edge || took > most - numbers.capNear * sheet)) {
         const cut = applyCut(plan, paper, row.removal);
         if (edge && (!holds(job, cut) || (spec.style !== 'scallops' && !fine(job, cut)))) {
@@ -2587,6 +2706,7 @@ export function decorate(
           break;
         }
         over = whole - regionArea(cut.paper) > most;
+        tried = cut;
       }
       if (over) {
         harmed = true;
@@ -2595,7 +2715,7 @@ export function decorate(
         else break;
         continue;
       }
-      return { ...row, amount, depth };
+      return { ...row, amount, depth, ...(tried ? { tried } : {}) };
     }
   }
   return none(harmed ? 'harm' : 'nothing');
