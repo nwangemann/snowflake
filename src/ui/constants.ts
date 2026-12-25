@@ -45,6 +45,7 @@ export const REPLACED = {
 export const LINK_PROBLEM: Readonly<Record<LinkProblem, string>> = {
   bad: "That link didn't open.",
   heavy: 'That snowflake was too detailed to open.',
+  newer: 'This page is too old for that link. Reload it.',
   shelf: 'That snowflake could not be opened.',
 };
 

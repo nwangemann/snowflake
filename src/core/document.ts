@@ -22,17 +22,17 @@ import {
   DECOR_LATTICES,
   DECOR_STYLE,
   DECOR_STYLES,
-  decorate,
   takesLattice,
   takesStamp,
   type DecorSpec,
   type DecorStyle,
 } from './decor.ts';
-import { applyCut, kerfRegion, outlineRegion, sheetRegion, type Region } from './paper.ts';
+import { engineFor, isEngineVersion, NEW_SHEET_VERSION, type EngineVersion } from './engine.ts';
+import type { Region } from './paper.ts';
 import { FORMAT_LIMITS } from './formatLimits.ts';
-import { MOTIFS, patternPlaces, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
-import { STAMP_IDS, placeStamp, type StampPlacement } from './stamps.ts';
-import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
+import { MOTIFS, patternPlaces, type Patch, type PatternSpec } from './patterns.ts';
+import { STAMP_IDS, type StampPlacement } from './stamps.ts';
+import type { FoldPlan, SymmetryOrder, Vec2 } from './symmetry.ts';
 
 export type CutSource =
   | { tool: 'scissors'; closed: boolean; points: Vec2[]; keep: 0 | 1 } // the fitted path, ends already carried
@@ -41,7 +41,8 @@ export type CutSource =
   | { tool: 'decor'; spec: DecorSpec; keep: 0 }; // what was asked for; the holes come from the paper
 
 export interface FlakeDocument {
-  version: 1;
+  /** The engine that makes its paper (`engine.ts`): kept for good, whatever is cut later. */
+  version: EngineVersion;
   n: SymmetryOrder;
   cuts: CutSource[];
 }
@@ -134,19 +135,11 @@ export function quantise(source: CutSource): CutSource {
 /**
  * The shape a source takes away from `paperBefore`, computed from the quantised source. A
  * pattern and a decoration are worked out from the paper; a decoration needs the fold as well.
+ * It uses the engine of a new sheet. A caller that works on an open document must be given that
+ * document's engine before there is a second one (ADR 0009).
  */
 export function removalOf(source: CutSource, paperBefore: Region, plan: FoldPlan): Region {
-  const q = quantise(source);
-  switch (q.tool) {
-    case 'scissors':
-      return q.closed ? outlineRegion([q.points]) : kerfRegion(q.points);
-    case 'stamp':
-      return outlineRegion([placeStamp(q.placement)]);
-    case 'pattern':
-      return patternRegion(paperBefore, q.spec);
-    case 'decor':
-      return decorate(plan, paperBefore, q.spec).removal;
-  }
+  return engineFor(NEW_SHEET_VERSION).removalOf(quantise(source), paperBefore, plan);
 }
 
 /**
@@ -164,10 +157,14 @@ export interface ReplaySteps {
   step: () => boolean;
 }
 
-/** Starts a replay of a document from the uncut sheet, cut by cut (see `ReplaySteps`). */
+/**
+ * Starts a replay of a document from the uncut sheet, cut by cut (see `ReplaySteps`), with the
+ * document's own engine. Throws for a version there is no engine for.
+ */
 export function replaySteps(doc: FlakeDocument): ReplaySteps {
-  const plan = foldPlan(doc.n);
-  const papers: Region[] = [sheetRegion(plan)];
+  const engine = engineFor(doc.version);
+  const plan = engine.foldPlan(doc.n);
+  const papers: Region[] = [engine.sheetRegion(plan)];
   return {
     plan,
     papers,
@@ -176,9 +173,8 @@ export function replaySteps(doc: FlakeDocument): ReplaySteps {
       const source = doc.cuts[papers.length - 1];
       if (!source) return false;
       const before = papers[papers.length - 1]!;
-      const outcome = applyCut(plan, before, removalOf(source, before, plan), {
-        keep: source.keep,
-      });
+      const removal = engine.removalOf(quantise(source), before, plan);
+      const outcome = engine.applyCut(plan, before, removal, { keep: source.keep });
       papers.push(outcome.paper);
       return true;
     },
@@ -429,14 +425,16 @@ export function validateCuts(
 
 /**
  * Checks a document read from outside (storage, a link) and returns it
- * quantised, or null when it is malformed or past the limits. A document that
- * passes replays without reading anything it does not have.
+ * quantised, or null when it is malformed, past the limits or of a version there
+ * is no engine for. A document that passes replays without reading anything it
+ * does not have.
  */
 export function validateDocument(
   value: unknown,
   limits: DocumentLimits = NO_LIMITS,
 ): FlakeDocument | null {
-  if (!isObject(value) || value.version !== 1 || !ORDERS.includes(value.n as number)) return null;
+  if (!isObject(value) || !isEngineVersion(value.version)) return null;
+  if (!ORDERS.includes(value.n as number)) return null;
   const cuts = validateCuts(value.cuts, limits);
-  return cuts ? { version: 1, n: value.n as SymmetryOrder, cuts } : null;
+  return cuts ? { version: value.version, n: value.n as SymmetryOrder, cuts } : null;
 }

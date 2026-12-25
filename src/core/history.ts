@@ -10,20 +10,18 @@
 // pieces a cut let fall are remembered beside the paper it made (`fallenOfLast` reads them
 // back), so the scraps never need the cut run again.
 //
+// Every cut is made with the document's own engine (`engineFor`), so a paper that is cut further
+// stays the paper its document replays to.
+//
 // Cuts made by one press (a set of decorations) are one step to take back or put back. Which cuts
 // those are is kept here, in `sets`, and nowhere else: the document holds them as the ordinary
 // cuts they are, so a paper that was saved and read again takes them back one at a time.
 
-import {
-  quantise,
-  removalOf,
-  replayDocument,
-  type CutSource,
-  type FlakeDocument,
-} from './document.ts';
-import { applyCut, sheetRegion, type Region } from './paper.ts';
+import { quantise, replayDocument, type CutSource, type FlakeDocument } from './document.ts';
+import { engineFor, NEW_SHEET_VERSION } from './engine.ts';
+import type { Region } from './paper.ts';
 import { shapeOfSource, shapeSource, userCuts, type StartingShape } from './shapes.ts';
-import { foldPlan, type FoldPlan, type SymmetryOrder } from './symmetry.ts';
+import type { FoldPlan, SymmetryOrder } from './symmetry.ts';
 
 export interface History {
   doc: FlakeDocument;
@@ -48,11 +46,12 @@ export type CutRun = readonly [from: number, to: number];
  * first cut (see `shapes.ts`).
  */
 export function newHistory(n: SymmetryOrder, shape: StartingShape = 'plain'): History {
-  const plan = foldPlan(n);
+  const engine = engineFor(NEW_SHEET_VERSION);
+  const plan = engine.foldPlan(n);
   const sheet: History = {
-    doc: { version: 1, n, cuts: [] },
+    doc: { version: NEW_SHEET_VERSION, n, cuts: [] },
     plan,
-    papers: [sheetRegion(plan)],
+    papers: [engine.sheetRegion(plan)],
     redo: [],
   };
   const source = shapeSource(n, shape);
@@ -144,8 +143,9 @@ function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
   const before = currentPaper(h);
   // A new cut takes the place of the undone ones, and of the runs among them.
   const sets = undone.length > 0 ? h.sets : h.sets?.filter(([, to]) => to <= h.doc.cuts.length);
-  const removal = removalOf(q, before, h.plan);
-  const out = applyCut(h.plan, before, removal, { keep: q.keep });
+  const engine = engineFor(h.doc.version);
+  const removal = engine.removalOf(q, before, h.plan);
+  const out = engine.applyCut(h.plan, before, removal, { keep: q.keep });
   if (out.paper !== before) fallenBy.set(out.paper, out.fallen);
   return {
     from: h,
@@ -217,7 +217,9 @@ function fallenAt(h: History, at: number): Region[] {
   // A cut that changed nothing leaves the same paper, whose entry belongs to an earlier cut.
   const known = after === before ? undefined : fallenBy.get(after);
   if (known) return known;
-  return applyCut(h.plan, before, removalOf(last, before, h.plan), { keep: last.keep }).fallen;
+  const engine = engineFor(h.doc.version);
+  const removal = engine.removalOf(quantise(last), before, h.plan);
+  return engine.applyCut(h.plan, before, removal, { keep: last.keep }).fallen;
 }
 
 /** The pieces the last cut let fall (none for an empty history). */

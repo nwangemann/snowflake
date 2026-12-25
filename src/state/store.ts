@@ -103,10 +103,10 @@ export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
 /** Where the document on show came from: the visitor's own work, a shared link, or the shelf. */
 export type Origin = 'work' | 'shared' | 'shelf';
 /**
- * Why a flake did not open: a shared link malformed, or too heavy to replay in time (the app
- * opened normally instead); or a shelf flake that could not be replayed.
+ * Why a flake did not open: a shared link malformed, too heavy to replay in time, or made by a
+ * newer release (the app opened normally instead); or a shelf flake that could not be replayed.
  */
-export type LinkProblem = 'bad' | 'heavy' | 'shelf';
+export type LinkProblem = 'bad' | 'heavy' | 'newer' | 'shelf';
 
 /** The encoded document in the page's address (`#f=…`), or null when there is none. */
 function linkText(): string | null {
@@ -1244,7 +1244,9 @@ function afterFolding(state: AppState): Partial<AppState> {
  * then the saved work. A shared flake that decodes and replays in time is shown with the first
  * reveal and kept out of the saved work; one that does not opens the app normally with
  * `linkProblem` set: `bad` for a damaged link, `heavy` for one that holds more work than a link
- * may (told from the document, before any replay) or that takes too long to rebuild. Either way the link leaves the address once it has been read.
+ * may (told from the document, before any replay) or that takes too long to rebuild. Either way the
+ * link leaves the address once it has been read. A link that a newer release made (`newer`) stays
+ * there: the page is an old copy, and loading it again brings the release that opens the link.
  * `readOwn` reads the saved work: null when there is none to use.
  */
 async function openPage(
@@ -1271,7 +1273,7 @@ async function openPage(
     }
   }
   if (!live()) return;
-  clearLink();
+  if (refused !== 'newer') clearLink();
   if (shared) {
     useStore.setState({ history: shared, origin: 'shared' });
     useStore.setState({ mode: 'revealing', revealedThisSession: true });
@@ -1316,7 +1318,8 @@ async function openPage(
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
  * loaded again and `openPage` reads the link as on arrival, whatever was on show. A link that
- * is damaged or holds too much does not disturb the cutting view: it only gets its message.
+ * is damaged, holds too much or is newer does not disturb the cutting view: it only gets its
+ * message.
  */
 export function connectAutosave(): () => void {
   let live = true;
@@ -1559,7 +1562,7 @@ export function connectAutosave(): () => void {
     if (!live || linkText() !== text) return;
     const { mode, origin } = useStore.getState();
     if (refused && mode === 'cutting' && origin === 'work') {
-      clearLink();
+      if (refused !== 'newer') clearLink();
       useStore.setState({ linkProblem: refused });
       return;
     }

@@ -601,6 +601,15 @@ describe('codec', () => {
     const tooMany: FlakeDocument = { ...full, cuts: [...full.cuts, stamp] };
     expect(await decodeLink(rawLink(tooMany))).toEqual({ doc: null, refused: 'bad' });
 
+    // one of a newer release is neither: its version is told from the first byte, whatever follows
+    const newer = { doc: null, refused: 'newer' };
+    const bytes = bytesOf(full);
+    expect(bytes[0]).toBe(1);
+    expect(await decodeLink(raw([2, ...bytes.slice(1)]))).toEqual(newer);
+    expect(await decodeLink(raw([255, 9, 9, 9]))).toEqual(newer);
+    expect(await decodeLink(raw([2]))).toEqual(newer);
+    expect(await decodeLink(raw([0, ...bytes.slice(1)]))).toEqual({ doc: null, refused: 'bad' });
+
     // work: the heaviest pattern cut a link may hold, as many as fit and then one more
     const heavy: CutSource = {
       tool: 'pattern',

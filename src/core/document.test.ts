@@ -3,9 +3,11 @@ import {
   quantise,
   removalOf,
   replayDocument,
+  validateDocument,
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
+import { historyFromDocument, tryCut } from './history.ts';
 import { applyCut, regionArea, sheetRegion } from './paper.ts';
 import { foldPlan } from './symmetry.ts';
 
@@ -91,5 +93,19 @@ describe('document', () => {
     const { papers } = replayDocument({ version: 1, n: 6, cuts: [miss] });
     expect(papers).toHaveLength(2);
     expect(papers[1]).toBe(papers[0]);
+  });
+
+  it('of a version there is no engine for is refused, and says so when it is replayed', () => {
+    const doc: FlakeDocument = { version: 1, n: 6, cuts: sources.map(quantise) };
+    expect(validateDocument(doc)).toEqual(doc);
+    for (const version of [0, 2, 7, 1.5, NaN, '1', undefined, null, 'toString']) {
+      const other = { ...doc, version } as unknown as FlakeDocument;
+      expect(validateDocument(other), String(version)).toBeNull();
+      const reason = `no engine for version ${String(version)}`;
+      expect(() => replayDocument(other), String(version)).toThrow(reason);
+      // nor is a cut made on one with another engine than its own
+      const open = { ...historyFromDocument(doc), doc: other };
+      expect(() => tryCut(open, sources[0]!), String(version)).toThrow(reason);
+    }
   });
 });

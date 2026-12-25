@@ -1,8 +1,8 @@
 // The share codec: a document as a short text for the link's `#f=` part.
 //
-// Bytes: [version 1, n, cut count varint], then per cut a header byte (bits
-// 0–1 the tool: 0 scissors, 1 stamp, 2 pattern, 3 decoration; bit 2 keep; bit
-// 3 closed) and the tool's fields as integers on the quantising grid of
+// Bytes: [version, n, cut count varint], then per cut a header byte (bits 0–1
+// the tool: 0 scissors, 1 stamp, 2 pattern, 3 decoration; bit 2 keep; bit 3
+// closed; bits 4–7 unused, always 0) and the tool's fields as integers on the quantising grid of
 // `document.ts`:
 // - scissors: point count; the first point as two zigzag varints; then zigzag
 //   deltas;
@@ -16,12 +16,17 @@
 //   index byte; for a row of a stamp, the stamp's index byte, as in a stamp
 //   cut; patch count; then the patches as a pattern's.
 //
-// THE FORMAT ONLY GROWS. Links already sent must open for good, so the version
-// stays 1, no code or index is renumbered, and no field of an existing kind
-// changes: a new kind of cut takes a free code, a new stamp, motif, style,
-// place or lattice goes at the end of its list, and a new style may carry
-// fields of its own after the depth. A reader that meets a code or an index it
-// does not know refuses the whole link.
+// THE FORMAT ONLY GROWS. Links already sent must open for good, so no code or
+// index is renumbered, and no field of an existing kind changes: a new stamp,
+// motif, style, place or lattice goes at the end of its list, and a new style
+// may carry fields of its own after the depth. The two tool bits are full: a
+// fifth tool takes bit 4 as the third bit of its number (4 to 7). A reader that
+// meets a code or an index it does not know, or an unused bit that is set,
+// refuses the whole link.
+//
+// The version is the engine's that makes the paper (`engine.ts`, ADR 0009), and
+// is always the first byte, so any reader can tell a link from a newer release
+// from a damaged one. None of the additions above changes it.
 //
 // The bytes are deflated (`deflate-raw`, prefix `z`) where the platform has a
 // CompressionStream, else kept raw (prefix `r`), and written as base64url.
@@ -38,6 +43,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
+import { isEngineVersion, isNewerVersion } from './engine.ts';
 import { DECOR_LATTICES, DECOR_PLACES, DECOR_STYLES, takesLattice, takesStamp } from './decor.ts';
 import { FORMAT_LIMITS } from './formatLimits.ts';
 import { MOTIFS, type Patch } from './patterns.ts';
@@ -45,11 +51,10 @@ import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder, Vec2 } from './symmetry.ts';
 
 export const CODEC = {
-  version: 1,
   /** Text prefixes: deflated, or raw bytes. */
   deflated: 'z',
   raw: 'r',
-  /** Tool numbers in the header byte's two low bits (a file format: append only; now full). */
+  /** Tool numbers in the header byte's two low bits (a file format; full, see above). */
   tools: ['scissors', 'stamp', 'pattern', 'decor'] as const,
   /** Patch shapes by their byte (a file format: append only). */
   shapes: ['circle', 'square'] as const,
@@ -209,7 +214,7 @@ function writeSource(w: Writer, s: CutSource): void {
  */
 export function documentBytes(doc: FlakeDocument): Uint8Array {
   const w = new Writer();
-  w.byte(CODEC.version);
+  w.byte(doc.version);
   w.byte(doc.n);
   w.varint(doc.cuts.length);
   for (const s of doc.cuts) writeSource(w, s);
@@ -322,13 +327,15 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
 
 /**
  * What reading a link came to: its document, or why there is none. `bad` is a link that is
- * malformed or past a limit on its size; `heavy` is a well-formed one that holds more
+ * malformed or past a limit on its size; `newer` is one of a version this release has no engine
+ * for yet, whatever follows its first byte; `heavy` is a well-formed one that holds more
  * decorations or more work than a link may (`SHARE_LIMITS.decorations`, `.work`).
  */
 export type Decoded =
-  { doc: FlakeDocument; refused: null } | { doc: null; refused: 'bad' | 'heavy' };
+  { doc: FlakeDocument; refused: null } | { doc: null; refused: 'bad' | 'heavy' | 'newer' };
 
 const BAD: Decoded = { doc: null, refused: 'bad' };
+const NEWER: Decoded = { doc: null, refused: 'newer' };
 
 /** The share limits without the two on work: what tells a heavy link from a bad one. */
 const SIZE_LIMITS = { ...SHARE_LIMITS, decorations: Infinity, work: Infinity };
@@ -338,7 +345,8 @@ function readBytes(bytes: Uint8Array, tools: readonly CutSource['tool'][]): Deco
   if (bytes.length > MAX_BYTES) return BAD;
   try {
     const r = new Reader(bytes);
-    if (r.byte() !== CODEC.version) return BAD;
+    const version = r.byte();
+    if (!isEngineVersion(version)) return isNewerVersion(version) ? NEWER : BAD;
     const n = r.byte() as SymmetryOrder;
     const count = r.varint();
     if (count > SHARE_LIMITS.cuts) return BAD;
@@ -349,10 +357,10 @@ function readBytes(bytes: Uint8Array, tools: readonly CutSource['tool'][]): Deco
       cuts.push(source);
     }
     if (!r.done) return BAD;
-    const doc = validateDocument({ version: 1, n, cuts }, SHARE_LIMITS);
+    const doc = validateDocument({ version, n, cuts }, SHARE_LIMITS);
     if (doc) return { doc, refused: null };
     // Sound in every other way, so it is the work that is too much. Nothing has been replayed.
-    return validateDocument({ version: 1, n, cuts }, SIZE_LIMITS)
+    return validateDocument({ version, n, cuts }, SIZE_LIMITS)
       ? { doc: null, refused: 'heavy' }
       : BAD;
   } catch {
@@ -470,7 +478,7 @@ export async function encode(
 
 /**
  * A document from link text, or why there is none: the text is malformed in some way (`bad`),
- * or it is sound and holds more work than a link may (`heavy`).
+ * a newer release made it (`newer`), or it is sound and holds more work than a link may (`heavy`).
  */
 export async function decodeLink(text: string): Promise<Decoded> {
   const body = fromBase64url(text.slice(1));

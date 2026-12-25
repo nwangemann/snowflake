@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toBase64url } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import { commit, historyFromDocument, newHistory } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
@@ -43,6 +44,8 @@ const cutAt = (x: number, n: 6 | 12 = 6): FlakeDocument => commit(newHistory(n),
 const saved = { doc: cutAt(0.3), redo: cutAt(0.6).cuts };
 /** A record that fails its check: from a release with another version. */
 const strange = { doc: { version: 7, n: 6, cuts: ['?'] }, redo: [] };
+/** Good work of a newer release: only its version is unknown here. */
+const newer = { doc: { ...cutAt(0.3), version: 2 }, redo: cutAt(0.6).cuts };
 /** A record that passes its check and throws while it is replayed. */
 const broken = { doc: cutAt(0.4, BROKEN_ORDER), redo: [] };
 /** The paper with the one cut made in these tests. */
@@ -119,6 +122,7 @@ describe('saved work that can be read', () => {
 
 describe.each([
   ['fails its check', strange],
+  ['a newer release made', newer],
   ['is not a record at all', 'paper'],
   ['passes its check and cannot be replayed', broken],
 ])('saved work that %s', (_, record) => {
@@ -204,6 +208,60 @@ describe.each([
     await wait(LONG_MS);
     expect(rescued()).toEqual([record, undefined, undefined, undefined]);
     expect(stored('current')).toEqual(mine);
+  });
+});
+
+/** A link to an uncut sheet, of this version. */
+const linkOf = (version: number) => `#f=r${toBase64url(Uint8Array.from([version, 6, 0]))}`;
+
+describe('a page from before the release that made what is stored', () => {
+  /** A saved snowflake of a newer release, the fifth of the visitor's. */
+  const later = {
+    id: 'later',
+    doc: newer.doc,
+    name: 'Later Flake',
+    number: 7,
+    createdAt: 9,
+    thumb: null,
+    ordinal: 5,
+  };
+
+  it('leaves the saved snowflakes it cannot read as they are, and their numbers', async () => {
+    db.stores.work.set('current', newer);
+    db.stores.work.set('highest', 5);
+    db.stores.flakes.set(later.id, later);
+    await openPage();
+    expect(s().shelf).toEqual([]);
+    cut();
+    await wait(AUTOSAVE_MS + 50);
+    await s().keepOnShelf(s().history.doc, null);
+    s().startNew(8);
+    await wait(LONG_MS);
+    expect(s().shelf).toMatchObject([{ id: documentId(mine.doc), ordinal: 6 }]);
+    expect(db.stores.flakes.get(later.id)).toEqual(later);
+    expect(rescued()[0]).toEqual(newer);
+  });
+
+  it('says so of a link, and leaves it in the address for the page to be loaded again', async () => {
+    const replaceState = vi.fn();
+    const location = { hash: linkOf(2), pathname: '/', search: '' };
+    vi.stubGlobal('window', Object.assign(page, { location, history: { replaceState } }));
+    db.stores.work.set('current', saved);
+    await openPage();
+    expect(s()).toMatchObject({ linkProblem: 'newer', mode: 'cutting', origin: 'work' });
+    expect(s().history.doc).toEqual(saved.doc);
+    page.dispatchEvent(new Event('hashchange'));
+    await wait(50);
+    expect(replaceState).not.toHaveBeenCalled();
+    // the visitor's own work is saved as ever
+    cut(0.8);
+    await wait(AUTOSAVE_MS + 50);
+    expect(stored('current')).toEqual({ doc: s().history.doc, redo: [] });
+    // a damaged link leaves the address
+    location.hash = linkOf(0);
+    await openPage();
+    expect(s().linkProblem).toBe('bad');
+    expect(replaceState).toHaveBeenCalledTimes(1);
   });
 });
 
