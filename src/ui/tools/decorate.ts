@@ -36,7 +36,8 @@ import {
   type TrueEdges,
 } from '../../core/decor.ts';
 import { DECOR_SET_IDS, isDressed, type DecorSetId, type Dressed } from '../../core/decorSets.ts';
-import { QUANT, SOURCE_LIMITS, type CutSource } from '../../core/document.ts';
+import { QUANT, type CutSource } from '../../core/document.ts';
+import { FORMAT_LIMITS } from '../../core/formatLimits.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import type { Region } from '../../core/paper.ts';
@@ -552,7 +553,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     const frame = port.getFrame();
     const view = port.getView();
     if (!pending || !frame || !view) return false;
-    if (patches.length >= SOURCE_LIMITS.decorPatches[1]) return false;
+    if (patches.length >= FORMAT_LIMITS.decorPatches[1]) return false;
     const [x, y] = screenToPaper(frame, view, p.x, p.y);
     const { radius, step: apart } = DECORATE.brush;
     if (!always && last && Math.hypot(x - last[0], y - last[1]) < apart) return false;

@@ -23,7 +23,6 @@ import {
 import {
   QUANT,
   SHARE_LIMITS,
-  SOURCE_LIMITS,
   WORK,
   depthSteps,
   replayDocument,
@@ -34,10 +33,14 @@ import {
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
+import { FORMAT_LIMITS } from './formatLimits.ts';
 import { MOTIFS, PATTERN } from './patterns.ts';
 import { STARTING_SHAPES, shapeSource, startingShape } from './shapes.ts';
-import { STAMP_IDS, STAMP_LIMITS } from './stamps.ts';
+import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder } from './symmetry.ts';
+
+/** The least and the greatest of a range, in paper units or as a ratio. */
+type Ends = [number, number];
 
 const cuts: CutSource[] = [
   {
@@ -408,19 +411,21 @@ describe('codec', () => {
     expect(decodeBytes(Uint8Array.from([1, 6, 1, 2, 0, 0, 0, 65]))).toBeNull(); // 65 patches
   });
 
-  it("refuses patches and stamps outside the tools' limits, saved work and links alike", async () => {
+  it("refuses patches and stamps outside the format's limits, saved work and links alike", async () => {
     const orders: SymmetryOrder[] = [3, 4, 5, 6, 8, 12];
     const step = 1 / QUANT.length;
     const ratioStep = 1 / QUANT.ratio;
-    const { minSize, maxSize, minStretch, maxStretch } = STAMP_LIMITS;
+    const [minPatch, maxPatch] = FORMAT_LIMITS.patchSize.map((v) => v / QUANT.length) as Ends;
+    const [minSize, maxSize] = FORMAT_LIMITS.stampSize.map((v) => v / QUANT.length) as Ends;
+    const [minStretch, maxStretch] = FORMAT_LIMITS.stampStretch.map((v) => v / QUANT.ratio) as Ends;
 
     // a heavy patch that once froze (size 5, 50) or crashed (size 1000) the tab
     const outside: CutSource[] = [
       patch(5),
       patch(50),
       patch(1000),
-      patch(PATTERN.maxPatch + step),
-      patch(PATTERN.minPatch - step),
+      patch(maxPatch + step),
+      patch(minPatch - step),
       patch(0),
       starStamp(maxSize + step, 1),
       starStamp(minSize - step, 1),
@@ -440,10 +445,10 @@ describe('codec', () => {
       expect(await decode('r' + toBase64url(bytes))).toBeNull();
     }
 
-    // the largest and smallest the tools allow, at every offered order
+    // the largest and smallest the format allows, at every offered order
     const inside: CutSource[] = [
-      patch(PATTERN.maxPatch),
-      patch(PATTERN.minPatch),
+      patch(maxPatch),
+      patch(minPatch),
       starStamp(maxSize, maxStretch),
       starStamp(maxSize, minStretch),
       starStamp(minSize, maxStretch),
@@ -467,15 +472,16 @@ describe('codec', () => {
     const step = 1 / QUANT.length;
     const ratioStep = 1 / QUANT.ratio;
     const spot = { shape: 'circle', x: 0.6, y: 0.2, size: 0.1 } as const;
-    const [fewest, most] = SOURCE_LIMITS.decorPatches;
+    const [minPatch, maxPatch] = FORMAT_LIMITS.patchSize.map((v) => v / QUANT.length) as Ends;
+    const [fewest, most] = FORMAT_LIMITS.decorPatches;
     expect([fewest, most]).toEqual([0, 16]);
     const outside: CutSource[] = [
       decor('beads', { amount: 1 + ratioStep }),
       decor('beads', { amount: -ratioStep }),
       decor('beads', { amount: Number.NaN }),
       decor('beads', { patches: Array.from({ length: most + 1 }, () => spot) }),
-      decor('beads', { patches: [{ ...spot, size: PATTERN.maxPatch + step }] }),
-      decor('beads', { patches: [{ ...spot, size: PATTERN.minPatch - step }] }),
+      decor('beads', { patches: [{ ...spot, size: maxPatch + step }] }),
+      decor('beads', { patches: [{ ...spot, size: minPatch - step }] }),
       decor('beads', { where: 'open' }),
       decor('scallops', { where: 'windows' }),
       decor('graded', { where: 'rim' }),
@@ -498,12 +504,14 @@ describe('codec', () => {
       decor('stamps', { stamp: STAMP_IDS.at(-1)! }),
     ];
     for (const style of DECOR_STYLES) {
-      // a depth one grid step under the style's least or over its greatest, and the two ends
-      const [least, greatest] = depthSteps(style);
-      expect(least / QUANT.length).toBeGreaterThanOrEqual(DECOR_STYLE[style].depth[0]);
-      expect(greatest / QUANT.length).toBeLessThanOrEqual(DECOR_STYLE[style].depth[1]);
-      expect((least - 1) / QUANT.length).toBeLessThan(DECOR_STYLE[style].depth[0]);
-      expect((greatest + 1) / QUANT.length).toBeGreaterThan(DECOR_STYLE[style].depth[1]);
+      // the depths a style is offered at: the first and last grid steps inside its own range
+      const [first, last] = depthSteps(style);
+      expect(first / QUANT.length).toBeGreaterThanOrEqual(DECOR_STYLE[style].depth[0]);
+      expect(last / QUANT.length).toBeLessThanOrEqual(DECOR_STYLE[style].depth[1]);
+      expect((first - 1) / QUANT.length).toBeLessThan(DECOR_STYLE[style].depth[0]);
+      expect((last + 1) / QUANT.length).toBeGreaterThan(DECOR_STYLE[style].depth[1]);
+      // a depth one grid step under the format's least or over its greatest, and the two ends
+      const [least, greatest] = FORMAT_LIMITS.decor[style].depth;
       outside.push(decor(style, { depth: (least - 1) * step }));
       outside.push(decor(style, { depth: (greatest + 1) * step }));
       inside.push(decor(style, { depth: least * step }), decor(style, { depth: greatest * step }));
@@ -530,7 +538,7 @@ describe('codec', () => {
     expect(stored.tool === 'decor' && stored.spec.stamp).toBe(STAMP_IDS[0]);
     // an asked depth at the very end of a style's range is not on the grid: the nearest step
     // inside is, and a tool hands that in
-    expect(validateDocument(one(decor('beads', { depth: DECOR_STYLE.beads.depth[1] })))).toBeNull();
+    expect(validateDocument(one(decor('beads', { depth: 0.09 })))).toBeNull();
   });
 
   it('holds a link to 24 decorations and to its work, and saved work to neither', async () => {
@@ -540,7 +548,7 @@ describe('codec', () => {
     expect(WORK.cut).toBe(3);
     expect(WORK.decoration).toBe(100);
     expect(MOTIFS.map((motif) => workOfCut(usual(motif)))).toEqual([5, 5, 6, 4, 5, 4, 8, 7]);
-    expect(MOTIFS.map((motif) => workOfCut(tap(motif, 1, PATTERN.maxPatch)))).toEqual([
+    expect(MOTIFS.map((motif) => workOfCut(tap(motif, 1, PATTERN.wholePatch)))).toEqual([
       53, 60, 83, 38, 53, 38, 168, 130,
     ]);
     expect(workOfCut(cuts[0]!)).toBe(3);
@@ -604,7 +612,7 @@ describe('codec', () => {
           shape: 'square' as const,
           x: 0.5,
           y: 0.1,
-          size: PATTERN.maxPatch,
+          size: PATTERN.wholePatch,
         })),
       },
       keep: 0,

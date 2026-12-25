@@ -17,7 +17,7 @@
 // Everything is a pure function of the plan, the paper, what was asked for and the numbers in
 // `DECOR`.
 //
-// `DECOR`, `DECOR_STYLES` AND `DECOR_STYLE` ARE A FILE FORMAT. A saved flake stores what a
+// `DECOR` AND `DECOR_STYLES` ARE A FILE FORMAT. A saved flake stores what a
 // decoration was asked to be (style, where, amount, depth), never its holes: they are worked out
 // again from the paper by these numbers every time it is opened. A changed number here moves the
 // contours and the units, and with them every decoration on every saved flake and link. Do not
@@ -25,6 +25,10 @@
 // number, or a new style at the end of the list, beside the old one. The lists of places
 // (`DECOR_PLACES`) and lattices (`DECOR_LATTICES`) are format in the same way: a link stores a
 // style, a place and a lattice each as its index.
+//
+// The depths and places in `DECOR_STYLE` are not: they are what the tools offer, and may change
+// inside what the format holds (`FORMAT_LIMITS.decor`), which is what `decorate` goes by. So a
+// decoration made at a depth or a place no longer offered is still cut as it was.
 //
 // What else shapes the holes, and so is format too:
 // - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,
@@ -127,6 +131,7 @@ import {
   type Region,
   type Ring,
 } from './paper.ts';
+import { FORMAT_LIMITS } from './formatLimits.ts';
 import type { Patch } from './patterns.ts';
 import { STAMP_IDS, stampOutline, type StampId } from './stamps.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
@@ -511,7 +516,10 @@ const BORDER = {
 /** What a fill may be asked for: the open paper, and no depth. */
 const FILL = { shelf: 'fills', places: ['open'], depth: [0, 0, 0], amount: 0.5 } as const;
 
-/** What each style may be asked for: where it goes, its depths (least, greatest, usual), its usual amount. */
+/**
+ * What the tools offer of each style: its shelf, where it goes, its depths (least, greatest,
+ * usual), its usual amount. Never more than `FORMAT_LIMITS.decor` holds.
+ */
 export const DECOR_STYLE: Record<
   DecorStyle,
   {
@@ -2639,9 +2647,13 @@ export function decorate(
     refused,
   });
   const style = DECOR_STYLES.includes(spec.style) ? DECOR_STYLE[spec.style] : undefined;
-  if (!style || !style.places.includes(spec.where)) return none('invalid');
+  // The format's ranges, not the offered ones: a saved flake may hold what is offered no more.
+  const held = FORMAT_LIMITS.decor[spec.style];
+  if (!style || !held.places.includes(spec.where)) return none('invalid');
   if (!(spec.amount >= 0 && spec.amount <= 1)) return none('invalid');
-  if (!(spec.depth >= style.depth[0] && spec.depth <= style.depth[1])) return none('invalid');
+  // Less than a step outside is let through: the ends of an offered range are not on the grid.
+  const asked = spec.depth * DECOR.grid;
+  if (!(asked > held.depth[0] - 1 && asked < held.depth[1] + 1)) return none('invalid');
   const lattice = spec.lattice ?? 'honeycomb';
   if (!Object.hasOwn(numbers.graded.lattices, lattice)) return none('invalid');
   const stamp = spec.stamp ?? STAMP_IDS[0];

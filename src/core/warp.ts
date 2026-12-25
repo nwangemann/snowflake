@@ -21,7 +21,7 @@
 // - Patterns: each patch's centre is warped; the motif, the density and the
 //   lattice's angle stay.
 // - Sizes: on a narrower wedge a stamp and a patch shrink by ω′/ω, down to
-//   the tools' smallest, so they take the same share of the wedge's width
+//   the format's smallest, so they take the same share of the wedge's width
 //   and a stamp that sat inside the paper does not cut the wedge across. On
 //   a wider wedge they keep their size.
 //
@@ -41,21 +41,27 @@
 
 import {
   NO_LIMITS,
+  QUANT,
   quantise,
   validateDocument,
   type CutSource,
   type DocumentLimits,
   type FlakeDocument,
 } from './document.ts';
-import { PATTERN } from './patterns.ts';
+import { FORMAT_LIMITS } from './formatLimits.ts';
 import { sheetRim, shapeSource, startingShape, type StartingShape } from './shapes.ts';
-import { STAMP_LIMITS } from './stamps.ts';
 import { foldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 import { hypot } from './geom/vec.ts';
 
 export const WARP = {
   /** A scissors segment longer than this (paper units) is divided before it is bent. */
   maxSegment: 0.02,
+} as const;
+
+/** The smallest stamp and patch a document may hold, in paper units. */
+const LEAST = {
+  stamp: FORMAT_LIMITS.stampSize[0] / QUANT.length,
+  patch: FORMAT_LIMITS.patchSize[0] / QUANT.length,
 } as const;
 
 /** Maps a point of the old wedge's plane to the new one's; also gives the angle it was read at. */
@@ -118,7 +124,7 @@ function warpSource(source: CutSource, b: Bend): CutSource {
       const p = source.placement;
       const [x, y] = b.point([p.x, p.y]);
       const rotation = p.rotation + b.angle(p.x, p.y) * (b.ratio - 1);
-      const size = Math.max(STAMP_LIMITS.minSize, p.size * b.shrink);
+      const size = Math.max(LEAST.stamp, p.size * b.shrink);
       return { ...source, placement: { ...p, x, y, size, rotation } };
     }
     case 'pattern':
@@ -128,7 +134,7 @@ function warpSource(source: CutSource, b: Bend): CutSource {
           ...source.spec,
           patches: source.spec.patches.map((patch) => {
             const [x, y] = b.point([patch.x, patch.y]);
-            return { ...patch, x, y, size: Math.max(PATTERN.minPatch, patch.size * b.shrink) };
+            return { ...patch, x, y, size: Math.max(LEAST.patch, patch.size * b.shrink) };
           }),
         },
       };
@@ -141,7 +147,7 @@ function warpSource(source: CutSource, b: Bend): CutSource {
           ...source.spec,
           patches: (source.spec.patches ?? []).map((patch) => {
             const [x, y] = b.point([patch.x, patch.y]);
-            return { ...patch, x, y, size: Math.max(PATTERN.minPatch, patch.size * b.shrink) };
+            return { ...patch, x, y, size: Math.max(LEAST.patch, patch.size * b.shrink) };
           }),
         },
       };

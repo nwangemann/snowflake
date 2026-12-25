@@ -34,12 +34,12 @@
 import {
   QUANT,
   SHARE_LIMITS,
-  SOURCE_LIMITS,
   validateDocument,
   type CutSource,
   type FlakeDocument,
 } from './document.ts';
 import { DECOR_LATTICES, DECOR_PLACES, DECOR_STYLES, takesLattice, takesStamp } from './decor.ts';
+import { FORMAT_LIMITS } from './formatLimits.ts';
 import { MOTIFS, type Patch } from './patterns.ts';
 import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder, Vec2 } from './symmetry.ts';
@@ -299,7 +299,7 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
         if (unit === undefined) return null;
       }
       const count = r.varint();
-      if (count > SOURCE_LIMITS.decorPatches[1]) return null;
+      if (count > FORMAT_LIMITS.decorPatches[1]) return null;
       const patches = readPatches(r, count);
       return {
         tool,

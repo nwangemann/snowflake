@@ -65,6 +65,13 @@ export const PATTERN = {
   defaultPatch: 0.11,
   minPatch: 0.04,
   maxPatch: 0.4,
+  /**
+   * Half the side of the square patch that counts as a whole wedge when a pattern's work is
+   * weighed (`patternPlaces`). Part of the link format, and so not `maxPatch`, though it began
+   * equal to it: raised, it makes links already sent heavier and could refuse them. It may only
+   * be lowered.
+   */
+  wholePatch: 0.4,
 } as const;
 
 const TAU = Math.PI * 2;
@@ -217,8 +224,8 @@ export function patternMetrics(motif: Motif, density: number): { spacing: number
 
 /**
  * How many places of its lattice a pattern's patches cover, each patch counted whole and by
- * itself: what the pattern's work grows with. `whole` is the count for one square patch of the
- * largest size, about as many as a whole wedge holds: more places than that make few more
+ * itself: what the pattern's work grows with. `whole` is the count for one square patch of
+ * `PATTERN.wholePatch`, about as many as a whole wedge holds: more places than that make few more
  * holes, though each is still tried. Sums, products and quotients only, so every engine counts alike.
  */
 export function patternPlaces(spec: PatternSpec): { places: number; whole: number } {
@@ -227,7 +234,7 @@ export function patternPlaces(spec: PatternSpec): { places: number; whole: numbe
   let area = 0;
   for (const patch of spec.patches)
     area += (patch.shape === 'circle' ? Math.PI : 4) * patch.size * patch.size;
-  return { places: area / cell, whole: (4 * PATTERN.maxPatch * PATTERN.maxPatch) / cell };
+  return { places: area / cell, whole: (4 * PATTERN.wholePatch * PATTERN.wholePatch) / cell };
 }
 
 /** Every hole the pattern makes in this paper, as one region to remove. Empty if nothing fits. */

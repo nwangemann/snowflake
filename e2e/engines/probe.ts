@@ -22,7 +22,6 @@ import {
 } from '../../src/core/decor.ts';
 import {
   QUANT,
-  SOURCE_LIMITS,
   depthSteps,
   quantise,
   replayDocument,
@@ -32,6 +31,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../../src/core/document.ts';
+import { FORMAT_LIMITS } from '../../src/core/formatLimits.ts';
 import { currentPaper, newHistory, tryCut } from '../../src/core/history.ts';
 import { documentId, nameOf } from '../../src/core/naming.ts';
 import { unfold, type GridPoint, type Region } from '../../src/core/paper.ts';
@@ -481,8 +481,8 @@ export async function probe(docs: readonly FlakeDocument[]): Promise<Record<stri
   for (const motif of MOTIFS) {
     for (let density = 0; density <= QUANT.ratio; density += SWEEP.work.densityStride) {
       for (
-        let size = SOURCE_LIMITS.patchSize[0];
-        size <= SOURCE_LIMITS.patchSize[1];
+        let size = FORMAT_LIMITS.patchSize[0];
+        size <= FORMAT_LIMITS.patchSize[1];
         size += SWEEP.work.sizeStride
       ) {
         works += workOfCut({

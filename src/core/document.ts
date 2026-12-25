@@ -10,8 +10,8 @@
 // A document read from outside (the saved work, a share link) goes through
 // `validateDocument` first, which checks every field and returns it quantised.
 // Patch and stamp sizes, stamp stretch and a decoration's depth and patches
-// must lie within `SOURCE_LIMITS`, the tools' own ranges, whatever other limits
-// apply.
+// must lie within `FORMAT_LIMITS`, the format's own table of plain numbers and
+// never the tools' ranges, whatever other limits apply.
 //
 // A decoration is stored as what was asked for (style, where, amount, depth,
 // and for a row of a stamp which stamp, by its name in the stamp list),
@@ -29,15 +29,9 @@ import {
   type DecorStyle,
 } from './decor.ts';
 import { applyCut, kerfRegion, outlineRegion, sheetRegion, type Region } from './paper.ts';
-import {
-  MOTIFS,
-  PATTERN,
-  patternPlaces,
-  patternRegion,
-  type Patch,
-  type PatternSpec,
-} from './patterns.ts';
-import { STAMP_IDS, STAMP_LIMITS, placeStamp, type StampPlacement } from './stamps.ts';
+import { FORMAT_LIMITS } from './formatLimits.ts';
+import { MOTIFS, patternPlaces, patternRegion, type Patch, type PatternSpec } from './patterns.ts';
+import { STAMP_IDS, placeStamp, type StampPlacement } from './stamps.ts';
 import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from './symmetry.ts';
 
 export type CutSource =
@@ -297,38 +291,15 @@ export function workOf(cuts: readonly CutSource[]): number {
   return work;
 }
 
-/** A style's depths on the length grid: the first step at or above its least, the last at or below its greatest. */
+/**
+ * The depths a style is offered at (`DECOR_STYLE`), on the length grid: the first step at or above
+ * its least, the last at or below its greatest. This is the tools' range, for sliders and for
+ * whatever picks a depth; what a document may hold is `FORMAT_LIMITS.decor`.
+ */
 export function depthSteps(style: DecorStyle): readonly [number, number] {
   const [least, greatest] = DECOR_STYLE[style].depth;
   return [Math.ceil(least * QUANT.length), Math.floor(greatest * QUANT.length)];
 }
-
-/**
- * Ranges every document must keep, saved work and links alike, in quantised
- * steps: the tools' own limits (`PATTERN`, `STAMP_LIMITS`) on the grid a
- * clamped value is quantised to. A pattern's work grows with its patch area,
- * so a patch past the pattern tool's largest would let a short link freeze or
- * crash the tab; nothing the tools make falls outside these ranges.
- */
-export const SOURCE_LIMITS = {
-  /** A patch's size (radius or half side), in length steps. */
-  patchSize: [
-    Math.round(PATTERN.minPatch * QUANT.length),
-    Math.round(PATTERN.maxPatch * QUANT.length),
-  ],
-  /** A stamp's size, in length steps. */
-  stampSize: [
-    Math.round(STAMP_LIMITS.minSize * QUANT.length),
-    Math.round(STAMP_LIMITS.maxSize * QUANT.length),
-  ],
-  /** A stamp's stretch, in ratio steps. */
-  stampStretch: [
-    Math.round(STAMP_LIMITS.minStretch * QUANT.ratio),
-    Math.round(STAMP_LIMITS.maxStretch * QUANT.ratio),
-  ],
-  /** Patches a decoration is kept to; none means the whole sheet. */
-  decorPatches: [0, 16],
-} as const satisfies Record<string, readonly [number, number]>;
 
 /** The orders a document may be folded to. */
 const ORDERS: readonly number[] = [3, 4, 5, 6, 8, 12] satisfies SymmetryOrder[];
@@ -363,7 +334,7 @@ function isPatch(v: unknown, limits: DocumentLimits): v is Patch {
     (v.shape === 'circle' || v.shape === 'square') &&
     inSteps(v.x, QUANT.length, limits) &&
     inSteps(v.y, QUANT.length, limits) &&
-    inRange(v.size, QUANT.length, SOURCE_LIMITS.patchSize)
+    inRange(v.size, QUANT.length, FORMAT_LIMITS.patchSize)
   );
 }
 
@@ -387,8 +358,8 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
         (STAMP_IDS as readonly unknown[]).includes(p.stamp) &&
         inSteps(p.x, QUANT.length, limits) &&
         inSteps(p.y, QUANT.length, limits) &&
-        inRange(p.size, QUANT.length, SOURCE_LIMITS.stampSize) &&
-        inRange(p.stretch, QUANT.ratio, SOURCE_LIMITS.stampStretch) &&
+        inRange(p.size, QUANT.length, FORMAT_LIMITS.stampSize) &&
+        inRange(p.stretch, QUANT.ratio, FORMAT_LIMITS.stampStretch) &&
         finite(p.rotation)
       );
     }
@@ -414,11 +385,11 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
       const style = s.style as DecorStyle;
       const patches = s.patches ?? [];
       return (
-        (DECOR_STYLE[style].places as readonly unknown[]).includes(s.where) &&
+        (FORMAT_LIMITS.decor[style].places as readonly unknown[]).includes(s.where) &&
         finite(s.amount) &&
         s.amount >= 0 &&
         s.amount <= 1 &&
-        inRange(s.depth, QUANT.length, depthSteps(style)) &&
+        inRange(s.depth, QUANT.length, FORMAT_LIMITS.decor[style].depth) &&
         // Only a style that stands on a lattice may name one.
         (s.lattice === undefined ||
           (takesLattice(style) && (DECOR_LATTICES as readonly unknown[]).includes(s.lattice))) &&
@@ -426,7 +397,7 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
         (s.stamp === undefined ||
           (takesStamp(style) && (STAMP_IDS as readonly unknown[]).includes(s.stamp))) &&
         Array.isArray(patches) &&
-        patches.length <= SOURCE_LIMITS.decorPatches[1] &&
+        patches.length <= FORMAT_LIMITS.decorPatches[1] &&
         patches.every((p) => isPatch(p, limits))
       );
     }
