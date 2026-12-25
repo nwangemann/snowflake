@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 // Where the focus goes as the menu opens and closes, and whether it wears its ring: a ring is for
 // the keyboard, and a tile must not look chosen after a click.
 
-test('the menu opened with a click focuses its first tile without a ring', async ({ page }) => {
+test('the menu opened with a click focuses its first tile without a ring @every-engine', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Menu' }).click();
   const tile = page.locator('.points-tile').first();
@@ -14,7 +16,9 @@ test('the menu opened with a click focuses its first tile without a ring', async
   await expect(tile).not.toHaveAttribute('data-quiet');
 });
 
-test('the menu opened with a key focuses its first tile with its ring', async ({ page }) => {
+test('the menu opened with a key focuses its first tile with its ring @every-engine', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Menu' }).focus();
   await page.keyboard.press('Enter');
@@ -23,7 +27,7 @@ test('the menu opened with a key focuses its first tile with its ring', async ({
   await expect(tile).not.toHaveAttribute('data-quiet');
 });
 
-test('Esc hands the focus back to the menu button, however the menu was opened', async ({
+test('Esc hands the focus back to the menu button, however the menu was opened @every-engine', async ({
   page,
 }) => {
   await page.goto('/');
@@ -36,7 +40,7 @@ test('Esc hands the focus back to the menu button, however the menu was opened',
   await expect(button).not.toHaveAttribute('data-quiet');
 });
 
-test('closing the menu with a click leaves the menu button focused without a ring', async ({
+test('closing the menu with a click leaves the menu button focused without a ring @every-engine', async ({
   page,
 }) => {
   await page.goto('/');
@@ -47,7 +51,7 @@ test('closing the menu with a click leaves the menu button focused without a rin
   await expect(button).toBeFocused();
 });
 
-test('that the paper is not saved is said once the menu no longer lies over it', async ({
+test('that the paper is not saved is said once the menu no longer lies over it @every-engine', async ({
   page,
 }) => {
   // Longer than the page takes to be sure that nothing keeps the paper.

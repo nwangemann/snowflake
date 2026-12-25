@@ -111,7 +111,7 @@ const CHAINS: { name: string; steps: Step[]; back: (0 | 1 | 'work')[] }[] = [
   { name: 'both, twice', steps: [0, 'new', 1, 'new'], back: [1, 0, 'work'] },
 ];
 
-test('the menu starts a sheet of another number of points, and Undo brings the paper back', async ({
+test('the menu starts a sheet of another number of points, and Undo brings the paper back @every-engine', async ({
   page,
 }) => {
   const errors = await openApp(page);

@@ -102,7 +102,7 @@ for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json')))
   /** Folded papers without a picture get one as they are seen: the one thing opening adds. */
   const undrawn = new Set(folded.filter((flake) => !flake.thumb).map((flake) => flake.id));
 
-  test.describe(name, () => {
+  test.describe(`${name} @every-engine`, () => {
     test('opening the page shows all of it and changes nothing', async ({ page }) => {
       await comeBack(page, release);
       expect(await table(page)).toEqual(current);

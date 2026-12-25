@@ -31,7 +31,7 @@ const refuseWebGL = (page: Page) =>
     };
   }`);
 
-test('without WebGL the page says so', async ({ page }) => {
+test('without WebGL the page says so @every-engine', async ({ page }) => {
   await refuseWebGL(page);
   await page.goto('/');
   await expect(fault(page)).toContainText('Snowflake needs WebGL');
@@ -40,7 +40,7 @@ test('without WebGL the page says so', async ({ page }) => {
   await expect(page.getByText('still here')).toBeHidden();
 });
 
-test('a script that does not load, and then does', async ({ page }) => {
+test('a script that does not load, and then does @every-engine', async ({ page }) => {
   await page.route(APP_SCRIPT, (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   await expect(fault(page)).toContainText('Snowflake did not load all the way.');
@@ -54,7 +54,7 @@ for (const [what, body] of [
   ['cannot be read', 'let = = 1'],
   ['stops on an error', 'throw new Error("stopped")'],
 ] as const)
-  test(`a script that ${what}`, async ({ page }) => {
+  test(`a script that ${what} @every-engine`, async ({ page }) => {
     await page.route(APP_SCRIPT, (route) =>
       route.fulfill({ contentType: 'text/javascript', body }),
     );
@@ -63,7 +63,9 @@ for (const [what, body] of [
     await expect(reload(page)).toBeVisible();
   });
 
-test("files that something else adds and that fail are not the app's", async ({ page }) => {
+test("files that something else adds and that fail are not the app's @every-engine", async ({
+  page,
+}) => {
   // The app's script waits until both have failed and a third has loaded.
   const held: Route[] = [];
   await page.route(APP_SCRIPT, (route) => {
@@ -99,7 +101,7 @@ for (const [what, fail] of [
     },
   ],
 ] as const)
-  test(`a style sheet that ${what}`, async ({ page }) => {
+  test(`a style sheet that ${what} @every-engine`, async ({ page }) => {
     // Set for good if the app is ever put on the page, however briefly.
     await page.addInitScript(`new MutationObserver(() => {
       if (document.querySelector('#root > *')) window.mounted = true;
@@ -115,7 +117,9 @@ for (const [what, fail] of [
     await expect(fault(page)).toBeVisible();
   });
 
-test('an error in the interface shows the page and keeps the last cut', async ({ page }) => {
+test('an error in the interface shows the page and keeps the last cut @every-engine', async ({
+  page,
+}) => {
   await openApp(page);
   await page.evaluate('window.__snow.store.getState().surprise()');
   await page.waitForFunction('window.__snow.store.getState().history.doc.cuts.length > 0');
@@ -142,7 +146,7 @@ const keptWork = (page: Page) =>
     };
   })`) as Promise<[string | null, string | null]>;
 
-test('a paper that breaks the page each time it opens can be set aside', async ({
+test('a paper that breaks the page each time it opens can be set aside @every-engine', async ({
   page,
   browserName,
 }) => {
@@ -198,7 +202,7 @@ test('a paper that breaks the page each time it opens can be set aside', async (
   expect(await keptWork(page)).toEqual([null, paper]);
 });
 
-test('a saved snowflake that breaks the page never costs the paper on the table', async ({
+test('a saved snowflake that breaks the page never costs the paper on the table @every-engine', async ({
   page,
 }) => {
   await openApp(page);
@@ -228,7 +232,9 @@ test('a saved snowflake that breaks the page never costs the paper on the table'
   }
 });
 
-test('one bad frame is not seen, and a run of them shows the page', async ({ page }) => {
+test('one bad frame is not seen, and a run of them shows the page @every-engine', async ({
+  page,
+}) => {
   await openApp(page);
   const failFrames = (frames: number) =>
     page.evaluate(`{
@@ -250,7 +256,7 @@ test('one bad frame is not seen, and a run of them shows the page', async ({ pag
   await expect(fault(page)).toContainText('Something went wrong.');
 });
 
-test('a lost WebGL context shows the page until it is back', async ({ page }) => {
+test('a lost WebGL context shows the page until it is back @every-engine', async ({ page }) => {
   await openApp(page);
   await page.evaluate(`{
     const gl = window.__snow.stage.renderer.getContext();
@@ -267,7 +273,7 @@ test('a lost WebGL context shows the page until it is back', async ({ page }) =>
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
-  test('the page says so', async ({ page }) => {
+  test('the page says so @every-engine', async ({ page }) => {
     await page.goto('/');
     await expect(fault(page)).toContainText('Snowflake needs JavaScript');
     await expect(page.getByText(SAVED)).toBeHidden();

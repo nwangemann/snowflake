@@ -44,7 +44,7 @@ const stored = (page: Page): Promise<{ table: string | null; folded: string[] }>
     };
   })`);
 
-test('two tabs lose neither paper, and the second saves once the first has closed', async ({
+test('two tabs lose neither paper, and the second saves once the first has closed @every-engine', async ({
   context,
 }) => {
   const first = await context.newPage();

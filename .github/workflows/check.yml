@@ -60,8 +60,8 @@ jobs:
             test-results/
           retention-days: 14
 
-  # The same paper, and what earlier releases stored, in every engine: the e2e job above runs these
-  # specs in Chromium.
+  # What a visitor does and what earlier releases stored, in the engines of Safari and Firefox: the
+  # tests marked @every-engine, which the e2e job above runs in Chromium.
   engines:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -76,6 +76,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit firefox
-      - run: npm run test:e2e -- e2e/engines.spec.ts e2e/stored.spec.ts
+      - run: npm run test:e2e -- --grep @every-engine
         env:
           E2E_ENGINES: webkit,firefox
+
+  # The same paper, name and link in every engine: the tests marked @papers, which take long and run
+  # here alone.
+  papers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run test:e2e:papers
+        env:
+          E2E_ENGINES: all

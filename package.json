@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test --trace off",
+    "test:e2e": "playwright test --trace off --grep-invert @papers",
+    "test:e2e:papers": "playwright test --trace off --grep @papers",
     "docs:check": "node scripts/docs-check.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check",
     "prepare": "husky || true"

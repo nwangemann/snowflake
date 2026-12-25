@@ -241,7 +241,7 @@ test.describe('by the keys alone, with reduced motion', () => {
     contextOptions: { reducedMotion: 'reduce' },
   });
 
-  test('cut, unfold, fold back and start another', async ({ page, browserName }) => {
+  test('cut, unfold, fold back and start another @every-engine', async ({ page, browserName }) => {
     // Safari's Tab stops at buttons only with Option held.
     const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     const tabTo = async (name: string): Promise<void> => {

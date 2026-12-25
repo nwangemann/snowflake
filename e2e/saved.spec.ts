@@ -74,7 +74,7 @@ const numbers = async (page: Page): Promise<Record<string, number>> =>
     ),
   );
 
-test('a saved snowflake is opened, shared, and taken up to cut, with its Undo', async ({
+test('a saved snowflake is opened, shared, and taken up to cut, with its Undo @every-engine', async ({
   page,
 }) => {
   const errors = await comeBack(page);

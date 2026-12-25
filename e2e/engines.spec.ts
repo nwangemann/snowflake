@@ -37,7 +37,7 @@ async function bundle(): Promise<string> {
   return chunk.code;
 }
 
-test('every paper, name and link is the same here as in Node', async ({ page }) => {
+test('every paper, name and link is the same here as in Node @papers', async ({ page }) => {
   test.setTimeout(PROBE_TIMEOUT_MS);
   const docs = surpriseDocuments();
   const code = await bundle();

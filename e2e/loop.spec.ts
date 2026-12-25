@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { drag } from './app.ts';
 
-// The core loop at phone size, with real touch events: cut across the rim, undo, redo,
-// unfold, and see the card.
+// The core loop at phone size: cut across the rim, undo, redo, unfold, and see the card. The stroke
+// is a finger's in Chromium, whose DevTools protocol can move one, and the mouse's elsewhere.
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
 
 const STROKE_STEPS = 30;
@@ -35,30 +36,35 @@ const toScreen = (page: Page, pts: [number, number][]): Promise<[number, number]
     });
   })(${JSON.stringify(pts)})`);
 
-test('cut across the rim, undo, redo, unfold, and the card appears', async ({
+/** One finger put down at the first point, moved through the others and lifted. */
+async function dragFinger(page: Page, path: readonly [number, number][]): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(path[0]!) });
+  for (const p of path.slice(1)) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(p) });
+    await page.waitForTimeout(STROKE_PAUSE_MS);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+test('cut across the rim, undo, redo, unfold, and the card appears @every-engine', async ({
   page,
   browserName,
 }) => {
-  test.skip(browserName !== 'chromium', 'the finger is driven through the DevTools protocol');
   await page.goto('/?debug');
   await page.waitForFunction('window.__snow?.stage !== undefined');
-  const cdp = await page.context().newCDPSession(page);
   await expect(page.getByRole('button', { name: 'Unfold', exact: true })).toBeVisible();
   expect(await cutCount(page)).toBe(0);
 
-  // Drag one finger along the stroke, in real time.
+  // Draw along the stroke, in real time.
   const [a, b] = RIM_STROKE as [[number, number], [number, number]];
   const path = Array.from({ length: STROKE_STEPS + 1 }, (_, i): [number, number] => [
     a[0] + ((b[0] - a[0]) * i) / STROKE_STEPS,
     a[1] + ((b[1] - a[1]) * i) / STROKE_STEPS,
   ]);
   const screen = await toScreen(page, path);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(screen[0]!) });
-  for (const p of screen.slice(1)) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(p) });
-    await page.waitForTimeout(STROKE_PAUSE_MS);
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  if (browserName === 'chromium') await dragFinger(page, screen);
+  else await drag(page, screen);
 
   // The paper changed.
   await expect.poll(() => cutCount(page)).toBe(1);

@@ -57,7 +57,9 @@ const wobbled = (path: readonly Vec2[]): Vec2[] =>
     i === 0 ? [x, y] : [x + Math.sin(i * 1.7) * WOBBLE_PX, y + Math.cos(i * 1.3) * WOBBLE_PX],
   );
 
-test('the scissors cut across the paper, miss halfway, and are taken back', async ({ page }) => {
+test('the scissors cut across the paper, miss halfway, and are taken back @every-engine', async ({
+  page,
+}) => {
   const errors = await openApp(page);
   const whole = regionArea(await paperNow(page));
   const shade = page.locator('svg.overlay g.scissors path').first();
@@ -107,7 +109,7 @@ test('the scissors cut across the paper, miss halfway, and are taken back', asyn
   expect(errors).toEqual([]);
 });
 
-test('a reload brings back the paper with cuts of every tool, and the undone cut', async ({
+test('a reload brings back the paper with cuts of every tool, and the undone cut @every-engine', async ({
   page,
 }) => {
   const errors = await openApp(page);

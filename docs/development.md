@@ -6,8 +6,11 @@ Requires Node 24 or newer and npm.
 - `npm run build`, then `npm run preview`: production build served on port 4199.
 - `npm run check`: type check, lint (oxlint, warnings fail), format check (Prettier), unit tests (Vitest) and the docs check. Required before every commit.
 - `npm test`: unit tests only. `npm run test:watch` runs them on every change.
-- `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests, including the phone-size core loop (cut, undo, redo, unfold, card), which opens the app with `?debug` to reach the script handle.
-  - They run in Chromium. `E2E_ENGINES` adds the other engines Playwright has installed: a comma-separated list of `chromium`, `webkit` and `firefox`, or `all` (`E2E_ENGINES=all npm run test:e2e`; `npx playwright install webkit firefox` fetches them). The core loop is skipped outside Chromium, because its finger is driven through the DevTools protocol.
+- `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests, all but the two marked `@papers`, including the phone-size core loop (cut, undo, redo, unfold, card), which opens the app with `?debug` to reach the script handle.
+- `npm run test:e2e:papers`: the two browser tests marked `@papers`, which replay every kind of paper there is and so take long: `e2e/engines.spec.ts`, and in `e2e/links.spec.ts` every link sent so far. Run them after a change to `src/core` or to how a link is opened. The notes on the browser tests below hold for both commands.
+  - They run in Chromium. `E2E_ENGINES` adds the other engines Playwright has installed: a comma-separated list of `chromium`, `webkit` and `firefox`, or `all` (`E2E_ENGINES=all npm run test:e2e`; `npx playwright install webkit firefox` fetches them).
+  - `@every-engine` in a test's title marks the ones that CI runs in WebKit and Firefox too: the core loop, a stroke and its Undo, a sheet started from the menu, the loop by the keys alone, a reload, a link and a saved snowflake opened, two tabs, and all of `menu`, `fault` and `stored`. `E2E_ENGINES=webkit,firefox npm run test:e2e -- --grep @every-engine` runs them. The others can be run there as well. A new test gets the mark when what it holds could differ between browsers: focus, storage, input, how a page loads. A stroke is drawn with the mouse, which every engine has; only the core loop, in Chromium, moves a finger, through the DevTools protocol.
+  - With one worker, as in CI, on an Apple silicon Mac: `npm run test:e2e` takes 5.3 minutes, the `@every-engine` tests in WebKit and Firefox together 3.2, and the `@papers` tests in all three engines 4.3. Without `--workers=1` Playwright runs several tests at once and is quicker. Each is meant to stay near five minutes, so a slow new test goes to the shorter part or makes room for itself.
   - `E2E_PORT` serves the build on another port than 4200 (`E2E_PORT=4201 npm run test:e2e`), so that two checkouts can be tested at once.
   - `e2e/menu.spec.ts` checks where the focus goes as the menu opens and closes, and that it wears its ring only after a key. It matters most in WebKit, which does not focus a clicked button.
   - `e2e/keys.spec.ts` checks `Enter`, the focus, the sliders' ring and what a screen reader is told while something waits to be cut.
@@ -65,7 +68,11 @@ The budget (60 frames a second on a mid-range phone while cutting and through th
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.
-- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests: the check, every browser test in Chromium, and `e2e/engines.spec.ts` and `e2e/stored.spec.ts` in WebKit and Firefox (`E2E_ENGINES=webkit,firefox npm run test:e2e -- e2e/engines.spec.ts e2e/stored.spec.ts`), each as a job of its own.
+- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests: four jobs, side by side:
+  - `check`: `npm run check`.
+  - `e2e`: `npm run test:e2e`, in Chromium.
+  - `engines`: `E2E_ENGINES=webkit,firefox npm run test:e2e -- --grep @every-engine`.
+  - `papers`: `E2E_ENGINES=all npm run test:e2e:papers`, in all three engines.
 
 ## Docs
 

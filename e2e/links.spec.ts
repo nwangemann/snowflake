@@ -56,7 +56,7 @@ async function ownPaper(page: Page): Promise<FlakeDocument> {
   return docOf(page);
 }
 
-test('a shared link opens the same flake for somebody else, and stays through a reload', async ({
+test('a shared link opens the same flake for somebody else, and stays through a reload @every-engine', async ({
   page,
   browser,
   baseURL,
@@ -157,7 +157,7 @@ test('a link that cannot be read says so and leaves the paper alone', async ({ p
 /** So many pages read the links side by side: each link needs a load of its own. */
 const READERS = 4;
 
-test('every link sent so far opens the flake it always did', async ({ context }) => {
+test('every link sent so far opens the flake it always did @papers', async ({ context }) => {
   test.slow();
   const errors: string[] = [];
   const opened: string[] = [];
