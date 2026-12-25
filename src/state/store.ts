@@ -1721,7 +1721,8 @@ export function connectAutosave(): () => void {
     // The page this one took the place of was still saving as this one read.
     if (known && (!sameWork(saved, known.saved) || otherNotes().length > 0)) {
       if (opened === 'not yet') lookAgain = true;
-      else if (isFresh()) {
+      // A read that failed says nothing of the work this tab has read: nothing goes over that.
+      else if (saved.is !== 'failed' && isFresh()) {
         const { found, note } = await readInto(saved);
         const allows = await allowsOver(saved, note, found);
         if (!mayGoOn()) return;

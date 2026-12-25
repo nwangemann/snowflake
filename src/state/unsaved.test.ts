@@ -351,6 +351,30 @@ describe('a note', () => {
     expect(await menu()).toEqual(ids(paperOf(0.7)));
   });
 
+  it('does not go over work that was read well when a second read of it fails', async () => {
+    db.refuses = (kind, store) => kind === 'get' && store === 'work';
+    await open();
+    cut(0.7);
+    await leave(0);
+    // The page before is still there, so this one reads the work again as it gets the lock.
+    db.refuses = (_, store) => store === 'flakes';
+    await open();
+    const before = { close, crash };
+    await open();
+    expect(s().history.doc).toEqual(saved.doc);
+    db.refuses = (_, store) => store === 'flakes' || store === 'work';
+    before.close();
+    before.crash();
+    await wait(50);
+    expect(s().history.doc).toEqual(saved.doc);
+    db.refuses = () => false;
+    cut(0.6);
+    await wait(LONG_MS);
+    expect(current()?.doc).toEqual(paperOf(0.3, 0.6));
+    expect(await menu()).toEqual(ids(paperOf(0.7)));
+    expect(notes()).toEqual([]);
+  });
+
   it('shows on the table when the work cannot be read, and is saved once it can', async () => {
     await open();
     cut(0.7);
