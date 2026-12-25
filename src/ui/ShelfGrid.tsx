@@ -1,26 +1,40 @@
 import { useCallback, useMemo, useState } from 'react';
 import { userCuts } from '../core/shapes.ts';
-import type { ShelfFlake } from '../state/db.ts';
+import type { ShelfFlake, StoredPicture } from '../state/db.ts';
 import { useStore } from '../state/store.ts';
 import { SHELF } from './constants.ts';
 import { arrowFocus } from './input/arrowFocus.ts';
 import { useListed } from './listed.ts';
+import { pictureFile } from './picture.ts';
 import { dateText } from './shelf.ts';
 import { tip } from './tips.ts';
 
-/** A flake's kept picture; its address lives as long as the image does. */
-function Thumb({ blob }: { blob: Blob | null }) {
+/**
+ * A flake's kept picture; its address lives as long as the image does. A picture the browser cannot
+ * draw leaves the empty box of an entry that has none.
+ */
+function Thumb({ stored }: { stored: StoredPicture | null }) {
+  const [broken, setBroken] = useState<StoredPicture | null>(null);
   const show = useCallback(
     (img: HTMLImageElement | null) => {
-      if (!img || !blob) return;
-      const url = URL.createObjectURL(blob);
+      if (!img || !stored) return;
+      const url = URL.createObjectURL(pictureFile(stored));
       img.src = url;
       return () => URL.revokeObjectURL(url);
     },
-    [blob],
+    [stored],
   );
-  if (!blob) return <span className="shelf-thumb" />;
-  return <img ref={show} className="shelf-thumb" alt="" width={SHELF.thumb} height={SHELF.thumb} />;
+  if (!stored || stored === broken) return <span className="shelf-thumb" />;
+  return (
+    <img
+      ref={show}
+      className="shelf-thumb"
+      alt=""
+      width={SHELF.thumb}
+      height={SHELF.thumb}
+      onError={() => setBroken(stored)}
+    />
+  );
 }
 
 /**
@@ -55,7 +69,7 @@ function Entry({
         aria-label={folded ? entryName(flake) : undefined}
         onClick={() => onOpen(flake.id)}
       >
-        <Thumb blob={flake.thumb} />
+        <Thumb stored={flake.thumb} />
         <span className="shelf-name">{folded ? SHELF.notUnfolded : flake.name}</span>
         <small>{date}</small>
       </button>
@@ -129,7 +143,7 @@ export function ShelfRow() {
             {...tip(entryName(flake))}
             onClick={() => void openFlake(flake.id)}
           >
-            <Thumb blob={flake.thumb} />
+            <Thumb stored={flake.thumb} />
           </button>
         </li>
       ))}

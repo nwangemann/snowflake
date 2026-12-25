@@ -35,6 +35,7 @@ What decides whether it opens, and as what:
 - The link's bytes and its two prefixes, with the version always the first byte; the `#f=` in the address; and the order of the lists of tools, patch shapes, stamps, motifs, styles, places and lattices. A list grows at its end only.
 - The orders a document may have.
 - The names of the database, its stores and its keys, the database's version, and the fields of a record. A new field is optional.
+- The form of a saved picture: `thumb` is an image file's bytes in a plain `ArrayBuffer`, or null. No type is kept beside it, because every engine reads the type from the bytes; so a later release may store another kind of image there, and an older page shows it if its browser can. A Blob in that field, as versions before the first release stored it, is still read. Bytes, because Safari's private windows refuse to store a Blob, and Safari and Firefox refuse to write one back once the record it was read from is gone.
 - The start of the localStorage keys a page leaves its unsaved paper under, and the fields of that note (ADR 0010). A new field is optional.
 - The name of the lock that lets one tab save (`PAPER_LOCK` in `state/constants.ts`). An old and a new page open side by side must ask for the same one, or both save and a paper is lost.
 

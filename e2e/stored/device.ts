@@ -1,14 +1,15 @@
 // What the page keeps on a device, as one JSON file: every record of its database and its settings
 // in localStorage. `readDevice` takes it out of a browser and `fillDevice` puts it into another, by
 // themselves: nothing here uses the app's own code, so what is compared is what is really stored.
-// A picture is a Blob in the database and text in the file.
+// A picture is bytes in the database (an ArrayBuffer) and text in the file. One that is a Blob in the
+// database, as an earlier version stored it, is told apart in the file by its `blob`, its type.
 
 import type { Page } from '@playwright/test';
 
 /** A picture as text. */
 export interface Picture {
-  blob: string;
   base64: string;
+  blob?: string;
 }
 
 /** A record of the `flakes` store as it is stored, with its picture as text. */
@@ -70,13 +71,14 @@ const READ = `(async () => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  const base64 = (buffer) => {
+    let binary = '';
+    for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  };
   const text = async (value, path) => {
-    if (value instanceof Blob) {
-      const bytes = new Uint8Array(await value.arrayBuffer());
-      let binary = '';
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      return { blob: value.type, base64: btoa(binary) };
-    }
+    if (value instanceof ArrayBuffer) return { base64: base64(value) };
+    if (value instanceof Blob) return { blob: value.type, base64: base64(await value.arrayBuffer()) };
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
     if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0)) return value;
     if (Array.isArray(value))
@@ -121,9 +123,9 @@ const FILL = `async (device) => {
   const whole = (value) => {
     if (Array.isArray(value)) return value.map(whole);
     if (typeof value !== 'object' || value === null) return value;
-    if (typeof value.blob === 'string' && typeof value.base64 === 'string') {
-      const bytes = Uint8Array.from(atob(value.base64), (letter) => letter.charCodeAt(0));
-      return new Blob([bytes], { type: value.blob });
+    if (typeof value.base64 === 'string') {
+      const { buffer } = Uint8Array.from(atob(value.base64), (letter) => letter.charCodeAt(0));
+      return value.blob === undefined ? buffer : new Blob([buffer], { type: value.blob });
     }
     return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, whole(part)]));
   };

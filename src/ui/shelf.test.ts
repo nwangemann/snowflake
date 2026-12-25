@@ -92,7 +92,7 @@ describe.each(views)('with %s on show', (_, look) => {
 });
 
 describe('a flake whose reveal has just ended', () => {
-  const offers: (Blob | null)[] = [];
+  const offers: (ArrayBuffer | null)[] = [];
   /** What storage answers to each offer; none at all when they run out. */
   let answers: boolean[];
   const { keepOnShelf } = useStore.getState();

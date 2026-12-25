@@ -26,8 +26,8 @@ interface Release extends Device {
 }
 
 // Every engine gets a profile on disk, as a visitor has. The private windows Playwright opens differ
-// in what they do with a picture: WebKit's database refuses a Blob there, and Firefox keeps in memory
-// what it otherwise keeps in files.
+// in what they do with a picture that is a Blob: WebKit's database refuses it there, and Firefox
+// keeps in memory what it otherwise keeps in files.
 const test = base.extend({
   context: async ({ browserName, playwright, baseURL, viewport }, give, info) => {
     const context = await playwright[browserName].launchPersistentContext(
@@ -208,6 +208,29 @@ for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json')))
       await inMode(page, 'cutting');
       await page.locator('.toast').getByRole('button', { name: 'Undo', exact: true }).click();
       await expect.poll(held).toEqual(flake);
+    });
+
+    test('a picture that is a Blob is shown, and comes back as bytes', async ({ page }) => {
+      const flake = open.find(({ thumb }) => thumb)!;
+      const { base64 } = flake.thumb!;
+      const was = { ...flake, thumb: { blob: 'image/png', base64 } };
+      const flakes = release.flakes.map((one) => (one === flake ? was : one));
+      await comeBack(page, { ...release, flakes });
+      const held = async () =>
+        (await readDevice(page)).flakes.find(({ id }) => id === flake.id) ?? null;
+      await seeAll(page);
+      const picture = entry(page, flake.id).locator('img');
+      await expect(picture).toHaveJSProperty('complete', true);
+      await expect(picture).not.toHaveJSProperty('naturalWidth', 0);
+      await page.waitForTimeout(SETTLED_MS);
+      expect(await held()).toEqual(was);
+      await entry(page, flake.id).click();
+      await inMode(page, 'present');
+      await page.locator('.card').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect.poll(held).toBeNull();
+      await inMode(page, 'cutting');
+      await page.locator('.toast').getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect.poll(held).toEqual({ ...flake, thumb: { base64 } });
     });
 
     test('a new snowflake is saved beside them with the next number', async ({ page }) => {

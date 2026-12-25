@@ -454,7 +454,7 @@ export interface AppState {
    * from a flake first unfolded in this session takes its place. One that is there already only
    * gains the picture it lacks. False when storage refused.
    */
-  keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<boolean>;
+  keepOnShelf: (doc: FlakeDocument, thumb: ArrayBuffer | null) => Promise<boolean>;
   /**
    * Notes whether the flake `id` was put with the saved ones. That one was not is said once a visit,
    * and not to a visitor who has been told already that nothing is kept.
@@ -468,7 +468,7 @@ export interface AppState {
    */
   keepBeside: (
     doc: FlakeDocument,
-    thumb: Blob | null,
+    thumb: ArrayBuffer | null,
     variantOf?: number | null,
   ) => Promise<boolean>;
   /**
@@ -497,7 +497,7 @@ export interface AppState {
    */
   deleteFolded: (id: string) => Promise<boolean>;
   /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
-  pictureFolded: (id: string, thumb: Blob) => Promise<void>;
+  pictureFolded: (id: string, thumb: ArrayBuffer) => Promise<void>;
   /** Puts the deleted flake, or folded paper, back on the shelf as it was. */
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
@@ -1319,7 +1319,11 @@ export const selectKeptMark = (s: AppState): number | null =>
   dialOpen(s) && s.shelf ? countOf(s.history.doc, s.shelf, s.highest) : null;
 
 /** The record of an order kept from the dial: no number of its own, marked with its flake's. */
-function keptOrder(doc: FlakeDocument, thumb: Blob | null, variantOf: number | null): ShelfFlake {
+function keptOrder(
+  doc: FlakeDocument,
+  thumb: ArrayBuffer | null,
+  variantOf: number | null,
+): ShelfFlake {
   const { name, number } = nameOf(doc);
   return { id: documentId(doc), doc, name, number, createdAt: Date.now(), thumb, variantOf };
 }

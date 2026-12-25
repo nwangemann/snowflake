@@ -6,20 +6,21 @@
 import type { BackdropDriver } from '../scene/backdropDriver.ts';
 import { THUMBS } from '../scene/backdrop.ts';
 import { hasUserCuts, hasWork, type History } from '../core/history.ts';
-import type { ShelfFlake } from '../state/db.ts';
+import type { ShelfFlake, StoredPicture } from '../state/db.ts';
 import { selectNamed, useStore, type AppState } from '../state/store.ts';
 import { makeSprites } from './flakeSprites.ts';
 import { afterFrame, outlineOf } from './outline.ts';
+import { pictureFile } from './picture.ts';
 
 /** A kept picture ready to draw; null when it cannot be read. */
-const decode = (blob: Blob): Promise<ImageBitmap | null> =>
-  createImageBitmap(blob).catch(() => null);
+const decode = (stored: StoredPicture): Promise<ImageBitmap | null> =>
+  createImageBitmap(pictureFile(stored)).catch(() => null);
 
 /**
  * The newest flakes on the shelf that have a picture, at most THUMBS.count. A paper put away
  * folded is no snowflake yet: it does not drift.
  */
-const newest = (shelf: readonly ShelfFlake[] | null): { id: string; thumb: Blob }[] =>
+const newest = (shelf: readonly ShelfFlake[] | null): { id: string; thumb: StoredPicture }[] =>
   (shelf ?? [])
     .flatMap(({ id, thumb, folded }) => (thumb && !folded ? [{ id, thumb }] : []))
     .slice(0, THUMBS.count);

@@ -15,10 +15,10 @@ import type { ShelfFlake } from '../state/db.ts';
 import { historyInSlices } from '../state/replay.ts';
 import { selectKeptMark, selectShownPaper, useStore, type Discarded } from '../state/store.ts';
 import { SHELF } from './constants.ts';
-import { pngOf, type Snapshot } from './picture.ts';
+import { pngBytesOf, type Snapshot } from './picture.ts';
 
 /** The flake alone on a clear ground, SHELF.thumb pixels square; null when it cannot be drawn. */
-async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
+async function thumbnail(snapshot: Snapshot): Promise<ArrayBuffer | null> {
   const flake = snapshot(SHELF.render, SHELF.render, SNAPSHOT.thumbFill);
   if (!flake) return null;
   const canvas = document.createElement('canvas');
@@ -28,7 +28,7 @@ async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
   if (!ctx) return null;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(flake, 0, 0, SHELF.thumb, SHELF.thumb);
-  return pngOf(canvas);
+  return pngBytesOf(canvas);
 }
 
 /**
@@ -36,7 +36,7 @@ async function thumbnail(snapshot: Snapshot): Promise<Blob | null> {
  * table. The uncut wedge of its fold sets its size and place, so papers of one fold are drawn
  * alike however much of each is cut away. Null when it cannot be drawn.
  */
-function foldedThumbnail(history: History): Promise<Blob | null> {
+function foldedThumbnail(history: History): Promise<ArrayBuffer | null> {
   const canvas = document.createElement('canvas');
   canvas.width = SHELF.thumb;
   canvas.height = SHELF.thumb;
@@ -60,7 +60,7 @@ function foldedThumbnail(history: History): Promise<Blob | null> {
   ctx.fillStyle = colors.paper;
   ctx.clip(new Path2D(regionPath(currentPaper(history), place, SHELF.foldedDecimals)), 'evenodd');
   ctx.fillRect(0, 0, SHELF.thumb, SHELF.thumb);
-  return pngOf(canvas);
+  return pngBytesOf(canvas);
 }
 
 /** The paper with this id among those just replaced, which need no replay; null when it is not there. */

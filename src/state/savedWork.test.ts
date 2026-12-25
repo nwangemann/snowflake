@@ -653,14 +653,14 @@ describe('the page closed at any moment', () => {
   });
 });
 
-/** Storage takes no record with a picture from here on. */
+/** Storage has no room for a record with a picture from here on. */
 function refusePictures(): void {
   db.refuses = (kind, store, _key, value) =>
     kind === 'put' && store === 'flakes' && (value as { thumb: unknown }).thumb !== null;
 }
 
 describe('a picture that storage refuses', () => {
-  const withPicture = { ...folded(other), thumb: new Blob(['picture'], { type: 'image/png' }) };
+  const withPicture = { ...folded(other), thumb: new Uint8Array([1, 2, 3]).buffer };
   const { folded: _folded, redo: _redo, ...flake } = { ...withPicture, ordinal: 3 };
 
   it('does not cost a folded paper that was taken up and replaced unchanged', async () => {
@@ -696,5 +696,57 @@ describe('a picture that storage refuses', () => {
     refusePictures();
     await s().keepOnShelf(s().history.doc, withPicture.thumb);
     expect(shelf()).toMatchObject([{ id: otherId, ordinal: 1, thumb: null }]);
+  });
+});
+
+/** Storage refuses every Blob from here on, as a browser does one whose record has gone. */
+function refuseBlobs(): void {
+  db.refuses = (kind, store, _key, value) =>
+    kind === 'put' && store === 'flakes' && (value as { thumb: unknown }).thumb instanceof Blob;
+}
+
+/** The stored pictures, bytes as a list of numbers. */
+const pictures = (): unknown[] =>
+  [...db.stores.flakes.values()].map((value) => {
+    const { thumb } = value as { thumb: unknown };
+    return thumb instanceof ArrayBuffer ? [...new Uint8Array(thumb)] : thumb;
+  });
+
+describe('a picture that an earlier version stored as a Blob', () => {
+  const PNG = [137, 80, 78, 71];
+  const withBlob = { ...folded(other), thumb: new Blob([new Uint8Array(PNG)]) };
+  const { folded: _folded, redo: _redo, ...flake } = { ...withBlob, ordinal: 3 };
+
+  it('comes back as bytes with a deleted snowflake', async () => {
+    db.stores.flakes.set(otherId, flake);
+    await openPage();
+    refuseBlobs();
+    await s().openFlake(otherId);
+    await s().deleteFlake();
+    await s().undoDelete();
+    expect(shelf()).toMatchObject([{ id: otherId, ordinal: 3 }]);
+    expect(pictures()).toEqual([PNG]);
+  });
+
+  it('comes back as bytes with a folded paper that was taken up and replaced', async () => {
+    db.stores.work.set('current', saved);
+    db.stores.flakes.set(otherId, withBlob);
+    await openPage();
+    refuseBlobs();
+    await s().openFlake(otherId);
+    await wait(LONG_MS);
+    s().startNew();
+    await wait(LONG_MS);
+    expect(places(other)).toBe(1);
+    expect(pictures()).toEqual([null, PNG]);
+  });
+
+  it('stays as it is while only its number is written', async () => {
+    const { ordinal: _ordinal, ...unnumbered } = flake;
+    db.stores.flakes.set(otherId, unnumbered);
+    await openPage();
+    await app.openShelf();
+    expect(shelf()).toMatchObject([{ id: otherId, ordinal: 1 }]);
+    expect(pictures()).toEqual([expect.any(Blob)]);
   });
 });

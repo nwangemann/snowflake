@@ -23,10 +23,16 @@
 // is the one place that does it): a saved record is deleted only in the transaction that writes, or
 // finds written, the very paper it holds or one that contains it.
 //
-// A picture never costs the paper it is of. Storage may refuse a Blob where it takes the rest: a
-// private window of Safari always does, and Safari and Firefox do for a Blob that was read from a
-// record that has gone since. The record is then written without its picture. One that is about to
-// be taken away and may be brought back has its picture copied into memory first (`holdPicture`).
+// A picture is stored as its file's bytes, an ArrayBuffer and nothing beside it: an image file says
+// in its first bytes what type it is, and every engine reads that. It is not stored as a Blob: a
+// private window of Safari refuses those, and Safari and Firefox refuse one that was read from a
+// record that has gone since. A Blob an earlier version stored is read all the same. It is made bytes
+// before its record is taken away (`holdPicture`), so it can be brought back as bytes; a write that
+// only gives the record a number or takes its draft mark leaves the Blob as it is. Anything else in
+// a picture's place is no picture, and its record is as good as any other.
+//
+// A picture never costs the paper it is of: where storage has no room for a record with its picture,
+// it is written without.
 //
 // Only one tab saves the working document (`paperLock.ts`). A paper cut in another tab meanwhile is
 // kept on the shelf as that tab's `draft`, written anew after every change (`keepAside`). A draft is
@@ -80,6 +86,9 @@ export interface Unreadable {
 export type SavedWork =
   { is: 'work'; record: WorkRecord } | { is: 'none' } | { is: 'failed' } | Unreadable;
 
+/** A picture as it is stored: an image file's bytes, or the Blob an earlier version stored. */
+export type StoredPicture = ArrayBuffer | Blob;
+
 /**
  * A record on the shelf: a flake, or a paper put away folded. Its id is its document's
  * (`documentId`), so a document is kept once.
@@ -92,8 +101,8 @@ export interface ShelfFlake {
   number: number;
   /** When it was first unfolded (a folded paper: when it was put away), in milliseconds since 1970. */
   createdAt: number;
-  /** A small PNG of the flake alone on a clear ground; null when none could be drawn. */
-  thumb: Blob | null;
+  /** A small PNG of the flake alone on a clear ground; null when none could be drawn or stored. */
+  thumb: StoredPicture | null;
   /** Set on a paper that was put away before it was ever unfolded; absent on a flake. */
   folded?: true;
   /**
@@ -310,6 +319,10 @@ export async function setWorkAside(saved: SavedWork, newer: WorkRecord | null): 
 const isOrdinal = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) > 0;
 
+/** True for a stored value that is a picture; whether it can be drawn shows when it is. */
+const isPicture = (value: unknown): value is StoredPicture =>
+  value instanceof Blob || (value instanceof ArrayBuffer && value.byteLength > 0);
+
 /**
  * A stored value as a shelf record, checked field by field; null when anything is off. Only the
  * fields a record has are kept, and the name is worked out from the document, whatever name was
@@ -340,7 +353,7 @@ export function toFlake(value: unknown): ShelfFlake | null {
     name: nameOf(doc).name,
     number,
     createdAt: createdAt as number,
-    thumb: thumb instanceof Blob ? thumb : null,
+    thumb: isPicture(thumb) ? thumb : null,
     ...(folded === true ? { folded } : {}),
     ...(folded === true || undone.length > 0 ? { redo: undone } : {}),
     ...(isOrdinal(ordinal) ? { ordinal } : {}),
@@ -431,14 +444,13 @@ async function withOrWithoutPicture<T>(
 }
 
 /**
- * The record with its picture held in memory, so that it can be written again once the stored
- * record has gone; without one when it cannot be read any more.
+ * The record with its picture as bytes, so that it can be written again once the stored record has
+ * gone, which a Blob read from it cannot; without one when the Blob cannot be read any more.
  */
 export async function holdPicture(flake: ShelfFlake): Promise<ShelfFlake> {
-  if (!flake.thumb) return flake;
+  if (!(flake.thumb instanceof Blob)) return flake;
   try {
-    const { type } = flake.thumb;
-    return { ...flake, thumb: new Blob([await flake.thumb.arrayBuffer()], { type }) };
+    return { ...flake, thumb: await flake.thumb.arrayBuffer() };
   } catch {
     return { ...flake, thumb: null };
   }
@@ -576,7 +588,7 @@ export async function removeIfWork(id: string): Promise<boolean> {
  * Gives the folded paper under this id the picture it lacks, in one transaction. A record that
  * has gone meanwhile, was unfolded or has a picture is left alone. True when it was written.
  */
-export async function pictureFolded(id: string, thumb: Blob): Promise<boolean> {
+export async function pictureFolded(id: string, thumb: ArrayBuffer): Promise<boolean> {
   let written = false;
   const done = await run(FLAKES, 'readwrite', (s) => {
     const same = s.get(id);

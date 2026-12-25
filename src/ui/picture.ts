@@ -10,6 +10,7 @@ import type { FoldPlan } from '../core/symmetry.ts';
 import { colors, nameType, print } from '../design/tokens.ts';
 import { DEFAULT_BACKDROP, paintBackdrop, type BackdropState } from '../scene/backdrop.ts';
 import { OPEN_SPIN, REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
+import type { StoredPicture } from '../state/db.ts';
 import { PICTURE } from './constants.ts';
 
 /** Which picture: the square one, or the phone wallpaper. */
@@ -158,6 +159,14 @@ export function composePicture(
 export function pngOf(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
+
+/** The canvas as a PNG file's bytes, which is how a picture is stored; null when there is none. */
+export const pngBytesOf = async (canvas: HTMLCanvasElement): Promise<ArrayBuffer | null> =>
+  (await pngOf(canvas))?.arrayBuffer() ?? null;
+
+/** A stored picture as a file to draw. It needs no type: the browser reads it from the bytes. */
+export const pictureFile = (stored: StoredPicture): Blob =>
+  stored instanceof Blob ? stored : new Blob([stored]);
 
 /** What became of a picture: shared, downloaded, the share sheet closed, or none was made. */
 export type PictureOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';

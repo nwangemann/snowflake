@@ -123,9 +123,30 @@ describe('a record read from storage', () => {
   });
 });
 
+describe('the picture of a stored record', () => {
+  const stored = flake(paper(0.2), 3);
+
+  it.each([
+    ['bytes', new Uint8Array([1, 2, 3]).buffer],
+    ['a Blob, as an earlier version stored it', new Blob(['picture'], { type: 'image/png' })],
+  ])('is read when it is %s', (_, thumb) => {
+    expect(toFlake({ ...stored, thumb })?.thumb).toBe(thumb);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', new ArrayBuffer(0)],
+    ['another kind of bytes', new Uint8Array([1, 2, 3])],
+    ['something newer', { type: 'image/avif', bytes: new Uint8Array([1, 2, 3]).buffer }],
+    ['text', 'data:image/png;base64,'],
+  ])('is left out when it is %s, and the flake stays', (_, thumb) => {
+    expect(toFlake({ ...stored, thumb })).toEqual({ ...stored, name: expect.any(String) });
+  });
+});
+
 describe('keeping a flake whose record is already there', () => {
   const h = paper(0.2);
-  const picture = new Blob(['picture']);
+  const picture = new Uint8Array([1, 2, 3]).buffer;
 
   it('writes the unfolded flake over a folded paper’s record', () => {
     const unfolded = { ...flake(h, 9), thumb: picture };
