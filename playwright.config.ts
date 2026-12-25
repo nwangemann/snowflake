@@ -22,6 +22,14 @@ function chosenEngines(): Engine[] {
   return ALL_ENGINES.filter((name) => asked.includes(name));
 }
 
+// The port the build is served on for the tests. `E2E_PORT` names another, so that two checkouts can
+// be tested at once.
+const PORT = Number(process.env.E2E_PORT ?? 4200);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65_535) {
+  throw new Error(`E2E_PORT: not a port: ${process.env.E2E_PORT}`);
+}
+const ADDRESS = `http://localhost:${PORT}`;
+
 // Browser tests run against the production build, served by `vite preview`.
 export default defineConfig({
   testDir: 'e2e',
@@ -30,11 +38,11 @@ export default defineConfig({
   timeout: process.env.CI ? 120_000 : 30_000,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
-  use: { baseURL: 'http://localhost:4200' },
+  use: { baseURL: ADDRESS },
   projects: chosenEngines().map((name) => ({ name, use: { ...ENGINES[name] } })),
   webServer: {
-    command: 'npm run build && npm run preview -- --port 4200 --strictPort',
-    url: 'http://localhost:4200',
+    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    url: ADDRESS,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
