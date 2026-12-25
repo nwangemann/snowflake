@@ -9,6 +9,8 @@
 - In the view of all saved snowflakes, Back stands over them, one Tab away from the first.
 - The tiles of Decorate stay where they are as it opens, so a quick press lands on the tile it was aimed at.
 - `Enter` after a click on Sound cuts what waits, as after a click on any other button.
+- A pasted link to Snowflake shows a picture of a paper snowflake at night, with the title and a line on what it is. The page has an icon for a phone's home screen, and one for browsers that take no SVG icon.
+- The app can be served from a folder of an address as well as from its root. Links, late parts and icons follow.
 - The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits; on an option just chosen, or after a click, it cuts what waits.
 - A screen reader hears what is on the table, each cut, Undo and Redo, a try that cut nothing, and the snowflake's name when it opens.
 - The sliders wear the same focus ring as every other control, and a tile the keyboard reaches scrolls fully into view.

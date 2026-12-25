@@ -3,7 +3,7 @@
 Requires Node 24 or newer and npm.
 
 - `npm run dev`: dev server on port 5185.
-- `npm run build`, then `npm run preview`: production build served on port 4199.
+- `npm run build`, then `npm run preview`: production build served on port 4199. `SITE_URL` builds for one address instead of the root of any: see "Publishing" below.
 - `npm run check`: type check, lint (oxlint, warnings fail), format check (Prettier), unit tests (Vitest) and the docs check. Required before every commit.
 - `npm test`: unit tests only. `npm run test:watch` runs them on every change.
 - `npm run test:e2e`: builds the app, serves it on port 4200 and runs the Playwright browser tests, all but the two marked `@papers`, including the phone-size core loop (cut, undo, redo, unfold, card), which opens the app with `?debug` to reach the script handle.
@@ -31,6 +31,7 @@ Requires Node 24 or newer and npm.
   - `e2e/stored.spec.ts` checks that what an earlier release left on a visitor's device still opens. See "Stored devices" below.
   - `e2e/fault.spec.ts` causes what can keep the page from running (no WebGL, no JavaScript, a script that is missing, unreadable or stops, an error in the interface or in every frame, a lost context) and checks what the page says.
   - `e2e/firstLoad.spec.ts` fails when the JavaScript the page loads before it can start is over its 350 kB gzipped, or when Surprise or the Decorate part is no longer a late chunk of its own: preloaded, imported at once, or moved into the first load. The line and the least size of each late chunk are at the top of the file.
+  - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; and the icons and the tags of a pasted link are read back. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
 - `npm run format`: format everything with Prettier.
 
@@ -43,6 +44,15 @@ Requires Node 24 or newer and npm.
 - `--do <module>`: a module whose default export `async (page, size) => {}` drives the page before each shot.
 
 The script waits for the stage on `window.__snow` (the script handle, on in the dev server and with `?debug`) and two frames before it shoots.
+
+## Icons and the picture of a link
+
+`node scripts/site-pictures.mjs` draws the three pictures in `public/` that the page's head names, in headless Chromium:
+
+- `social-card.jpg` (1200 × 630): what a pasted link shows. The app itself cuts and unfolds the snowflake written at the top of the script and paints its night window behind it.
+- `favicon-32.png` and `apple-touch-icon.png` (180 × 180): the mark of `favicon.svg`, the second on a full square, whose corners the phone rounds.
+
+Run it again after a change to `favicon.svg`, to the paper's look or to the night window. `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake at 1280 × 640, the size GitHub shows for a repository.
 
 ## Fixture
 
@@ -67,6 +77,30 @@ What it does not hold: `rescue-2` and `rescue-3` (the same value under another k
 
 The budget (60 frames a second on a mid-range phone while cutting and through the reveal, the first load's JavaScript at most 350 KB gzipped) is measured on the production build at phone size with Chromium's CPU throttled four times: build, serve it with `npx vite preview --port 4199 --host 127.0.0.1`, and drive real touch strokes, a stamp drag, the reveal, Present and the fold-back against it, reading frame intervals from an animation-frame loop and long tasks from a `PerformanceObserver`. `npm run build` prints the bundle's gzipped size.
 
+## Publishing
+
+The app is a folder of static files (`dist`), so any static host can serve it. `.github/workflows/deploy.yml` publishes it to GitHub Pages.
+
+**The address.** `SITE_URL` tells the build the full address it is for, ending in a slash: `SITE_URL=https://<account>.github.io/snowflake/ npm run build`. Every file is then asked for under that folder, and the page names its address and its picture for services that preview a link, which need both in full. Without `SITE_URL` the build is for the root of any address, and a pasted link shows the title and the description without a picture. The workflow takes the address from the repository's Pages settings, so a domain of its own needs no change here.
+
+To see a build for a folder, give the build and the server the same address: `export SITE_URL=http://localhost:4199/snowflake/`, then `npm run build` and `npm run preview`. The browser tests run against such a build too: `SITE_URL=http://localhost:4201/snowflake/ E2E_PORT=4201 npm run test:e2e`.
+
+**What the repository needs, once,** set by the account that owns it. Without the first two nothing is published:
+
+1. Settings, Pages: the source is "GitHub Actions". While Pages is off, the workflow stops before it builds and nothing is published. On a free account Pages needs a public repository.
+2. Settings, Environments, `github-pages`: the deployment rule allows tags named `v*`. GitHub makes this environment for the default branch only, and refuses a tag until the rule is there.
+3. Settings, General, Social preview, if a link to the repository itself is to show a picture: the 1280 × 640 one above.
+
+**A release** is a tag on `main` such as `v1.0.0`, pushed. Started by hand from the Actions tab, on `main`, the workflow publishes `main` as it is. Either way every job of `check.yml` runs first on that commit, and the site goes out only if they pass. A push to a branch publishes nothing. Before a release, run `npm run test:e2e:all`.
+
+**What hangs on the address.**
+
+- A link to a snowflake is the page's own address with the snowflake after `#f=`. After a move, links made at the old address open only if the old address sends its visitors on.
+- Saved snowflakes belong to the address's host in each browser. They do not come along to another one. Every Pages site of one account has the same host, and so shares its storage: the app's database and the names of its settings start with `snowflake`.
+- Every link previews with the same picture. The snowflake is in the part of the address after `#`, which a browser never sends, so no preview service can know which one it is.
+
+**A page left open across a release** still has the old script. Surprise and Decorate are files of their own, fetched soon after the page opens, and their names change when they do. A page that had not fetched one by then asks for the old name, which is no longer there, and trying again gets the same answer: only a reload helps. Pages lets a browser keep a file for ten minutes, so a release can take that long to reach somebody who was just there.
+
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.
@@ -75,6 +109,7 @@ The budget (60 frames a second on a mid-range phone while cutting and through th
   - `e2e`: `npm run test:e2e`, in Chromium.
   - `engines`: `E2E_ENGINES=webkit,firefox npm run test:e2e -- --grep @every-engine`.
   - `papers`: `E2E_ENGINES=all npm run test:e2e:papers`, in all three engines.
+- `.github/workflows/deploy.yml` runs those four jobs and then publishes: see "Publishing" above.
 
 ## Docs
 

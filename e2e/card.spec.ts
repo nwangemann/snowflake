@@ -78,7 +78,7 @@ async function expectNamed(page: Page, doc: FlakeDocument): Promise<void> {
 /** The document in the link that was copied last. */
 async function copiedDoc(page: Page): Promise<FlakeDocument | null> {
   const link = new URL((await copied(page)).at(-1)!);
-  expect(link.origin + link.pathname).toBe(new URL('/', page.url()).href);
+  expect(link.origin + link.pathname).toBe(new URL('./', page.url()).href);
   return decode(link.hash.replace(/^#f=/, ''));
 }
 

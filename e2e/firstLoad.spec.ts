@@ -41,6 +41,9 @@ test('the first load is under its line, and the late parts are not in it', async
   );
   expect(waiting.length).toBeGreaterThan(0);
 
+  // The folder of the built files, wherever the build is served from.
+  const folder = waiting[0]!.slice(0, waiting[0]!.lastIndexOf('/') + 1);
+
   const first = new Map<string, string>();
   for (let path = waiting.pop(); path !== undefined; path = waiting.pop()) {
     if (first.has(path)) continue;
@@ -56,7 +59,7 @@ test('the first load is under its line, and the late parts are not in it', async
     const file = new RegExp(`\\b${part}-[\\w-]+\\.js`).exec(scripts)?.[0];
     expect(file, `${part}: a chunk the first load can ask for`).toBeDefined();
     expect(names, `${part}: not in the first load`).not.toContain(file);
-    const size = gzipSync(await read(`/assets/${file}`)).length;
+    const size = gzipSync(await read(`${folder}${file}`)).length;
     expect(size, `${part}: bytes gzipped`).toBeGreaterThan(least);
   }
 

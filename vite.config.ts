@@ -9,6 +9,53 @@ const { version } = JSON.parse(
 ) as { version: string };
 
 /**
+ * The address the build is for, such as `https://name.github.io/snowflake/`, from `SITE_URL`. Its path
+ * is the folder every file is asked for under. Without it the build is for the root of any address.
+ */
+const site = siteFrom(process.env.SITE_URL);
+
+function siteFrom(address: string | undefined): URL | null {
+  if (!address) return null;
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.search || url.hash || !address.endsWith('/'))
+    throw new Error(`SITE_URL: expected https://<host>/<folder>/, got ${address}`);
+  return url;
+}
+
+/** Where `index.html` leaves room for them, near its top: a preview service may read no further. */
+const PREVIEW_PLACE = '<!-- link-preview -->';
+
+/**
+ * The tags of a pasted link's preview that must hold a full address, which only a build with a
+ * `SITE_URL` knows. The others stand in `index.html`.
+ */
+function linkPreview(): Plugin {
+  const tags = site && [
+    ['og:url', site.href],
+    ['og:image', new URL('social-card.jpg', site).href],
+    ['og:image:type', 'image/jpeg'],
+    ['og:image:width', '1200'],
+    ['og:image:height', '630'],
+    ['og:image:alt', 'A white paper snowflake with six feathered arms, at night.'],
+  ];
+  return {
+    name: 'link-preview',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        if (html.split(PREVIEW_PLACE).length !== 2)
+          throw new Error(`index.html: expected one ${PREVIEW_PLACE}`);
+        const lines = (tags ?? []).map(
+          ([property, content]) => `<meta property="${property}" content="${content}" />`,
+        );
+        return html.replace(PREVIEW_PLACE, () => lines.join('\n    '));
+      },
+    },
+  };
+}
+
+/**
  * The fault page in `index.html` knows the app's two files by a mark, which Vite drops from the tags
  * it writes. The style sheet goes to the end of the page: from the head it would hold back the first
  * paint, and with it the fault page, for as long as it takes to arrive. The app waits for it before it
@@ -39,7 +86,8 @@ function appFiles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), appFiles()],
+  base: site?.pathname ?? '/',
+  plugins: [react(), appFiles(), linkPreview()],
   // The version the `?perf` readout shows, read from package.json at build time.
   define: { APP_VERSION: JSON.stringify(version) },
   resolve: {

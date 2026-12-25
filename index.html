@@ -2,13 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Cut a folded paper wedge with scissors, stamps and patterns, then unfold it into a paper snowflake that is yours alone, and turn it in the light."
     />
     <meta name="theme-color" content="#15111A" />
+    <meta name="color-scheme" content="dark" />
+    <!-- What a pasted link shows. A build that knows its address adds it, and the picture's, at the
+         mark below (vite.config.ts). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Snowflake" />
+    <meta property="og:title" content="Snowflake" />
+    <meta
+      property="og:description"
+      content="Cut a folded paper wedge with scissors, stamps and patterns, then unfold it into a paper snowflake that is yours alone, and turn it in the light."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- link-preview -->
     <title>Snowflake</title>
     <!-- The fault page: "When the page cannot run" in docs/architecture.md. It stands alone, in
          words an old browser reads too: ES5, and CSS as old. Colors as in src/design/tokens.ts. -->
