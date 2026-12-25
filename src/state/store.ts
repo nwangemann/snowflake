@@ -861,6 +861,8 @@ export const useStore = create<AppState>()((set, get) => ({
     settleWork();
     if (get().mode !== 'cutting') return;
     set({ mode: 'opening' });
+    // Read while its record is there: another tab may delete that before this one does.
+    const held = holdPicture(flake);
     let history: History | null = null;
     try {
       history = await historyInSlices(flake.doc, flake.redo ?? [], {
@@ -874,8 +876,8 @@ export const useStore = create<AppState>()((set, get) => ({
       set({ mode: 'cutting', linkProblem: 'shelf' });
       return;
     }
+    const from = await held;
     if (flake.folded) {
-      const from = await holdPicture(flake);
       const before = get().history;
       const offer = get().discarded;
       // Its own paper is on the table already: only the record is out of date.
@@ -897,7 +899,7 @@ export const useStore = create<AppState>()((set, get) => ({
       own: get().history,
       history,
       origin: 'shelf',
-      opened: flake,
+      opened: from,
       keepOpened: false,
       mode: 'present',
     });

@@ -26,10 +26,11 @@
 // A picture is stored as its file's bytes, an ArrayBuffer and nothing beside it: an image file says
 // in its first bytes what type it is, and every engine reads that. It is not stored as a Blob: a
 // private window of Safari refuses those, and Safari and Firefox refuse one that was read from a
-// record that has gone since. A Blob an earlier version stored is read all the same. It is made bytes
-// before its record is taken away (`holdPicture`), so it can be brought back as bytes; a write that
-// only gives the record a number or takes its draft mark leaves the Blob as it is. Anything else in
-// a picture's place is no picture, and its record is as good as any other.
+// record that has gone since. A Blob an earlier version stored is read all the same. It is copied
+// into bytes (`holdPicture`) as its record is opened or taken up, so the record can be brought back
+// with it whichever tab takes it away; a write that only gives the record a number or takes its draft
+// mark leaves the Blob as it is. Anything else in a picture's place is no picture, and its record is
+// as good as any other.
 //
 // A picture never costs the paper it is of: where storage has no room for a record with its picture,
 // it is written without.

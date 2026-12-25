@@ -728,6 +728,44 @@ describe('a picture that an earlier version stored as a Blob', () => {
     expect(pictures()).toEqual([PNG]);
   });
 
+  it.each([
+    ['deleted it', undefined],
+    ['deleted it and brought it back', { ...flake, thumb: new Uint8Array(PNG).buffer }],
+  ])('comes back with a snowflake that was open while another tab %s', async (_, left) => {
+    db.stores.flakes.set(otherId, flake);
+    await openPage();
+    await s().openFlake(otherId);
+    // The record the Blob was read from has gone: the browser reads the Blob no more.
+    const read = vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValue(new Error('gone'));
+    refuseBlobs();
+    db.stores.flakes.delete(otherId);
+    if (left) db.stores.flakes.set(otherId, left);
+    await s().deleteFlake();
+    await s().undoDelete();
+    read.mockRestore();
+    expect(shelf()).toMatchObject([{ id: otherId, ordinal: 3 }]);
+    expect(pictures()).toEqual([PNG]);
+  });
+
+  it('is read while its snowflake opens, and no other opens meanwhile', async () => {
+    const third = cutAt(0.7);
+    db.stores.flakes.set(otherId, flake);
+    db.stores.flakes.set(documentId(third), { ...flake, id: documentId(third), doc: third });
+    await openPage();
+    const bytes = new Uint8Array(PNG).buffer;
+    const read = vi
+      .spyOn(Blob.prototype, 'arrayBuffer')
+      .mockReturnValue(new Promise((resolve) => setTimeout(resolve, 200, bytes)));
+    const opening = s().openFlake(otherId);
+    await wait(50);
+    expect(s().mode).toBe('opening');
+    await s().openFlake(documentId(third));
+    await wait(200);
+    await opening;
+    read.mockRestore();
+    expect(s()).toMatchObject({ mode: 'present', opened: { id: otherId, thumb: bytes } });
+  });
+
   it('comes back as bytes with a folded paper that was taken up and replaced', async () => {
     db.stores.work.set('current', saved);
     db.stores.flakes.set(otherId, withBlob);
