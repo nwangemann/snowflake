@@ -46,7 +46,7 @@ async function openPatterns(page: Page): Promise<void> {
 }
 
 for (const option of ['another pattern', 'Square']) {
-  test(`a patch waits, ${option} is clicked, and Enter cuts it`, async ({ page }) => {
+  test(`a patch waits, ${option} is clicked, and Enter cuts it @every-engine`, async ({ page }) => {
     await open(page);
     await openPatterns(page);
     await page.mouse.click(640, 360);
@@ -61,7 +61,7 @@ for (const option of ['another pattern', 'Square']) {
   });
 }
 
-test('a border waits, Windows is clicked, and Enter cuts it', async ({ page }) => {
+test('a border waits, Windows is clicked, and Enter cuts it @every-engine', async ({ page }) => {
   await open(page);
   await cutWindows(page);
   const before = await cuts(page);
@@ -72,7 +72,9 @@ test('a border waits, Windows is clicked, and Enter cuts it', async ({ page }) =
   await expect.poll(() => cuts(page)).toBe(before + 1);
 });
 
-test('by key, Enter chooses another swatch and Enter again cuts', async ({ page }) => {
+test('by key, Enter chooses another swatch and Enter again cuts @every-engine', async ({
+  page,
+}) => {
   await open(page);
   await openPatterns(page);
   await page.mouse.click(640, 360);
@@ -87,7 +89,7 @@ test('by key, Enter chooses another swatch and Enter again cuts', async ({ page 
   await expect.poll(() => cuts(page)).toBe(1);
 });
 
-test('Just here goes on and off by key', async ({ page }) => {
+test('Just here goes on and off by key @every-engine', async ({ page }) => {
   await open(page);
   await button(page, 'Decorate').click();
   await button(page, 'Beads').click();
@@ -99,7 +101,7 @@ test('Just here goes on and off by key', async ({ page }) => {
   expect(await cuts(page)).toBe(0);
 });
 
-test('Paint a patch by key keeps the focus in the strip', async ({ page }) => {
+test('Paint a patch by key keeps the focus in the strip @every-engine', async ({ page }) => {
   await open(page);
   await button(page, 'Decorate').click();
   await button(page, 'Fills').click();
@@ -108,7 +110,7 @@ test('Paint a patch by key keeps the focus in the strip', async ({ page }) => {
   await expect(page.locator('.swatch[aria-pressed="true"]')).toBeFocused();
 });
 
-test('a slider wears the focus ring', async ({ page }) => {
+test('a slider wears the focus ring @every-engine', async ({ page }) => {
   await open(page);
   await button(page, 'Decorate').click();
   await button(page, 'Beads').click();
@@ -120,7 +122,9 @@ test('a slider wears the focus ring', async ({ page }) => {
 });
 
 for (const end of ['pointerup', 'pointercancel']) {
-  test(`a key on a tile is heard after a swipe that ends in ${end}`, async ({ page }) => {
+  test(`a key on a tile is heard after a swipe that ends in ${end} @every-engine`, async ({
+    page,
+  }) => {
     await open(page);
     await button(page, 'Decorate').click();
     await tiles(page).first().click();
@@ -146,7 +150,9 @@ for (const end of ['pointerup', 'pointercancel']) {
   });
 }
 
-test('For this one is picked again when the sliders stand elsewhere', async ({ page }) => {
+test('For this one is picked again when the sliders stand elsewhere @every-engine', async ({
+  page,
+}) => {
   await open(page);
   await cutWindows(page);
   const offered = async (amount: number): Promise<(string | null)[]> => {
@@ -164,7 +170,7 @@ test('For this one is picked again when the sliders stand elsewhere', async ({ p
   expect(await offered(0)).toEqual(least);
 });
 
-test('the wait for Decorate is said, and its end', async ({ page }) => {
+test('the wait for Decorate is said, and its end @every-engine', async ({ page }) => {
   const landing: (() => void)[] = [];
   const held = new Promise<void>((done) => landing.push(done));
   await page.route(/decoratePart.*\.js/, async (route) => {
