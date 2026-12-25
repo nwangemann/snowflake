@@ -3,10 +3,9 @@ import { expect, test, type Download, type Locator, type Page } from '@playwrigh
 import { decode } from '../src/core/codec.ts';
 import type { FlakeDocument } from '../src/core/document.ts';
 import { flakeSvg } from '../src/core/drawing.ts';
-import type { Vec2 } from '../src/core/symmetry.ts';
 import { currentPaper, historyFromDocument } from '../src/core/history.ts';
 import { nameOf } from '../src/core/naming.ts';
-import { toRings, unfold as unfoldPaper } from '../src/core/paper.ts';
+import { toRings, unfold as unfoldPaper, type Region } from '../src/core/paper.ts';
 import {
   act,
   button,
@@ -97,43 +96,48 @@ async function fileFrom(page: Page, press: () => Promise<unknown>): Promise<Down
 /** The flake fills this share of half a picture's shorter side. */
 const PICTURE_FILL = 0.78;
 
-/** True where a point lies inside the outlines, by the even-odd rule. */
-function isOn(rings: readonly (readonly Vec2[])[], x: number, y: number): boolean {
-  let inside = false;
-  for (const ring of rings)
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, ay] = ring[i]!;
-      const [bx, by] = ring[j]!;
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+/** Whether a point lies inside a region's outlines, by the even-odd rule. */
+function insideOf(region: Region): (x: number, y: number) => boolean {
+  const rings = toRings(region).map((ring) => {
+    const heights = ring.map(([, y]) => y);
+    return { ring, low: Math.min(...heights), high: Math.max(...heights) };
+  });
+  return (x, y) => {
+    let inside = false;
+    for (const { ring, low, high } of rings) {
+      if (y < low || y > high) continue;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = ring[i]!;
+        const [bx, by] = ring[j]!;
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      }
     }
-  return inside;
+    return inside;
+  };
 }
 
 /** How much of the flake's paper is bright in a picture of it, and how much of its holes is dark. */
 async function lookAt(page: Page, file: Download, doc: FlakeDocument) {
   const history = historyFromDocument(doc);
-  const sheet = toRings(unfoldPaper(history.plan, history.papers[0]!));
-  const flake = toRings(unfoldPaper(history.plan, currentPaper(history)));
-  // Points clear of every edge, where the picture's shading and rounding do not reach.
-  const clear = 0.015;
-  const points: { x: number; y: number; paper: boolean }[] = [];
-  for (let x = -0.96; x <= 0.96; x += 0.02)
-    for (let y = -0.96; y <= 0.96; y += 0.02) {
-      const paper = isOn(flake, x, y);
-      const around = [
-        [clear, 0],
-        [-clear, 0],
-        [0, clear],
-        [0, -clear],
-      ] as const;
-      const isClear = around.every(
-        ([dx, dy]) => isOn(sheet, x + dx, y + dy) && isOn(flake, x + dx, y + dy) === paper,
-      );
-      // What is dark round the sheet says nothing about the cuts.
-      if (isClear)
-        // In a picture an arm points straight up.
-        points.push({ x: -y, y: -x, paper });
-    }
+  const isOnSheet = insideOf(unfoldPaper(history.plan, history.papers[0]!));
+  const isOnFlake = insideOf(unfoldPaper(history.plan, currentPaper(history)));
+  // Points on a grid whose neighbors are the same, so that they are clear of every edge, where the
+  // picture's shading and rounding do not reach. What is dark round the sheet is not a hole.
+  const step = 0.012;
+  const reach = 80;
+  const across = Array.from({ length: 2 * reach + 1 }, (_, i) => (i - reach) * step);
+  const grid = across.map((x) =>
+    across.map((y) => (isOnSheet(x, y) ? (isOnFlake(x, y) ? 'paper' : 'hole') : 'outside')),
+  );
+  const points = across.flatMap((x, i) =>
+    across.flatMap((y, j) => {
+      const what = grid[i]![j]!;
+      const around = [grid[i - 1]?.[j], grid[i + 1]?.[j], grid[i]![j - 1], grid[i]![j + 1]];
+      if (what === 'outside' || around.some((next) => next !== what)) return [];
+      // In a picture an arm points straight up.
+      return [{ x: -y, y: -x, paper: what === 'paper' }];
+    }),
+  );
   expect(points.filter(({ paper }) => !paper).length).toBeGreaterThan(40);
   const base64 = (await readFile(await file.path())).toString('base64');
   return page.evaluate<{

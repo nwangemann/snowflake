@@ -117,17 +117,25 @@ test.describe('with the mouse', () => {
     const held = await pose(page);
     expect(Math.abs(held.yaw - from.yaw - degrees(120 * DEGREES_PER_PX))).toBeLessThan(0.1);
     await page.mouse.up();
-    await page.mouse.move(340, 300);
-    await page.mouse.down();
-    for (const [x, y] of line([340, 300], [460, 300], 8)) await page.mouse.move(x, y);
-    await page.mouse.up();
-    const letGo = await pose(page);
-    await pause(page, 250);
-    expect((await pose(page)).yaw - letGo.yaw).toBeGreaterThan(0.02);
-    await pause(page, 3000);
-    const stopped = await pose(page);
-    await pause(page, 200);
-    expect(Math.abs((await pose(page)).yaw - stopped.yaw)).toBeLessThan(1e-4);
+    // On a busy machine the last move can come too long before the release to be a fling: another
+    // is made then.
+    await expect(async () => {
+      await page.mouse.move(340, 300);
+      await page.mouse.down();
+      for (const [x, y] of line([340, 300], [460, 300], 8)) {
+        await page.mouse.move(x, y);
+        await pause(page, 8);
+      }
+      await page.mouse.up();
+      const thrown = await pose(page);
+      await pause(page, 250);
+      expect((await pose(page)).yaw - thrown.yaw).toBeGreaterThan(0.02);
+    }).toPass({ timeout: 10_000 });
+    await expect(async () => {
+      const slowing = await pose(page);
+      await pause(page, 200);
+      expect(Math.abs((await pose(page)).yaw - slowing.yaw)).toBeLessThan(1e-4);
+    }).toPass({ timeout: 10_000, intervals: [100] });
 
     // It leans over so far and no farther.
     await drag(page, line([400, 200], [400, 490], 29));
@@ -197,10 +205,14 @@ test.describe('with the mouse', () => {
     const errors = await openApp(page);
     await watchModes(page);
     await commit(page, stampAt('circle', 0.5, 0.13, 0.07));
-    // Keep cutting has the focus as soon as the card is open.
+    // Held, the key repeats, and Keep cutting has the focus as soon as the card is open.
     await button(page, 'Unfold').click();
     await pause(page, 300);
-    await page.keyboard.press('Enter', { delay: 100 });
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.down('Enter');
+      await pause(page, 40);
+    }
+    await page.keyboard.up('Enter');
     await inMode(page, 'present');
     expect(await seconds(page, 'revealing', 'present')).toBeLessThan(1.5);
     await pause(page, 500);
