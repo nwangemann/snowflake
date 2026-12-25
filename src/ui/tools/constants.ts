@@ -243,7 +243,7 @@ export const GUIDES = {
   /** First-visit labels: faint text this far (CSS px) outside the paper, fading over `fadeMs`. */
   label: { offsetPx: 18, size: 13, opacity: 0.7, fadeMs: 600 },
   /** The text of the labels; the edges A and B share one. */
-  words: { fold: 'fold', edge: 'edge', centre: 'centre' },
+  words: { fold: 'fold', edge: 'edge', centre: 'center' },
 } as const;
 
 /** The chip's message for a flake that unfolds into `n` pieces. */

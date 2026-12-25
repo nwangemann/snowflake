@@ -1,5 +1,5 @@
 // The paper's guides on the SVG overlay: the dashed `iceBlue` line along a fold the paper has
-// let go of, and the first-visit labels "fold", "edge" and "centre". Kept in paper coordinates
+// let go of, and the first-visit labels "fold", "edge" and "center". Kept in paper coordinates
 // and mapped to the screen on each redraw, like the tools' drawings. Plain DOM calls.
 
 import type { SheetMarks } from '../../core/shapes.ts';

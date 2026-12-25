@@ -22,7 +22,7 @@
 - On a touch screen a small round loupe rides above your finger while you drag the scissors, a stamp or a pattern patch: it shows the paper under your finger at twice the size, with the line you are cutting or the stamp's hole, and drops below your finger near the top of the screen; it never leaves the screen, and a dark band round its rim keeps it clear against white paper. A stamp's handles and buttons step aside while it shows. Mouse and pen show no loupe.
 - When a cut splits the paper in two, "Keep the other piece" appears for a few seconds and swaps which piece stays.
 - When a cut lets go of a fold line, so the flake would unfold into separate pieces, that fold line shows dashed in pale blue and "This will unfold into {n} pieces." appears for a few seconds with Undo. Nothing is blocked.
-- On a first visit the fold edges, the rim and the point are labeled "fold", "edge" and "centre", and the words "Cut the paper. Then unfold it." sit under the paper; all go after the first cut. The tools carry their names on wide screens always, and on a phone until the first unfold.
+- On a first visit the fold edges, the rim and the point are labeled "fold", "edge" and "center", and the words "Cut the paper. Then unfold it." sit under the paper; all go after the first cut. The tools carry their names on wide screens always, and on a phone until the first unfold.
 - The piece a cut removes falls away from the paper: it drifts out, drops down the screen, spins and fades in about a second. With reduced motion it fades in place instead.
 
 ## Unfolding
