@@ -22,6 +22,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../core/document.ts';
+import { nameOf } from '../core/naming.ts';
 import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
 import { numbering, saving } from './shelf.ts';
 
@@ -45,6 +46,7 @@ export interface WorkRecord {
 export interface ShelfFlake {
   id: string;
   doc: FlakeDocument;
+  /** Always the document's own (`nameOf`): worked out again when a record is read. */
   name: string;
   number: number;
   /** When it was first unfolded (a folded paper: when it was put away), in milliseconds since 1970. */
@@ -143,14 +145,15 @@ const isOrdinal = (value: unknown): value is number =>
 
 /**
  * A stored value as a shelf record, checked field by field; null when anything is off. Only the
- * fields a record has are kept. A folded paper whose undone cuts cannot be read keeps its cuts.
+ * fields a record has are kept, and the name is worked out from the document, whatever name was
+ * stored, so the shelf and the card never show two names for one flake. A folded paper whose
+ * undone cuts cannot be read keeps its cuts.
  */
 export function toFlake(value: unknown): ShelfFlake | null {
   if (typeof value !== 'object' || value === null) return null;
   const {
     id,
     doc: stored,
-    name,
     number,
     createdAt,
     thumb,
@@ -160,12 +163,12 @@ export function toFlake(value: unknown): ShelfFlake | null {
     variantOf,
   } = value as Record<string, unknown>;
   const doc = validateDocument(stored);
-  if (!doc || typeof id !== 'string' || typeof name !== 'string') return null;
+  if (!doc || typeof id !== 'string') return null;
   if (typeof number !== 'number' || !Number.isFinite(createdAt)) return null;
   return {
     id,
     doc,
-    name,
+    name: nameOf(doc).name,
     number,
     createdAt: createdAt as number,
     thumb: thumb instanceof Blob ? thumb : null,

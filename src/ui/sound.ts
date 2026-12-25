@@ -211,7 +211,9 @@ function risingSets(of: number, count: number, from = 0): number[][] {
 
 /**
  * The bells there are: every rising three of the scale's notes, as places in `VOICE.bell.scale`.
- * A flake rings the one its hash picks, so the order of this list is a file format.
+ * A flake rings the one its hash picks, by the remainder of how many there are, so the length and
+ * the order of this list are a file format, frozen with the name lists: neither the scale's count
+ * of notes nor a bell's may change.
  */
 export const BELL_CHIMES: readonly (readonly number[])[] = risingSets(
   VOICE.bell.scale.length,

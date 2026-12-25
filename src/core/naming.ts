@@ -11,8 +11,8 @@
 // the noun, from the pool of one leaning; the rest take both words from pools, of two different
 // leanings when the flake has two. A flake with no leaning takes both words from the main lists.
 // Among several leanings the ones a person chose (a stamp, a motif, a decoration, scissors alone)
-// weigh three times the ones the sheet came with or the count gave. When both words come out the
-// same, the next noun in its list is taken.
+// weigh three times the ones the sheet came with or the count gave. When the two words
+// share a root ("Candlelit Candle"), the next noun in its list is taken.
 //
 // A leaning is read from the document's cut list alone, in whole numbers: never from the paper.
 // What a cut leaves depends on geometry, and a value beside a threshold could fall either way on
@@ -64,6 +64,11 @@ export const NAMING = {
   /** Few cuts is this many or fewer (and at least one); many is `many` or more. */
   few: 3,
   many: 14,
+  /**
+   * A name never says one thing twice: where its two words begin with the same letters, this many,
+   * the next noun in the list is taken.
+   */
+  root: 4,
 } as const;
 
 /** FNV-1a, 32 bits, from `seed`. */
@@ -211,6 +216,9 @@ export interface NameDraw {
   nounFrom: NamePoolKey | null;
 }
 
+/** What two words of one root share: "Frosted" and "Frost", "Candlelit" and "Candle". */
+const rootOf = (word: string): string => word.slice(0, NAMING.root);
+
 /** Draw a name from a document and its codec bytes. The order of the draws is file format. */
 function draw(doc: FlakeDocument, bytes: Uint8Array): NameDraw {
   const choose = chooser(bytes);
@@ -236,7 +244,7 @@ function draw(doc: FlakeDocument, bytes: Uint8Array): NameDraw {
   const nouns: readonly string[] = nounFrom ? NAME_POOLS[nounFrom].nouns : NAME_WORDS.nouns;
   const adjective = adjectives[choose(adjectives.length)]!;
   let noun = choose(nouns.length);
-  if (nouns[noun] === adjective) noun = (noun + 1) % nouns.length;
+  while (rootOf(nouns[noun]!) === rootOf(adjective)) noun = (noun + 1) % nouns.length;
   return { adjective, noun: nouns[noun]!, adjectiveFrom, nounFrom };
 }
 

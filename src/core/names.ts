@@ -24,12 +24,12 @@ export const NAME_WORDS = {
   Hidden Pale Hushed Winter Evening Feathered Lantern Distant Sleeping Crystal Velvet Wandering
   First Lost Little Bright Still Paper Moonlit Dusky Tender Icy Soft Far
   Kind Slow Clear Snowy Amber Ember Hearth Candle Mitten Cedar Juniper Sleepy
-  Silent Gilded Mellow Dreaming Faraway Twilight Wintry Glimmering Shimmering Downy Silken Linen
+  Silent Gilded Mellow Dreaming Faraway Twilight Wintry Glowing Sparkly Downy Silken Linen
   Flannel Cozy Snug Merry Blithe Gracious Patient Faithful Lucky Borrowed Secret Whispered
   Dancing Floating Falling Tumbling Waking Dozing Nestled Mended Airy Glacial Arctic Boreal
   Nordic Hilltop Fireside Candlelit Lamplit Misty Rosy Ivory Pewter Copper Cinnamon Nutmeg
   Peppermint Plum Holly Willow Heather Lavender Shy Brave Curious Wistful Nimble Serene
-  Lingering Homeward Solstice Midwinter Snowbound Windswept Olden Dainty Graceful Peaceful Unhurried Gingerbread
+  Lingering Homeward Solstice Midwinter Snowbound Windswept Olden Dainty Graceful Peaceful Unhurried Toasty
   `),
   nouns: words(`
   Lantern Star Feather Lace Window Sparrow Compass Ribbon Harbor Meadow Thistle Wreath
@@ -74,7 +74,7 @@ export const NAME_POOLS = {
     'Sail Pennant Bunting Tent Gable Pyramid Prow Mast Sloop Schooner Banner Awning',
   ),
   comb: pool(
-    'Golden Buzzing Waxen Drowsy Sunlit Beeswax Meadowsweet Summery Pollen Thrumming Tawny Flaxen',
+    'Golden Buzzing Waxen Drowsy Sunlit Beeswax Nectared Summery Pollen Humming Tawny Flaxen',
     'Hive Clover Bumblebee Apiary Skep Dandelion Mead Thyme Beekeeper Wildflower Linden Nectar',
   ),
   star: pool(
@@ -86,7 +86,7 @@ export const NAME_POOLS = {
     'Locket Valentine Embrace Serenade Cupid Devotion Courtship Kiss Posy Bouquet Waltz Vow',
   ),
   drop: pool(
-    'Rainy Dripping Dewy Drizzled Trickling Thawing Melting Glistening Brimming Showery Welling Spilling',
+    'Rainy Misting Dewy Drizzled Trickling Thawing Melting Glistening Brimming Showery Pattering Splashing',
     'Rain Drizzle Shower Dew Thaw Puddle Trickle Fountain Rainfall Umbrella Rivulet Cascade',
   ),
   moon: pool(
@@ -102,11 +102,11 @@ export const NAME_POOLS = {
     'Grove Hollow Copse Thicket Bough Spruce Fir Hemlock Larch Sapling Canopy Pinecone',
   ),
   chevron: pool(
-    'Herringbone Zigzag Migrating Southbound Arrowed Winging Tweed Rickrack Soaring Darting Flocking Wayfaring',
+    'Feathery Zigzag Migrating Skyward Arrowed Winging Tweed Rickrack Soaring Darting Flocking Wayfaring',
     'Arrow Flock Skein Gosling Goose Migration Weathervane Fletching Stripe Quiver Wingbeat Flyway',
   ),
   dashes: pool(
-    'Stitched Basted Hemmed Tailored Morse Sewn Embroidered Darned Seamed Threaded Tacked Telegraph',
+    'Stitched Basted Hemmed Tailored Morse Sewn Needled Darned Seamed Threaded Tacked Telegraph',
     'Stitch Seam Hem Thread Needle Telegram Sampler Bobbin Pincushion Tailor Selvage Spool',
   ),
   spirals: pool(
@@ -126,7 +126,7 @@ export const NAME_POOLS = {
     'Cove Shell Cockle Doily Ruffle Frill Valance Parasol Mermaid Conch Tidepool Flounce',
   ),
   echo: pool(
-    'Resounding Answering Canyon Ringing Chiming Calling Faint Returning Haloed Ringed Remembered Mirrored',
+    'Resounding Answering Canyon Ringing Chiming Calling Faint Returning Haloed Ringed Recalled Mirrored',
     'Refrain Chorus Reply Answer Yodel Cavern Grotto Encore Chime Shadow Reflection Canon',
   ),
   graded: pool(
@@ -150,7 +150,7 @@ export const NAME_POOLS = {
     'Windowpane Casement Crossing Quadrille Courtyard Cloister Quilt Tile Windmill Signpost Map Shutter',
   ),
   five: pool(
-    'Petaled Blossoming Primrose Flowering Blooming Pentatonic Springtime Periwinkle Briar Maytime Quince Posied',
+    'Petaled Blossoming Primrose Flowering Blooming Pentatonic Springtime Periwinkle Briar Maytime Quince Maypole',
     'Blossom Starfish Pansy Columbine Hellebore Jasmine Quintet Bellflower Cinquefoil Starflower Buttercup Campion',
   ),
   eight: pool(
@@ -168,6 +168,30 @@ export const NAME_POOLS = {
   pointed: pool(
     'Alpine Peaked Spired Steepled Tapered Lofty Summit Mountain Highland Turreted Craggy Icicled',
     'Spire Steeple Peak Pinnacle Turret Tower Minaret Obelisk Crest Finial Tor Ridge',
+  ),
+  pinked: pool(
+    'Nibbled Notched Crisp Pleated Crinkled Calico Gingham Plaid Paisley Patchwork Serrated Toothsome',
+    'Swatch Shears Nibble Pleat Haberdasher Dressmaker Crinkle Remnant Bolt Muslin Postmark Crocodile',
+  ),
+  fringed: pool(
+    'Tasseled Swishing Shaggy Swinging Flapper Jazzy Grassy Wispy Shawled Breezy Tousled Swaying',
+    'Carpet Lampshade Curtain Poncho Foxtrot Eyelash Swish Tango Ryegrass Surrey Hammock Pampas',
+  ),
+  picots: pool(
+    'Knotted Tatted Looped Crocheted Knobbly Bobbled Beribboned Trimmed Tufted Primped Frothy Bowed',
+    'Crochet Knot Loop Bobble Trimming Handkerchief Tuft Bonnet Collar Cuff Tatting Nosegay',
+  ),
+  eyelets: pool(
+    'Laced Buckled Punched Peeping Pinpricked Pierced Latched Tiptoe Winking Whistling Piccolo Corseted',
+    'Bootlace Keyhole Peephole Buckle Slipper Grommet Buttonhole Ballerina Flute Pianola Colander Whistle',
+  ),
+  stitches: pool(
+    'Knitted Purled Cabled Ribbed Crewel Thimbled Corduroy Worsted Merino Cashmere Angora Woolly',
+    'Cardigan Pullover Purl Sock Bootee Beret Muffler Earmuff Shuttle Yoke Tweed Knitter',
+  ),
+  ladder: pool(
+    'Climbing Rising Ascending Upward Skyward Attic Treetop Leaping Stepped Scaling Reaching Trellised',
+    'Rung Climb Stairway Treehouse Hayloft Beanstalk Lookout Landing Stile Skylark Rigging Ascent',
   ),
 } as const satisfies Record<string, NamePool>;
 
@@ -207,14 +231,14 @@ export const NAME_POOL_OF = {
     scallops: 'scallops',
     echo: 'echo',
     graded: 'graded',
-    pinking: null,
-    fringe: null,
-    picots: null,
-    eyelets: null,
-    stitches: null,
+    pinking: 'pinked',
+    fringe: 'fringed',
+    picots: 'picots',
+    eyelets: 'eyelets',
+    stitches: 'stitches',
     teardrops: 'drop',
     leaves: 'leaf',
-    ladder: null,
+    ladder: 'ladder',
     stamps: 'stamp',
     rings: 'beads',
     rays: null,

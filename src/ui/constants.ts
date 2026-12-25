@@ -367,7 +367,8 @@ export const CARD = {
 
 /**
  * The words of the card's label. Every flake carries one of `lines`, always the same one, chosen
- * by its hash.
+ * by its hash: the remainder by how many there are. So the length and the order of `lines` are a
+ * file format, frozen with the name lists; a line may be reworded, never added or removed.
  */
 export const LABEL = {
   lines: [
@@ -390,7 +391,7 @@ export const LABEL = {
 export const WEARS: Readonly<Record<DecorStyle, string>> = {
   beads: 'a beaded border',
   scallops: 'a scalloped edge',
-  echo: 'an echoed edge',
+  echo: 'an echoed border',
   graded: 'a graded fill',
   pinking: 'a pinked edge',
   fringe: 'a fringed edge',
@@ -524,8 +525,8 @@ export const PICTURE = {
   wallpaper: { width: 1290, height: 2796 },
   insetShare: 0.05,
   label: {
-    square: { nameShare: 0.032, catalogShare: 0.015, under: true, lift: 0 },
-    wallpaper: { nameShare: 0.03, catalogShare: 0.0125, under: false, lift: 0.002 },
+    square: { nameShare: 0.03, catalogShare: 0.015, under: true, lift: 0 },
+    wallpaper: { nameShare: 0.027, catalogShare: 0.0125, under: false, lift: 0.002 },
     nameWeight: 500,
     tracking: 0.12,
     leading: 1.9,

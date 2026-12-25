@@ -55,7 +55,7 @@ export const radii = {
 /**
  * A snowflake's name is set in a serif of the system's own; everything else is in the interface
  * face. Its sizes in pixels: on a phone, on a wide screen, and where the card is short of room.
- * On a phone a long name is set smaller, so that it stays on one line, with `slack` to spare (a
+ * On an upright phone a long name is set smaller, so that it stays on one line, with `slack` to spare (a
  * share of its width).
  */
 export const nameType = {

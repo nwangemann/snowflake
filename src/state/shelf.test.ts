@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CutSource } from '../core/document.ts';
 import { commit, newHistory, undo, type History } from '../core/history.ts';
-import { documentId } from '../core/naming.ts';
+import { documentId, nameOf } from '../core/naming.ts';
 import { toFlake, type ShelfFlake } from './db.ts';
 import { keeping, ordinalOf, putAway, takenBack } from './shelf.ts';
 
@@ -100,6 +100,13 @@ describe('a record read from storage', () => {
     const read = toFlake(folded(h, 3));
     expect(read?.folded).toBe(true);
     expect(read?.redo).toEqual(h.redo);
+  });
+
+  it('is named by its document, whatever name was stored', () => {
+    const h = paper(0.2);
+    const read = toFlake({ ...flake(h, 3), name: 'Quiet Lantern' });
+    expect(nameOf(h.doc).name).not.toBe('Quiet Lantern');
+    expect(read?.name).toBe(nameOf(h.doc).name);
   });
 
   it('reads as an unfolded flake without the mark', () => {

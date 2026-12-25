@@ -1778,19 +1778,26 @@ button[data-quiet]:focus-visible {
     width: 216px;
     right: calc(var(--safe-right) + 8px);
     bottom: calc(var(--safe-bottom) + 8px);
-    --card-gap: 8px;
+    --card-gap: 7px;
 
     max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
     --card-pad: 12px;
     --name-size: var(--name-tight);
-    --name-room: 202px;
+    --name-room: 100vw;
   }
 
   /* The seal stands in the corner across from the sound switch, and the name has the whole width
      and a little of the space at the card's sides. */
   .card-title {
     max-width: none;
-    margin: 0 -6px;
+    margin: 2px -6px 0;
+  }
+
+  /* A name too wide for the panel takes two lines, set close: the panel has height for them once
+     its other rows stand as close as they can. */
+  .card-name {
+    line-height: 1.02;
+    text-align: center;
   }
 
   .card-seal {
@@ -1847,6 +1854,7 @@ button[data-quiet]:focus-visible {
 
   /* The narrow panel: twenty-four dots still stand apart. */
   .card-steps {
+    margin: -4px 0;
     padding: 0 2px;
   }
 
@@ -1856,7 +1864,9 @@ button[data-quiet]:focus-visible {
   }
 
   .card-line {
+    margin-top: 0;
     font-size: 0.8rem;
+    line-height: 1.25;
   }
 
   /* Two tiles across the narrow panel: smaller words, so each stays on one line. */

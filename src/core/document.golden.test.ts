@@ -161,7 +161,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 537,
     hash: 'ed835cb0',
     id: 'abbaefc0-b277da0a-2f',
-    name: 'Shimmering Dusk',
+    name: 'Sparkly Dusk',
     number: 28993,
   },
   stack8: {
@@ -197,7 +197,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 2254,
     hash: 'b88bd9ee',
     id: 'f26af5dd-d0184247-47',
-    name: 'Nacreous Trinket',
+    name: 'Buttoned Trinket',
     number: 85672,
   },
   rows12: {
@@ -206,7 +206,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 653,
     hash: '60a627fe',
     id: 'f5331707-2eceff59-35',
-    name: 'Nacreous Mandala',
+    name: 'Nacreous Nightingale',
     number: 25575,
   },
   lace6: {
@@ -215,7 +215,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 840,
     hash: 'cbb4d5eb',
     id: 'd024a960-d76a204e-24',
-    name: 'Hilltop Marble',
+    name: 'Hilltop Haze',
     number: 92667,
   },
   frost5: {
@@ -224,7 +224,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 630,
     hash: 'b87033b7',
     id: 'a7d1dda9-8f2c97f7-24',
-    name: 'Waking Refrain',
+    name: 'Waking Swatch',
     number: 88396,
   },
   folk8: {
@@ -233,7 +233,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 403,
     hash: '8ef8057d',
     id: 'df9fe1b5-cdfcad4f-20',
-    name: 'Humble Turnstile',
+    name: 'Blushing Purl',
     number: 23279,
   },
   night4: {
@@ -251,7 +251,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 277,
     hash: '589c1a48',
     id: 'fab2092f-3a316279-27',
-    name: 'Pressed Chimney',
+    name: 'Shawled Chimney',
     number: 24765,
   },
 };

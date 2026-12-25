@@ -275,14 +275,14 @@ const FIRST_NAMES: Record<string, string> = {
   'stamp star5': 'Cosmic Attic',
   'stamp star6': 'Astral Twilight',
   'stamp heart': 'Merry Mitten',
-  'stamp drop': 'Spilling Heron',
+  'stamp drop': 'Splashing Heron',
   'stamp moon': 'Lunar Tide',
   'stamp leaf': 'Slow Lace',
   'stamp tree': 'Midnight Sapling',
   'stamp chevron': 'Sleepy Fletching',
   'motif dots': 'Early Freckle',
   'motif honeycomb': 'Pewter Bumblebee',
-  'motif dashes': 'Embroidered Selvage',
+  'motif dashes': 'Needled Selvage',
   'motif chevrons': 'Tweed Rowan',
   'motif diamonds': 'Snowbound Cottage',
   'motif stars': 'Sleepy Galaxy',
@@ -292,14 +292,14 @@ const FIRST_NAMES: Record<string, string> = {
   'style scallops': 'Midwinter Parasol',
   'style echo': 'Copper Berry',
   'style graded': 'Rosy Haze',
-  'style pinking': 'Lantern Sigh',
-  'style fringe': 'Fireside Juniper',
-  'style picots': 'Woolen Thistle',
-  'style eyelets': 'Lost Hymn',
-  'style stitches': 'Copper Moor',
+  'style pinking': 'Peaceful Shears',
+  'style fringe': 'Swinging Curtain',
+  'style picots': 'Arctic Handkerchief',
+  'style eyelets': 'Gentle Bootlace',
+  'style stitches': 'Dainty Purl',
   'style teardrops': 'Dancing Halo',
   'style leaves': 'Faithful Toffee',
-  'style ladder': 'Copper Garland',
+  'style ladder': 'Attic Beanstalk',
   'style stamps': 'Smitten Posy',
   'style rings': 'Lantern Aspen',
   'style rays': 'Evening Compass',
@@ -346,6 +346,12 @@ const LITERAL: Record<NamePoolKey, readonly string[]> = {
   twelve: ['twelve', 'twelfth', 'dozen'],
   round: ['round'],
   pointed: ['point'],
+  pinked: ['pink'],
+  fringed: ['fring'],
+  picots: ['picot'],
+  eyelets: ['eyelet'],
+  stitches: ['stitch'],
+  ladder: ['ladder'],
 };
 
 /** A small seeded random source (mulberry32), the same numbers for the same seed. */
@@ -515,6 +521,7 @@ describe('the name draw', () => {
       expect(names.size).toBeGreaterThanOrEqual(DRAWN.sharing.different);
       for (const d of draws) {
         expect(d.adjective).not.toBe(d.noun);
+        expect(d.adjective.slice(0, NAMING.root)).not.toBe(d.noun.slice(0, NAMING.root));
         // A word leans toward this flake's one pool or comes from the main lists.
         expect([null, kind.pool]).toContain(d.adjectiveFrom);
         expect([null, kind.pool]).toContain(d.nounFrom);
