@@ -4,7 +4,7 @@
 // undoes a transaction that had not completed and leaves the page without another answer.
 
 type Entries = Map<string, unknown>;
-type Kind = 'open' | 'get' | 'getAll' | 'getAllKeys' | 'put' | 'delete';
+type Kind = 'open' | 'get' | 'getAll' | 'getAllKeys' | 'put' | 'delete' | 'count';
 
 export interface MemoryDb {
   /** What is stored: by store, then by key. */
@@ -81,6 +81,7 @@ export function memoryDb(): MemoryDb {
           return ask('put', key, (e) => e.set(key, copy) && key);
         },
         delete: (key: string) => ask('delete', key, (e) => void e.delete(key)),
+        count: () => ask('count', '', (e) => e.size),
         index: () => ({ getAll: all }),
       };
     };

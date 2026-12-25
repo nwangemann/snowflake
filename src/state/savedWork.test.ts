@@ -4,7 +4,6 @@ import { commit, historyFromDocument, newHistory } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { AUTOSAVE_MS } from './constants.ts';
 import { memoryDb, type MemoryDb } from './db.fixtures.ts';
-import { connectAutosave, shelved, useStore } from './store.ts';
 
 /** A 12-point document stands for one that passes its check and cannot be replayed. */
 const BROKEN_ORDER = 12;
@@ -23,7 +22,9 @@ vi.mock('./replay.ts', async (importOriginal) => {
 /** Longer than every wait between two tries. */
 const LONG_MS = 60_000;
 
-const s = () => useStore.getState();
+/** The store's module as the page on show loaded it: every visit loads it afresh. */
+let app: typeof import('./store.ts');
+const s = () => app.useStore.getState();
 
 const snip = (x: number): CutSource => ({
   tool: 'scissors',
@@ -61,8 +62,9 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 async function openPage(): Promise<void> {
   close();
   db.reopen();
-  useStore.setState(useStore.getInitialState(), true);
-  close = connectAutosave();
+  vi.resetModules();
+  app = await import('./store.ts');
+  close = app.connectAutosave();
   await wait(50);
 }
 
@@ -89,7 +91,6 @@ beforeEach(() => {
 afterEach(async () => {
   await wait(LONG_MS);
   close();
-  await shelved();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -241,7 +242,7 @@ describe('a read that fails', () => {
     const answers = readFails();
     await openPage();
     answers();
-    useStore.setState({ history: historyFromDocument(saved.doc, saved.redo) });
+    app.useStore.setState({ history: historyFromDocument(saved.doc, saved.redo) });
     await wait(LONG_MS);
     expect(shelf()).toEqual([]);
     expect(stored('current')).toEqual(saved);
@@ -289,7 +290,7 @@ describe('a read that fails', () => {
     await openPage();
     answers();
     const gift = historyFromDocument(cutAt(0.5));
-    useStore.setState({ history: gift, origin: 'shared', mode: 'present', own: null });
+    app.useStore.setState({ history: gift, origin: 'shared', mode: 'present', own: null });
     s().makeYourOwn();
     s().foldedBack();
     expect(s().origin).toBe('work');
@@ -307,6 +308,222 @@ describe('a read that fails', () => {
     answers();
     await wait(LONG_MS);
     expect(stored('current')).toEqual(mine);
+  });
+});
+
+/** A paper put away folded on an earlier visit, as it is stored. */
+const folded = (paper: { doc: FlakeDocument; redo: CutSource[] }, createdAt = 5) => ({
+  id: documentId(paper.doc),
+  ...paper,
+  name: '',
+  number: 0,
+  createdAt,
+  thumb: null,
+  folded: true,
+});
+/** The paper that is taken up from among the saved ones. */
+const other = { doc: cutAt(0.45), redo: cutAt(0.7).cuts };
+const otherId = documentId(other.doc);
+const inMenu = (id: string) => s().shelf?.filter((flake) => flake.id === id).length;
+/** Where storage holds this paper: `current`, and its records. */
+const places = (paper: { doc: FlakeDocument }) =>
+  [stored('current') as { doc?: FlakeDocument } | undefined, ...shelf()].filter(
+    (value) => JSON.stringify(value?.doc) === JSON.stringify(paper.doc),
+  ).length;
+
+/** The ways a save to `current` is held, each with what lets it through again. */
+const holds: [string, unknown, () => () => void][] = [
+  ['a read that fails', saved, readFails],
+  [
+    'a copy that is refused',
+    strange,
+    () => {
+      db.refuses = (kind, _store, key) => kind === 'put' && key.startsWith('rescue');
+      return () => (db.refuses = () => false);
+    },
+  ],
+  [
+    'three copies there already',
+    strange,
+    () => {
+      for (const key of ['rescue', 'rescue-2', 'rescue-3']) db.stores.work.set(key, 'x');
+      return () => void db.stores.work.delete('rescue');
+    },
+  ],
+];
+
+describe.each(holds)('a folded paper taken up while the save is held by %s', (_, record, hold) => {
+  let release: () => void;
+
+  beforeEach(async () => {
+    db.stores.work.set('current', record);
+    db.stores.flakes.set(otherId, folded(other));
+    release = hold();
+    await openPage();
+    await s().openFlake(otherId);
+    expect(s().history.doc).toEqual(other.doc);
+  });
+
+  it('stays saved, is not in the menu meanwhile, and is there on the next visit', async () => {
+    await wait(LONG_MS);
+    expect(shelf()).toMatchObject([other]);
+    expect(stored('current')).toEqual(record);
+    expect(inMenu(otherId)).toBe(0);
+    await s().refreshShelf();
+    expect(inMenu(otherId)).toBe(0);
+    release();
+    await openPage();
+    expect(inMenu(otherId)).toBe(1);
+    await s().openFlake(otherId);
+    expect(s().history.redo).toEqual(other.redo);
+  });
+
+  it('is saved as the paper once that can be, and only then leaves the saved ones', async () => {
+    await wait(AUTOSAVE_MS + 50);
+    expect(places(other)).toBe(1);
+    release();
+    await wait(LONG_MS);
+    expect(stored('current')).toEqual(other);
+    expect(places(other)).toBe(1);
+    expect(isKept(record as object)).toBe(true);
+  });
+
+  it('is in the menu again after Undo, and still saved', async () => {
+    s().commitCut(snip(0.2));
+    s().undo();
+    app.useStore.setState({ history: historyFromDocument(other.doc, other.redo) });
+    s().startNew(8);
+    s().commitCut(snip(0.25));
+    const next = s().history.doc;
+    await wait(LONG_MS);
+    expect(inMenu(otherId)).toBe(1);
+    await s().openFlake(otherId);
+    await wait(LONG_MS);
+    expect(inMenu(otherId)).toBe(0);
+    expect(inMenu(documentId(next))).toBe(1);
+    s().undoNew();
+    await wait(LONG_MS);
+    expect(s().history.doc).toEqual(next);
+    expect(inMenu(otherId)).toBe(1);
+    expect(inMenu(documentId(next))).toBe(0);
+    expect(places(other)).toBe(1);
+    expect(places({ doc: next })).toBe(1);
+  });
+
+  it('is still saved after New and its Undo', async () => {
+    s().startNew(8);
+    await wait(LONG_MS);
+    expect(inMenu(otherId)).toBe(1);
+    s().undoNew();
+    await wait(LONG_MS);
+    expect(s().history.doc).toEqual(other.doc);
+    expect(inMenu(otherId)).toBe(0);
+    expect(places(other)).toBe(1);
+  });
+
+  it('is still saved when it was cut further, and beside that paper once it is replaced', async () => {
+    s().commitCut(snip(0.2));
+    const further = s().history.doc;
+    await wait(LONG_MS);
+    expect(shelf()).toMatchObject([other]);
+    s().startNew(8);
+    await wait(LONG_MS);
+    expect(places(other)).toBe(1);
+    expect(places({ doc: further })).toBe(1);
+    expect(inMenu(otherId)).toBe(1);
+  });
+
+  it('is still saved, with its undone cuts, when it is unfolded', async () => {
+    await s().keepOnShelf(other.doc, null);
+    await wait(LONG_MS);
+    expect(shelf()).toHaveLength(1);
+    expect(shelf()[0]).not.toHaveProperty('folded');
+    expect(inMenu(otherId)).toBe(1);
+    release();
+    await openPage();
+    expect(s().shelf?.[0]).toMatchObject(other);
+    expect(s().shelf?.[0]?.folded).toBeUndefined();
+  });
+});
+
+describe('a folded paper taken up when saving works', () => {
+  beforeEach(async () => {
+    db.stores.work.set('current', saved);
+    db.stores.flakes.set(otherId, folded(other));
+    await openPage();
+  });
+
+  it('is in one place after the usual wait, and the paper it displaced in one', async () => {
+    await s().openFlake(otherId);
+    expect(inMenu(otherId)).toBe(0);
+    await wait(AUTOSAVE_MS + 50);
+    expect(stored('current')).toEqual(other);
+    expect([places(other), places(saved)]).toEqual([1, 1]);
+    expect([inMenu(otherId), inMenu(documentId(saved.doc))]).toEqual([0, 1]);
+    s().undoNew();
+    await wait(AUTOSAVE_MS + 50);
+    expect(stored('current')).toEqual(saved);
+    expect([places(other), places(saved)]).toEqual([1, 1]);
+    expect([inMenu(otherId), inMenu(documentId(saved.doc))]).toEqual([1, 0]);
+  });
+
+  it('is in one place when it is taken up and put back while saves are on their way', async () => {
+    for (const ms of [0, 1, AUTOSAVE_MS - 1, AUTOSAVE_MS, AUTOSAVE_MS + 1]) {
+      await s().openFlake(otherId);
+      await wait(ms);
+      expect(places(other)).toBeGreaterThan(0);
+      s().undoNew();
+      expect(inMenu(otherId)).toBe(1);
+      await wait(LONG_MS);
+      expect([places(other), places(saved)]).toEqual([1, 1]);
+      expect(stored('current')).toEqual(saved);
+      expect([inMenu(otherId), inMenu(documentId(saved.doc))]).toEqual([1, 0]);
+    }
+  });
+
+  it('is saved as the paper even when its record cannot be taken away', async () => {
+    db.refuses = (kind, store) => kind === 'delete' && store === 'flakes';
+    await s().openFlake(otherId);
+    await wait(LONG_MS);
+    expect(stored('current')).toEqual(other);
+    expect(places(other)).toBe(2);
+    expect(inMenu(otherId)).toBe(0);
+    db.refuses = () => false;
+    await openPage();
+    expect(inMenu(otherId)).toBe(0);
+    expect(places(other)).toBe(1);
+  });
+
+  it('asks nothing more of storage for a cut than one write', async () => {
+    const before = db.steps;
+    cut(0.8);
+    await wait(AUTOSAVE_MS + 50);
+    // The opening, the write and its completion.
+    expect(db.steps - before).toBe(3);
+  });
+});
+
+describe('a visit that finds a paper on the table and folded among the saved ones', () => {
+  beforeEach(() => {
+    db.stores.work.set('current', other);
+    db.stores.flakes.set(otherId, folded(other));
+  });
+
+  it('shows it once and keeps it once', async () => {
+    await openPage();
+    expect(s().history.doc).toEqual(other.doc);
+    expect(inMenu(otherId)).toBe(0);
+    expect(stored('current')).toEqual(other);
+    expect(places(other)).toBe(1);
+  });
+
+  it('shows it once when storage will not take the record away', async () => {
+    db.refuses = (kind) => kind === 'delete';
+    await openPage();
+    expect(inMenu(otherId)).toBe(0);
+    await s().refreshShelf();
+    expect(inMenu(otherId)).toBe(0);
+    expect(places(other)).toBe(2);
   });
 });
 
@@ -342,5 +559,36 @@ describe('the page closed at any moment', () => {
       }
     }
     expect(steps).toBeGreaterThan(3);
+  });
+
+  it.each([
+    ['that was saved', saved, false],
+    ['that cannot be read', strange, false],
+    ['that was not read at first', saved, true],
+  ])('loses no folded paper taken up in place of work %s', async (_, record, failsFirst) => {
+    for (const undone of [false, true]) {
+      let steps = Infinity;
+      for (let at = 0; at <= steps; at++) {
+        db.stores.work = new Map([['current', record]]);
+        db.stores.flakes = new Map([[otherId, folded(other)]]);
+        const answers = failsFirst ? readFails() : () => {};
+        await openPage();
+        answers();
+        db.closesAt = db.steps + at;
+        void s().openFlake(otherId);
+        await wait(AUTOSAVE_MS + 50);
+        if (undone) s().undoNew();
+        await wait(LONG_MS);
+        const when = `closed at step ${at}, undone ${undone}`;
+        expect(isKept(other), when).toBe(true);
+        expect(isKept(record), when).toBe(true);
+        if (db.steps < db.closesAt) steps = at;
+        await openPage();
+        expect((inMenu(otherId) ?? 0) + Number(documentId(s().history.doc) === otherId), when).toBe(
+          1,
+        );
+      }
+      expect(steps).toBeGreaterThan(3);
+    }
   });
 });

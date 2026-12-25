@@ -15,6 +15,9 @@
 // a free key of `RESCUES` in the `work` store, in one transaction. A copy is never written over, and
 // where none can be made nothing is saved. Nothing reads the copies yet.
 //
+// A folded paper that is taken up from the shelf keeps its record until the working document really
+// holds it: the save that writes it there takes the record away in the same transaction.
+//
 // A browser may clear what a site keeps when the device runs short of room. `protect` asks it not
 // to, and nothing is said whatever it answers. Most browsers answer by themselves at once; one
 // (Firefox) puts the question to the visitor and answers when they do. A question the visitor has
@@ -27,7 +30,7 @@ import {
   type CutSource,
   type FlakeDocument,
 } from '../core/document.ts';
-import { nameOf } from '../core/naming.ts';
+import { documentId, nameOf } from '../core/naming.ts';
 import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
 import { numbering, saving } from './shelf.ts';
 
@@ -78,7 +81,10 @@ export interface ShelfFlake {
   thumb: Blob | null;
   /** Set on a paper that was put away before it was ever unfolded; absent on a flake. */
   folded?: true;
-  /** A folded paper's undone cuts, the next one to redo last, so it comes back as it was left. */
+  /**
+   * A folded paper's undone cuts, the next one to redo last, so it comes back as it was left. A
+   * flake has them only when it was unfolded before the working document held them (`keepFlake`).
+   */
   redo?: CutSource[];
   /**
    * Which of the visitor's snowflakes it is, 1 for the first: given once, when the flake is first
@@ -171,19 +177,34 @@ function isThat(value: unknown, unreadable: Unreadable): boolean {
   return record === null || JSON.stringify(record) === JSON.stringify(unreadable.record);
 }
 
+/** Takes the record under this id away, when it is a folded paper's. */
+function dropFolded(flakes: IDBObjectStore, id: string): void {
+  next<unknown>(flakes.get(id), (value) => {
+    if (toFlake(value)?.folded) flakes.delete(id);
+  });
+}
+
 /**
- * Saves the working document; false when storage fails. With `over`, the work that could not be
- * read, that is copied to a free key first, in the same transaction, unless another save has
- * already taken its place. When it cannot be copied nothing is written.
+ * Saves the working document; false when storage fails. All in one transaction:
+ * - `over` is the work that could not be read: it is copied to a free key first, unless another
+ *   save has already taken its place. When it cannot be copied nothing is written.
+ * - `takenUp` are the ids of the folded records this paper came from: they are taken away.
  */
-export async function saveWork(record: WorkRecord, over?: Unreadable): Promise<boolean> {
-  if (!over) return (await run(WORK, 'readwrite', (s) => s.put(record, CURRENT))) !== null;
+export async function saveWork(
+  record: WorkRecord,
+  { over, takenUp = [] }: { over?: Unreadable | undefined; takenUp?: readonly string[] } = {},
+): Promise<boolean> {
   let written = false;
-  const done = await run<unknown>(WORK, 'readwrite', (s) => {
+  const stores: StoreName[] = takenUp.length > 0 ? [WORK, FLAKES] : [WORK];
+  const done = await transact<unknown>(stores, 'readwrite', (tx): IDBRequest => {
+    const s = tx.objectStore(WORK);
     const save = () => {
-      s.put(record, CURRENT);
+      const put = s.put(record, CURRENT);
       written = true;
+      for (const id of takenUp) dropFolded(tx.objectStore(FLAKES), id);
+      return put;
     };
+    if (!over) return save();
     const there = s.get(CURRENT);
     next<unknown>(there, (value) => {
       if (!isThat(value, over)) {
@@ -226,6 +247,7 @@ export function toFlake(value: unknown): ShelfFlake | null {
     variantOf,
   } = value as Record<string, unknown>;
   const doc = validateDocument(stored);
+  const undone = validateCuts(redo) ?? [];
   if (!doc || typeof id !== 'string') return null;
   if (typeof number !== 'number' || !Number.isFinite(createdAt)) return null;
   return {
@@ -235,7 +257,8 @@ export function toFlake(value: unknown): ShelfFlake | null {
     number,
     createdAt: createdAt as number,
     thumb: thumb instanceof Blob ? thumb : null,
-    ...(folded === true ? { folded, redo: validateCuts(redo) ?? [] } : {}),
+    ...(folded === true ? { folded } : {}),
+    ...(folded === true || undone.length > 0 ? { redo: undone } : {}),
     ...(isOrdinal(ordinal) ? { ordinal } : {}),
     ...(variantOf === null || isOrdinal(variantOf) ? { variantOf } : {}),
   };
@@ -311,8 +334,9 @@ export async function numberFlakes(): Promise<number | null> {
  * as it is (it only gains a picture it lacks), except that an unfolded flake is written over the
  * folded record of its own paper. With `replaces`, that entry makes way for this one, which takes
  * over its date and its number; any other flake newly unfolded is given the next number (`saving`
- * in `shelf.ts` is the rule). Says whether the record is new on the shelf (`added`) or was there
- * (`known`); null when storage fails.
+ * in `shelf.ts` is the rule). A folded record that is written over leaves its undone cuts to the
+ * flake: it is still there only when no save of the working document has taken it. Says whether the
+ * record is new on the shelf (`added`) or was there (`known`); null when storage fails.
  */
 export async function keepFlake(
   flake: ShelfFlake,
@@ -330,7 +354,9 @@ export async function keepFlake(
           const result = saving(toFlake(value), flake, toFlake(old), was);
           ({ outcome } = result);
           if (result.outcome === 'added' && replaces !== null) flakes.delete(replaces);
-          if (result.put) flakes.put(result.put);
+          const { put } = result;
+          const undone = toFlake(value)?.redo ?? [];
+          if (put) flakes.put(put.redo || undone.length === 0 ? put : { ...put, redo: undone });
           if (result.highest !== was) work.put(result.highest, HIGHEST);
         });
       if (replaces === null) decide(undefined);
@@ -357,13 +383,28 @@ export async function removeFlake(id: string): Promise<boolean> {
  */
 export async function removeFolded(id: string): Promise<boolean> {
   const done = await run(FLAKES, 'readwrite', (s) => {
-    const same = s.get(id);
-    next(same, (value) => {
-      if (toFlake(value)?.folded) s.delete(id);
-    });
-    return same;
+    dropFolded(s, id);
+    return s.count();
   });
   return done !== null;
+}
+
+/**
+ * As `removeFolded`, but only when the working document, as it is stored, is that paper. True when
+ * it was, and no folded record is left.
+ */
+export async function removeIfWork(id: string): Promise<boolean> {
+  let holds = false;
+  const done = await transact<unknown>([WORK, FLAKES], 'readwrite', (tx) => {
+    const current = tx.objectStore(WORK).get(CURRENT);
+    next<unknown>(current, (value) => {
+      const work = toRecord(value);
+      holds = work !== null && documentId(work.doc) === id;
+      if (holds) dropFolded(tx.objectStore(FLAKES), id);
+    });
+    return current;
+  });
+  return done !== null && holds;
 }
 
 /**

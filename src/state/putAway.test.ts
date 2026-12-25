@@ -50,6 +50,7 @@ vi.mock('./db.ts', async (importOriginal) => {
       if (!disk.refuses) disk.flakes.delete(id);
       return !disk.refuses;
     },
+    removeIfWork: async () => false,
     removeFolded: async (id: string) => {
       if (!disk.refuses && read(id)?.folded) disk.flakes.delete(id);
       return !disk.refuses;
@@ -324,8 +325,10 @@ describe('a paper that is replaced', () => {
     s().undoNew();
     await shelved();
     expect(doc()).toEqual(work);
+    expect(record(work)).toBeUndefined();
     expect(s().shelf).toHaveLength(2);
-    expect(disk.flakes.size).toBe(2);
+    // Storage lets go of the record only as it saves the paper as the work, which nothing here does.
+    expect(disk.flakes.size).toBe(3);
   });
 
   it('changes nothing that is saved when storage refuses every write', async () => {

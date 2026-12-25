@@ -51,6 +51,7 @@ vi.mock('./db.ts', async (importOriginal) => {
       return true;
     },
     removeFlake: async (id: string) => disk.flakes.delete(id) || true,
+    removeIfWork: async () => false,
     removeFolded: async (id: string) => {
       if (read(id)?.folded) disk.flakes.delete(id);
       return true;

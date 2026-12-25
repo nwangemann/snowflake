@@ -14,7 +14,8 @@
 // A paper with cuts that leaves the table for another without having been unfolded is put on the
 // shelf too, marked `folded` (`shelve`), so the offer to bring it back can run out, or the page
 // close, without losing it. Such a record is never shown open: `openFlake` puts it back on the
-// table to be cut, and it leaves the shelf whenever its paper is on the table again.
+// table to be cut, and it leaves the shelf whenever its paper is on the table again. Storage lets
+// go of the record only as it saves that paper as the work; until then it is held in `takenUp`.
 // The points dial shows the visitor's open flake at another fold order. That order is a view: it
 // is held in `variant`, never in `history`, so nothing dialed is saved or cut, until Save this
 // one: that puts it on the shelf beside the others (`keepBeside`), where it takes no entry's
@@ -80,6 +81,7 @@ import {
   protect,
   removeFlake,
   removeFolded,
+  removeIfWork,
   restoreFlake,
   saveWork,
   type ShelfFlake,
@@ -272,6 +274,11 @@ export interface AppState {
   keepOpened: boolean;
   /** The shelf, newest first, as last read; null when this browser keeps nothing. */
   shelf: ShelfFlake[] | null;
+  /**
+   * Folded records whose paper is on the table, or was when it was last cut, and which storage may
+   * still hold: the next save of the work takes them away (`saveWork`). `shelf` leaves them out.
+   */
+  takenUp: readonly ShelfFlake[];
   /**
    * The highest number given to a flake so far, as last read: the next flake unfolded for the
    * first time is given the one after it. A deleted flake's number is not given again.
@@ -567,6 +574,7 @@ export const useStore = create<AppState>()((set, get) => ({
   opened: null,
   keepOpened: false,
   shelf: [],
+  takenUp: [],
   highest: 0,
   deleted: null,
   linkProblem: null,
@@ -682,7 +690,7 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   refreshShelf: async () => {
     const [shelf, highest] = await Promise.all([loadFlakes(), loadHighest()]);
-    set({ shelf, highest: highest ?? get().highest });
+    set({ shelf: shelf && notTakenUp(shelf), highest: highest ?? get().highest });
   },
   keepOnShelf: async (doc, thumb) => {
     const id = documentId(doc);
@@ -941,31 +949,52 @@ let shelfRead: ShelfFlake[] = [];
 /** Resolves once every write begun for a replaced paper has been made and the shelf read again. */
 export const shelved = (): Promise<void> => shelving;
 
+/** `shelf` without the folded records whose paper is on the table. */
+function notTakenUp(shelf: ShelfFlake[]): ShelfFlake[] {
+  const { takenUp } = useStore.getState();
+  return shelf.filter((flake) => !flake.folded || !takenUp.some(({ id }) => id === flake.id));
+}
+
+/** Storage no longer holds these folded records. One taken up again since is another entry. */
+function letGo(gone: readonly ShelfFlake[]): void {
+  const { takenUp } = useStore.getState();
+  if (gone.length > 0)
+    useStore.setState({ takenUp: takenUp.filter((flake) => !gone.includes(flake)) });
+}
+
 /**
  * `after` has just taken the place of `before` on the table; `offer` is what was on offer until
  * then. The paper that left is put away among the saved ones, folded, and the folded record of the
- * paper that came is taken away (`putAway` and `takenBack` in `shelf.ts` are the rule). A paper
- * that came from a folded record and leaves unchanged gets that record back as it was.
+ * paper that came is taken up (`putAway` and `takenBack` in `shelf.ts` are the rule): it leaves
+ * `shelf`, and storage once the work is saved. A record that was still waiting for that save as its
+ * paper left is on the shelf again: storage has it. A paper that came from a folded record and
+ * leaves unchanged gets that record back as it was. With `before` the same as `after`, only the
+ * folded record of the paper that is there already is taken up.
  *
  * `shelf` changes at once, so the next replacement reads it right; the writes follow one after
  * another without being waited for, and the shelf is read again when the last is made, which
- * shows what storage really holds if it refused (`write`). A browser that keeps nothing is left
- * alone.
+ * shows what storage really holds if it refused (`queueWrite`). A browser that keeps nothing is
+ * left alone.
  */
 function shelve(before: History, after: History, offer: Discarded | null): void {
-  const { shelf } = useStore.getState();
+  const { shelf, takenUp: waiting } = useStore.getState();
   if (!shelf) return;
-  // A folded record of the paper that is on the table already is only out of date.
   const made = before === after ? null : putAway(before, shelf, Date.now());
   const was = offer?.after === before && offer.from?.id === made?.id ? offer.from : undefined;
   const record = made && (was ?? made);
-  const back = takenBack(after, shelf);
-  if (!record && back === null) return;
-  const rest = shelf.filter((flake) => flake.id !== back);
-  const next = record ? [record, ...rest].toSorted((a, b) => b.createdAt - a.createdAt) : rest;
-  write(shelf, next, async () => {
+  const stored = [...shelf, ...waiting.filter(({ id }) => !shelf.some((f) => f.id === id))];
+  const back = takenBack(after, stored);
+  if (!record && back === null && (before === after || waiting.length === 0)) return;
+  const taken = stored.filter(({ id }) => id === back).map((flake) => ({ ...flake }));
+  const others = before === after ? shelf : stored;
+  const next = [...(record ? [record] : []), ...others.filter(({ id }) => id !== record?.id)]
+    .filter(({ id }) => id !== back)
+    .toSorted((a, b) => b.createdAt - a.createdAt);
+  useStore.setState({ takenUp: before === after ? [...waiting, ...taken] : taken });
+  queueWrite(stored, next, async () => {
     if (record) await keepFlake(record, null);
-    if (back !== null) await removeFolded(back);
+    // No save may follow for a paper that was there already: its record goes now if it is saved.
+    if (before === after && back !== null && (await removeIfWork(back))) letGo(taken);
   });
 }
 
@@ -974,7 +1003,7 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
  * After the last of them the shelf is read again; when it cannot be read, it is shown as it was
  * read before the first, so nothing that was not saved is shown as saved.
  */
-function write(shelf: ShelfFlake[], next: ShelfFlake[], act: () => Promise<void>): void {
+function queueWrite(shelf: ShelfFlake[], next: ShelfFlake[], act: () => Promise<void>): void {
   if (shelvingLeft === 0) shelfRead = shelf;
   shelvingLeft += 1;
   useStore.setState({ shelf: next });
@@ -982,7 +1011,7 @@ function write(shelf: ShelfFlake[], next: ShelfFlake[], act: () => Promise<void>
     shelvingLeft -= 1;
     if (shelvingLeft > 0) return;
     const read = await loadFlakes();
-    if (shelvingLeft === 0) useStore.setState({ shelf: read ?? shelfRead });
+    if (shelvingLeft === 0) useStore.setState({ shelf: notTakenUp(read ?? shelfRead) });
   });
 }
 
@@ -1247,6 +1276,8 @@ export function connectAutosave(): () => void {
   let looking: Promise<void> | null = null;
   /** How often the last change has been tried again. */
   let tries = 0;
+  /** Saves begun so far. */
+  let begun = 0;
 
   const readOwn = async (): Promise<History | null> => {
     const found = await ownWork(() => live);
@@ -1268,8 +1299,30 @@ export function connectAutosave(): () => void {
       saving = looking;
       return;
     }
+    if (shelvingLeft > 0 && useStore.getState().takenUp.length > 0) {
+      // The records are written first, so none that this save takes away is written after it.
+      saving = shelved().then(() => {
+        saving = Promise.resolve();
+        save();
+        return saving;
+      });
+      return;
+    }
     const record = { doc: paper.doc, redo: paper.redo };
-    saving = before === 'clear' ? saveWork(record) : saveOver(record, before);
+    saving = before === 'clear' ? write(record) : saveOver(record, before);
+  };
+  /** Writes the work, and lets go of the folded records it came from once it is there. */
+  const write = async (record: WorkRecord, over?: Unreadable): Promise<boolean> => {
+    begun += 1;
+    const mine = begun;
+    const { takenUp } = useStore.getState();
+    const ids = takenUp.map(({ id }) => id);
+    if (await saveWork(record, { over, takenUp: ids })) {
+      letGo(takenUp);
+      return true;
+    }
+    // Records that cannot be taken away do not keep the work from being saved.
+    return ids.length > 0 && mine === begun && (await saveWork(record, { over }));
   };
   /** A save that did not take place is tried again, unless a newer change is waiting already. */
   const saveAgain = () => {
@@ -1280,7 +1333,7 @@ export function connectAutosave(): () => void {
   };
   /** The first save over work that cannot be read. One begun before it has answered does the same. */
   const saveOver = async (record: WorkRecord, over: Unreadable) => {
-    if (await saveWork(record, over)) before = 'clear';
+    if (await write(record, over)) before = 'clear';
     else if (before !== 'clear') saveAgain();
   };
   /** Reads what is there, sees that it is kept, and only then saves the paper as it is by now. */
@@ -1308,8 +1361,11 @@ export function connectAutosave(): () => void {
     tries = 0;
     timer = setTimeout(save, AUTOSAVE_MS);
   });
-  void openPage(() => live, readOwn);
-  void openShelf();
+  void Promise.all([openPage(() => live, readOwn), openShelf()]).then(() => {
+    // An earlier visit may have ended with the paper in both places: it shows on the table only.
+    const paper = work() ?? useStore.getState().own;
+    if (live && paper) shelve(paper, paper, null);
+  });
   // A change made just before the page goes away is saved at once; a save already begun is waited for.
   const flush = async () => {
     if (timer !== undefined) save();

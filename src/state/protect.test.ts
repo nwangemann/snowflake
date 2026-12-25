@@ -27,6 +27,7 @@ vi.mock('./db.ts', async (importOriginal) => {
       disk.highest = highest;
       return outcome;
     },
+    removeIfWork: async () => false,
     removeFolded: async (id: string) => {
       if (read(id)?.folded) disk.flakes.delete(id);
       return true;
