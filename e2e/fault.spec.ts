@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 // A visitor never meets a blank page: what stands in `index.html` says what is wrong, whatever broke,
 // and stays away while the app runs.
@@ -55,6 +55,40 @@ for (const [what, body] of [
     await expect(fault(page)).toContainText('Something went wrong.');
     await expect(reload(page)).toBeVisible();
   });
+
+test("files that something else adds and that fail are not the app's", async ({ page }) => {
+  // The app's script waits until both have failed and a third has loaded.
+  const held: Route[] = [];
+  await page.route(APP_SCRIPT, (route) => {
+    held.push(route);
+  });
+  await page.route('**/extra.*', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/?debug', { waitUntil: 'commit' });
+  await page.waitForSelector('#fault', { state: 'attached' });
+  await page.evaluate(`Promise.all([
+    ['link', { rel: 'stylesheet', href: '/extra.css' }],
+    ['script', { type: 'module', src: '/extra.js' }],
+    ['script', { type: 'module', src: 'data:text/javascript,window.extra=1' }],
+  ].map(([tag, values]) => new Promise((settled) => {
+    const added = Object.assign(document.createElement(tag), values);
+    added.onload = added.onerror = settled;
+    document.body.append(added);
+  })))`);
+  await expect(fault(page)).toBeHidden();
+  await expect.poll(() => held.length).toBe(1);
+  await held[0]?.continue();
+  await expect(page.getByRole('button', { name: 'Unfold', exact: true })).toBeVisible();
+  await expect(fault(page)).toBeHidden();
+});
+
+test('a style sheet that does not load', async ({ page }) => {
+  await page.route(/\/assets\/index-[^/]+\.css$/, (route) =>
+    route.fulfill({ status: 404, body: '' }),
+  );
+  await page.goto('/');
+  await expect(fault(page)).toContainText('Snowflake did not load all the way.');
+  await expect(page.locator('#root button')).toHaveCount(0);
+});
 
 test('an error in the interface shows the page and keeps the last cut', async ({ page }) => {
   await openApp(page);

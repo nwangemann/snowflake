@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#15111A" />
     <title>Snowflake</title>
     <!-- The fault page: "When the page cannot run" in docs/architecture.md. It stands alone, in
-         words an old browser reads too. Colors as in src/design/tokens.ts. -->
+         words an old browser reads too: ES5, and CSS as old. Colors as in src/design/tokens.ts. -->
     <style>
       html {
         background: #15111a;
@@ -21,9 +21,10 @@
         position: fixed;
         z-index: 9999;
         top: 0;
-        right: 0;
-        bottom: 0;
         left: 0;
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
         overflow: auto;
         padding: 24px;
         background: #15111a;
@@ -95,6 +96,7 @@
         var PASSING = { slow: true, lost: true };
         var kind = null;
         var started = false;
+        var unstyled = false;
         var focused = null;
         var slow = setTimeout(function () {
           show('slow');
@@ -132,9 +134,9 @@
           });
         }
 
-        function clear() {
+        function clear(all) {
           clearTimeout(slow);
-          if (!PASSING[kind]) return;
+          if (!kind || !(PASSING[kind] || all)) return;
           kind = null;
           document.getElementById('root').inert = false;
           document.getElementById('fault').removeAttribute('data-kind');
@@ -196,10 +198,9 @@
           show(what === 'broken' && isOld() ? 'old' : what);
         }
 
-        // The dev server puts module scripts of its own before the app's.
-        function appScript() {
-          var all = document.querySelectorAll('script[type=module]');
-          return all[all.length - 1];
+        // The app's own two files are marked. A browser extension may add others at any time.
+        function isApp(what, part) {
+          return !!what && !!what.getAttribute && what.getAttribute('data-app') === part;
         }
 
         // The app calls `started` at the end of its script; a script that has loaded without that
@@ -207,21 +208,22 @@
         document.addEventListener(
           'load',
           function (event) {
-            if (!started && event.target === appScript()) report('broken');
+            if (!started && isApp(event.target, 'script')) report('broken');
           },
-          true,
+          true
         );
         document.addEventListener(
           'error',
           function (event) {
-            var from = event.target;
-            if (!started && (from === appScript() || from.rel === 'stylesheet')) report('load');
+            if (isApp(event.target, 'style')) unstyled = true;
+            else if (started || !isApp(event.target, 'script')) return;
+            report('load');
           },
-          true,
+          true
         );
         // WebKit says nothing of the script itself when it cannot be read.
         window.addEventListener('error', function (event) {
-          var app = appScript();
+          var app = document.querySelector('script[data-app]');
           if (!started && app && event.filename === app.src) report('broken');
         });
         if (!('noModule' in document.createElement('script'))) show('old');
@@ -232,16 +234,21 @@
           function (event) {
             if (kind && kind !== 'slow') event.stopImmediatePropagation();
           },
-          true,
+          true
         );
 
         window.snowFault = {
           started: function () {
             started = true;
-            clear();
+          },
+          opened: function () {
+            if (!unstyled) clear(true);
+            return !unstyled;
           },
           show: report,
-          clear: clear,
+          clear: function () {
+            clear(false);
+          },
         };
       })();
     </script>
@@ -268,6 +275,6 @@
         <button type="button" hidden>Reload</button>
       </div>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" data-app="script" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,1 +1,5 @@
-{ "singleQuote": true, "printWidth": 100 }
+{
+  "singleQuote": true,
+  "printWidth": 100,
+  "overrides": [{ "files": "index.html", "options": { "trailingComma": "es5" } }]
+}
