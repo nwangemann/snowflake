@@ -564,6 +564,18 @@ button[data-quiet]:focus-visible {
   pointer-events: none;
 }
 
+/* An empty one takes no line: it gives back the gap it would leave. */
+.messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dock-gap);
+}
+
+.messages:empty {
+  margin-top: calc(-1 * var(--dock-gap));
+}
+
 .notice {
   margin: 0;
   padding: 0 16px;

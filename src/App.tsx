@@ -27,6 +27,7 @@ import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
 import { createMenuRoom, type MenuRoom } from './ui/menuRoom.ts';
+import { Messages } from './ui/Messages.tsx';
 import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, attachSoundPrepare, BELL_CHIMES, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
@@ -536,12 +537,16 @@ export function App() {
           <UnfoldButton />
           <div ref={dock} className="dock">
             {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
-            <Notices notice={notice} onDone={clearNotice} />
+            <Messages>
+              <Notices notice={notice} onDone={clearNotice} />
+            </Messages>
             {decorating && <decorating.part.DecorSliders decorate={decorating.tool} />}
-            <PiecesChip />
-            <Toast />
-            <LinkNotice />
-            <OtherTabNotice />
+            <Messages>
+              <PiecesChip />
+              <Toast />
+              <LinkNotice />
+              <OtherTabNotice />
+            </Messages>
           </div>
         </div>
         <Card snapshot={snapshot} />

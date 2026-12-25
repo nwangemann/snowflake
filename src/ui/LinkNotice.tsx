@@ -16,7 +16,7 @@ export function LinkNotice() {
   }, [problem, clear]);
   if (!problem) return null;
   return (
-    <div className="toast link-notice" role="status">
+    <div className="toast link-notice">
       <span>{LINK_PROBLEM[problem]}</span>
     </div>
   );

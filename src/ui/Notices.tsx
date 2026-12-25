@@ -29,7 +29,7 @@ export function Notices({ notice, onDone }: { notice: Notice | null; onDone: () 
   if (!notice || stale) return null;
   if (notice.kind !== 'keep') {
     return (
-      <p className={`notice ${notice.kind}`} role="status">
+      <p className={`notice ${notice.kind}`}>
         {notice.kind === 'hint' ? notice.text : SURPRISE_READY.text}
       </p>
     );

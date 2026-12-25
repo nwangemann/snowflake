@@ -83,6 +83,7 @@ beforeEach(() => {
   page = new EventTarget();
   close = () => {};
   vi.stubGlobal('indexedDB', db.indexedDB);
+  vi.stubGlobal('BroadcastChannel', undefined);
   vi.stubGlobal(
     'window',
     Object.assign(page, { location: { hash: '', pathname: '/', search: '' }, history: {} }),

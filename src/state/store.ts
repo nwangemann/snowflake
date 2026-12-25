@@ -96,7 +96,7 @@ import {
 import { atOrder } from './dial.ts';
 import { paperLock } from './paperLock.ts';
 import { historyInSlices } from './replay.ts';
-import { carriesOn, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
+import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
 
 /** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
@@ -961,6 +961,9 @@ let shelving: Promise<void> = Promise.resolve();
 let shelvingLeft = 0;
 let shelfRead: ShelfFlake[] = [];
 
+/** This tab's name on the drafts it writes (`setAside`). */
+const DRAFT = `${Date.now()}-${Math.random()}`;
+
 /** True in the one tab that saves the work (`connectAutosave` sets it). */
 let savesWork = (): boolean => true;
 
@@ -1015,6 +1018,8 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
   useStore.setState({ takenUp: before === after ? [...waiting, ...taken] : taken });
   queueWrite(stored, next, async () => {
     if (left) await keepFlake(record ?? left, null);
+    // Taken up from another tab's draft: from now on that tab may not write over it.
+    for (const flake of taken) if (flake.draft !== undefined) await keepFlake(flake, null);
     // No save may follow for a paper that was there already: its record goes now if it is saved.
     // Only in the tab that saves the work: another could save over it and leave the paper nowhere.
     if (before === after && back !== null && savesWork() && (await removeIfWork(back)))
@@ -1023,9 +1028,10 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
 }
 
 /**
- * Keeps the paper on the table of a tab that does not save the work, folded, in place of the folded
- * records it came from. Its record is held in `takenUp` as theirs were: out of this tab's menu,
- * back in it if the paper leaves the table, and gone once this tab saves the paper as the work.
+ * Keeps the paper on the table of a tab that does not save the work, folded, as this tab's draft: in
+ * place of the draft before it, and of the folded records it was cut from. Its record is held in
+ * `takenUp` as theirs were: out of this tab's menu, back in it if the paper leaves the table, and
+ * gone once this tab saves the paper as the work.
  */
 function setAside(paper: History): void {
   const { shelf, takenUp } = useStore.getState();
@@ -1035,7 +1041,7 @@ function setAside(paper: History): void {
   if (from.length === takenUp.length) useStore.setState({ takenUp: [...takenUp, record] });
   const ids = from.map(({ id }) => id);
   queueWrite(shelf, shelf, async () => {
-    if (await keepAside(record, ids)) letGo(from);
+    if (await keepAside(record, ids, DRAFT)) letGo(from);
   });
 }
 
@@ -1335,7 +1341,7 @@ export function connectAutosave(): () => void {
   let begun = 0;
   /** True when the paper has changed and could not be saved as the work yet. */
   let owed = false;
-  /** True when the paper was changed while another tab was saving the work. */
+  /** True when the paper was changed while this tab was in line: from there it is a paper of its own. */
   let parted = false;
   /** How often this tab has got the lock. */
   let turns = 0;
@@ -1352,10 +1358,15 @@ export function connectAutosave(): () => void {
       before = 'unknown';
       if (known || owed) startLook();
     },
+    soon: () => {
+      // The visitor may have deleted this tab's draft in the other one. The paper is still on the
+      // table here, so it is stored again now: this tab may close before it saves.
+      const paper = work();
+      if (parted && paper && hasWork(paper)) setAside(paper);
+    },
     elsewhere: () => {
       if (!said) useStore.setState({ otherTab: true });
       said = true;
-      if (owed || timer !== undefined) parted = true;
     },
   });
   savesWork = lock.holds;
@@ -1427,8 +1438,13 @@ export function connectAutosave(): () => void {
     const mine = begun;
     const { takenUp } = useStore.getState();
     const ids = takenUp.map(({ id }) => id);
-    let done = await saveWork(record, { over, takenUp: ids });
-    if (done) letGo(takenUp);
+    let done = await saveWork(record, { over, takenUp: ids, draft: DRAFT });
+    if (done) {
+      letGo(takenUp);
+      // One that the paper does not hold, as after an Undo, is still saved: the menu shows it.
+      const stays = takenUp.some((flake) => !contains(record.doc, flake.doc));
+      if (stays && shelvingLeft === 0) void useStore.getState().refreshShelf();
+    }
     // Records that cannot be taken away do not keep the work from being saved.
     else if (ids.length > 0 && mine === begun) done = await saveWork(record, { over });
     if (done) known = { saved: { is: 'work', record }, allows: 'clear' };
@@ -1465,11 +1481,11 @@ export function connectAutosave(): () => void {
     const mayGoOn = () => live && turn === turns && lock.holds();
     const saved = await loadWork();
     if (!mayGoOn()) return;
+    const paper = work();
     if (known && !parted && sameWork(saved, known.saved)) {
       before = known.allows;
       tidy();
     } else {
-      const paper = work();
       // A sheet with nothing on it is not worth a save where good work may be.
       if (!owed || !paper || !hasWork(paper)) return;
       const found = await replayed(saved, () => live);
@@ -1477,6 +1493,12 @@ export function connectAutosave(): () => void {
       const other = found.is === 'work' && !sameFlake(found.history.doc, paper.doc);
       if (found.is === 'failed' || (other && !(await keepFound(found.history)))) {
         saveAgain();
+        return;
+      }
+      if (found.is === 'work' && !other && parted) {
+        // Both tabs have the same paper: it is saved. The next change is another paper, and this
+        // one is then put away as any other tab's is.
+        owed = false;
         return;
       }
       if (!mayGoOn()) return;
@@ -1498,7 +1520,7 @@ export function connectAutosave(): () => void {
       const { own } = prev;
       if (own ? state.history === own : !hasWork(state.history)) return;
     }
-    if (lock.elsewhere()) parted = true;
+    if (!lock.holds()) parted = true;
     clearTimeout(timer);
     tries = 0;
     timer = setTimeout(save, AUTOSAVE_MS);
@@ -1517,6 +1539,7 @@ export function connectAutosave(): () => void {
   };
   const leave = async () => {
     away = true;
+    lock.leaving();
     // With nothing left to write the lock goes at once: a page that holds it may not be kept.
     const last = flush();
     if (underWay > 0) await last;

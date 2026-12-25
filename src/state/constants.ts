@@ -19,6 +19,15 @@ export const PAPER_LOCK = 'snowflake.paper';
  */
 export const OTHER_TAB_MS = 2000;
 
+/**
+ * Milliseconds a tab that knew of another one holds the lock before it saves: the other may only be
+ * loading its page again, and then has the lock back.
+ */
+export const RELOAD_MS = 2000;
+
+/** The sessionStorage key set in the tab that saves as its page goes away. */
+export const SAVED_HERE_KEY = 'snowflake.savedHere';
+
 /** The localStorage key holding the scissors mode, `smooth` or `exact`. */
 export const SCISSORS_MODE_KEY = 'snowflake.scissorsMode';
 

@@ -17,6 +17,11 @@ function extendsDocument(later: FlakeDocument, earlier: FlakeDocument): boolean 
   );
 }
 
+/** True when `later` is the paper `earlier`, or that paper with more cuts made on it. */
+export const contains = (later: FlakeDocument, earlier: FlakeDocument): boolean =>
+  later.cuts.length >= earlier.cuts.length &&
+  sameFlake({ ...later, cuts: later.cuts.slice(0, earlier.cuts.length) }, earlier);
+
 /**
  * The entry a flake unfolded now replaces: of those made in this session (id → document), the
  * one it carries on from with more cuts, the longest if several; null when it is a new flake. A
@@ -116,9 +121,10 @@ export function takenBack(after: History, shelf: readonly ShelfFlake[]): string 
 /**
  * What keeping `flake` does when `known` is the record already under its id (null when there is
  * none): the record to write, if any, and whether the flake is new on the shelf. A record that is
- * there stays, and only gains a picture of its own kind that it lacks. The one exception is a
- * paper unfolded while its folded record is still there: the flake is written in its place, with
- * its own date and without the mark.
+ * there stays, and only gains a picture of its own kind that it lacks; one that was another tab's
+ * draft is put away for good and loses that mark. The one exception is a paper unfolded while its
+ * folded record is still there: the flake is written in its place, with its own date and without the
+ * mark.
  */
 export function keeping(
   known: ShelfFlake | null,
@@ -127,7 +133,9 @@ export function keeping(
   if (!known || (known.folded && !flake.folded)) return { put: flake, outcome: 'added' };
   const sameKind = Boolean(known.folded) === Boolean(flake.folded);
   const gains = !known.thumb && flake.thumb !== null && sameKind;
-  return { put: gains ? { ...known, thumb: flake.thumb } : null, outcome: 'known' };
+  const { draft, ...settled } = known;
+  if (draft === undefined && !gains) return { put: null, outcome: 'known' };
+  return { put: gains ? { ...settled, thumb: flake.thumb } : settled, outcome: 'known' };
 }
 
 /**

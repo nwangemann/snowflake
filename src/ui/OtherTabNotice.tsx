@@ -23,7 +23,7 @@ export function OtherTabNotice() {
   }, [due, visible, clear]);
   if (!due || !visible) return null;
   return (
-    <div className="toast link-notice" role="status">
+    <div className="toast link-notice">
       <span>{OTHER_TAB_LINE}</span>
     </div>
   );

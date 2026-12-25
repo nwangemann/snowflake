@@ -68,6 +68,27 @@ test('two tabs lose neither paper, and the second saves once the first has close
   expect(await stored(next)).toEqual({ table: theirs, folded: [mine] });
 });
 
+test('the first of two tabs has its paper and the saving back when it is loaded again', async ({
+  context,
+}) => {
+  const first = await context.newPage();
+  await open(first);
+  const second = await context.newPage();
+  await open(second);
+  await expect(second.getByText(LINE)).toBeVisible();
+  const mine = await cut(first, 0.5);
+  const theirs = await cut(second, 0.7);
+  await expect.poll(() => stored(second)).toEqual({ table: mine, folded: [theirs] });
+
+  await first.reload();
+  await first.waitForFunction('window.__snow?.store.getState().restored === true');
+  expect(await onTable(first)).toBe(mine);
+  await first.waitForTimeout(WAITED_MS);
+  const further = await cut(first, 0.3);
+  await expect.poll(() => stored(first)).toEqual({ table: further, folded: [theirs] });
+  await expect(first.getByText(LINE)).toHaveCount(0);
+});
+
 test('one tab loaded again is not taken for two', async ({ page }) => {
   await open(page);
   const mine = await cut(page, 0.5);

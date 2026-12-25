@@ -24,7 +24,7 @@ export function PiecesChip() {
   }, [count]);
   if (!cutting || count === 1 || expired) return null;
   return (
-    <div className="toast" role="status">
+    <div className="toast">
       <span>{piecesText(count)}</span>
       <button type="button" className="toast-action" onClick={() => step('undo')}>
         Undo

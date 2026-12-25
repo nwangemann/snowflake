@@ -123,6 +123,24 @@ export function memoryDb(): MemoryDb {
   return db;
 }
 
+/** Channels in memory: what one tab posts reaches the others, in turn. */
+export function memoryChannels(): new () => EventTarget {
+  const open = new Set<EventTarget>();
+  return class extends EventTarget {
+    constructor() {
+      super();
+      open.add(this);
+    }
+    postMessage(): void {
+      for (const other of open)
+        if (other !== this) queueMicrotask(() => other.dispatchEvent(new Event('message')));
+    }
+    close(): void {
+      open.delete(this);
+    }
+  };
+}
+
 interface Asked {
   tab: object;
   name: string;

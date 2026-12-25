@@ -5,7 +5,7 @@ import { REPLACED, SHELF, TOAST } from './constants.ts';
 
 function UndoToast({ text, onUndo }: { text: string; onUndo: () => void }) {
   return (
-    <div className="toast" role="status">
+    <div className="toast">
       <span>{text}</span>
       <button type="button" className="toast-action" onClick={onUndo}>
         Undo

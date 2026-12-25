@@ -2,8 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import { commit, historyFromDocument, newHistory } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
-import { AUTOSAVE_MS } from './constants.ts';
-import { memoryDb, memoryLocks, type MemoryDb, type MemoryLocks } from './db.fixtures.ts';
+import { AUTOSAVE_MS, RELOAD_MS } from './constants.ts';
+import {
+  memoryChannels,
+  memoryDb,
+  memoryLocks,
+  type MemoryDb,
+  type MemoryLocks,
+} from './db.fixtures.ts';
 import type { ShelfFlake } from './db.ts';
 import type { AppState } from './store.ts';
 
@@ -14,6 +20,8 @@ import type { AppState } from './store.ts';
 const LONG_MS = 60_000;
 /** Long enough for a save, too short for a tab to take another to be there. */
 const SAVED_MS = AUTOSAVE_MS + 50;
+/** Long enough for a tab that waited to save once the other has gone. */
+const TURN_MS = RELOAD_MS + SAVED_MS;
 
 const snip = (x: number): CutSource => ({
   tool: 'scissors',
@@ -65,6 +73,8 @@ interface Tab {
   show: () => void;
   close: () => Promise<void>;
   crash: () => void;
+  /** Loads the page again: the old one goes, and the new one comes `ms` later. */
+  reload: (ms?: number) => Promise<Tab>;
 }
 
 /** True when the first paper is the second, or was cut further from it. */
@@ -75,14 +85,33 @@ const extendsOrIs = (doc: FlakeDocument | undefined, { n, cuts }: FlakeDocument)
 const goesOn = (doc: FlakeDocument) =>
   [table(), ...shelf().map((flake) => flake.doc)].some((kept) => extendsOrIs(kept, doc));
 
-async function openTab({ hash = '', withLocks = true } = {}): Promise<Tab> {
+/** What a tab keeps to itself, over its pages. */
+const memorySession = () => {
+  const kept = new Map<string, string>();
+  return {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  };
+};
+
+async function openTab({
+  hash = '',
+  withLocks = true,
+  session = memorySession(),
+} = {}): Promise<Tab> {
   const page = new EventTarget();
   vi.stubGlobal(
     'window',
     Object.assign(page, { location: { hash, pathname: '/', search: '' }, history: {} }),
   );
   const { navigator, crash } = locks.tab();
-  vi.stubGlobal('navigator', withLocks ? navigator : {});
+  /** The page in front, as far as the module can tell. */
+  const front = () => {
+    vi.stubGlobal('navigator', withLocks ? navigator : {});
+    vi.stubGlobal('sessionStorage', session);
+  };
+  front();
   vi.resetModules();
   const app = await import('./store.ts');
   const stop = app.connectAutosave();
@@ -98,13 +127,17 @@ async function openTab({ hash = '', withLocks = true } = {}): Promise<Tab> {
       await s().refreshShelf();
       return (s().shelf ?? []).map((flake) => flake.id);
     },
-    hide: () => void page.dispatchEvent(new Event('pagehide')),
+    hide: () => {
+      front();
+      page.dispatchEvent(new Event('pagehide'));
+    },
     show: () => {
       // It asks for the lock again, as itself.
-      vi.stubGlobal('navigator', withLocks ? navigator : {});
+      front();
       page.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     },
     close: async () => {
+      front();
       page.dispatchEvent(new Event('pagehide'));
       await wait(20);
       stop();
@@ -113,6 +146,11 @@ async function openTab({ hash = '', withLocks = true } = {}): Promise<Tab> {
     crash: () => {
       stop();
       crash();
+    },
+    reload: async (ms = 300) => {
+      await tab.close();
+      await wait(ms);
+      return openTab({ session });
     },
   };
   tabs.push(tab);
@@ -138,6 +176,7 @@ beforeEach(() => {
   tabs = [];
   db.stores.work.set('current', saved);
   vi.stubGlobal('indexedDB', db.indexedDB);
+  vi.stubGlobal('BroadcastChannel', memoryChannels());
 });
 
 afterEach(async () => {
@@ -198,7 +237,7 @@ describe('a second tab', () => {
     const mine = first.cut(0.8);
     const theirs = second.cut(0.6);
     await first.close();
-    await wait(SAVED_MS);
+    await wait(TURN_MS);
     expect(id(table()!)).toBe(id(theirs));
     expect(shelf()).toMatchObject([{ doc: mine, folded: true }]);
     const further = second.cut(0.7);
@@ -231,7 +270,7 @@ describe('a second tab', () => {
   it('not cut until the first had closed: goes on from the same paper, or keeps the newer one', async () => {
     await wait(LONG_MS);
     await first.close();
-    await wait(50);
+    await wait(TURN_MS);
     const theirs = second.cut(0.6);
     await wait(SAVED_MS);
     expect(shelf()).toEqual([]);
@@ -283,6 +322,203 @@ describe('a second tab', () => {
       [id(flake), undefined],
       [id(further), true],
     ]);
+  });
+});
+
+const act = async (tab: Tab, all: ('cut' | 'undo')[], ms: number) => {
+  for (const [i, one] of all.entries()) {
+    if (one === 'cut') tab.cut(0.6 + i / 10);
+    else tab.s().undo();
+    await wait(ms);
+  }
+};
+
+describe('the paper of a tab that has closed', () => {
+  /** What the second tab does with the same paper on its table, before and after the first closes. */
+  const ways: [string, ('cut' | 'undo')[], ('cut' | 'undo')[]][] = [
+    ['cut, undone to a bare sheet', ['cut', 'undo', 'undo'], []],
+    ['cut and undone', ['cut', 'undo'], []],
+    ['undone', ['undo'], []],
+    ['undone in part once the first has closed', ['cut'], ['undo', 'undo']],
+    ['cut twice, undone to a bare sheet', ['cut', 'cut', 'undo', 'undo', 'undo'], []],
+  ];
+  describe.each(ways)('%s in the second', (_, whileOpen, after) => {
+    it.each([
+      ['at leisure', LONG_MS, 1000, LONG_MS],
+      ['quickly', LONG_MS, 10, LONG_MS],
+      ['with the first closed at once', LONG_MS, 10, 0],
+      ['before the second knew of the first', 0, 1000, LONG_MS],
+      ['quickly, before the second knew of the first', 0, 10, 0],
+    ])('is not lost to its next cut: %s', async (__, known, each, close) => {
+      const first = await openTab();
+      const second = await openTab();
+      await wait(known);
+      await act(second, whileOpen, each);
+      await wait(close);
+      await first.close();
+      await wait(LONG_MS);
+      await act(second, after, 1000);
+      expect(places(saved.doc)).toBeGreaterThan(0);
+      second.cut(0.8);
+      await wait(LONG_MS);
+      const last = second.s().history.doc;
+      if (last.cuts.length === 1) expect(places(saved.doc)).toBe(1);
+      expect(places(last)).toBe(1);
+      const seen = await nextVisit();
+      expect(seen).toContain(id(last));
+      // Kept as itself, or within the paper that went on from it.
+      expect(goesOn(saved.doc)).toBe(true);
+    });
+  });
+
+  it('is in the menu of the second though it was on its table too', async () => {
+    const first = await openTab();
+    const second = await openTab();
+    await wait(LONG_MS);
+    await act(second, ['cut', 'undo', 'undo'], 1000);
+    await first.close();
+    await wait(LONG_MS);
+    expect(second.s().shelf?.map((flake) => flake.id)).toEqual([id(saved.doc)]);
+  });
+});
+
+describe('the draft of a second tab', () => {
+  let first: Tab;
+  let second: Tab;
+  beforeEach(async () => {
+    first = await openTab();
+    second = await openTab();
+    await wait(LONG_MS);
+  });
+
+  it('is written over by Undo and another cut, as the saved work is', async () => {
+    const undone = second.cut(0.6);
+    await wait(SAVED_MS);
+    second.s().undo();
+    await wait(SAVED_MS);
+    const theirs = second.cut(0.7);
+    await wait(SAVED_MS);
+    expect(places(undone)).toBe(0);
+    expect(shelf().map((flake) => flake.id)).toEqual([id(theirs)]);
+  });
+
+  it('is no longer its own to write over when a third tab has cut the same paper', async () => {
+    const third = await openTab();
+    await wait(LONG_MS);
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    expect(id(third.cut(0.6))).toBe(id(theirs));
+    await wait(SAVED_MS);
+    second.s().undo();
+    const further = second.cut(0.8);
+    await wait(SAVED_MS);
+    expect(places(theirs)).toBe(1);
+    expect(places(further)).toBe(1);
+  });
+
+  it('deleted in the first is stored again as soon as the first has closed', async () => {
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    await first.menu();
+    await first.s().deleteFolded(id(theirs));
+    await wait(SAVED_MS);
+    expect(places(theirs)).toBe(0);
+    await first.close();
+    await wait(100);
+    second.crash();
+    expect(await nextVisit()).toEqual(ids(saved.doc, theirs));
+  });
+
+  it('is a saved paper like the others once any tab has put it away', async () => {
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    await first.menu();
+    await first.s().openFlake(id(theirs));
+    await wait(SAVED_MS);
+    first.s().startNew(6);
+    await wait(SAVED_MS);
+    second.s().undo();
+    second.s().undo();
+    second.cut(0.8);
+    await wait(SAVED_MS);
+    expect(places(theirs)).toBe(1);
+  });
+});
+
+describe('the draft of a second tab taken up in a third', () => {
+  it('stays saved when the second has undone it and gets to save', async () => {
+    const first = await openTab();
+    const second = await openTab();
+    const third = await openTab();
+    await wait(LONG_MS);
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    await third.menu();
+    await third.s().openFlake(id(theirs));
+    await wait(SAVED_MS);
+    second.s().undo();
+    second.s().undo();
+    await first.close();
+    await wait(LONG_MS);
+    second.cut(0.8);
+    await wait(LONG_MS);
+    expect(places(theirs)).toBe(1);
+  });
+});
+
+it('a bare sheet started in line does not take the place of the paper another tab took up', async () => {
+  const first = await openTab();
+  const second = await openTab();
+  // Put away in line, before the second knows of the first, which takes the paper up and saves it.
+  second.s().startNew(6);
+  await wait(SAVED_MS);
+  first.s().startNew(6);
+  await wait(SAVED_MS);
+  await first.menu();
+  await first.s().openFlake(id(saved.doc));
+  await wait(SAVED_MS);
+  expect(places(saved.doc)).toBe(1);
+  await first.close();
+  await wait(LONG_MS);
+  expect(places(saved.doc)).toBe(1);
+  expect(await nextVisit()).toEqual(ids(saved.doc));
+});
+
+describe('the first of several tabs loaded again', () => {
+  it.each([2, 3])('has its paper and the saving back, of %i tabs', async (count) => {
+    let first = await openTab();
+    const others: Tab[] = [];
+    while (others.length < count - 1) others.push(await openTab());
+    await wait(LONG_MS);
+    let mine = first.cut(0.8);
+    const theirs = others.map((tab, i) => tab.cut(0.5 + i / 10));
+    await wait(SAVED_MS);
+    for (const ms of [0, 300, 1500]) {
+      first = await first.reload(ms);
+      expect(id(first.s().history.doc)).toBe(id(mine));
+      mine = first.cut(0.2 + ms / 10000);
+      await wait(LONG_MS);
+      expect(first.s().otherTab).toBe(false);
+      expect(id(table()!)).toBe(id(mine));
+      for (const paper of theirs) expect(places(paper)).toBe(1);
+    }
+    await first.close();
+    await wait(TURN_MS);
+    expect(id(table()!)).toBe(id(theirs[0]!));
+    expect(await nextVisit()).toEqual(ids(mine, ...theirs));
+  });
+
+  it('is a second tab when it comes back too late, and nothing is lost', async () => {
+    const first = await openTab();
+    const second = await openTab();
+    await wait(LONG_MS);
+    const mine = first.cut(0.8);
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    const again = await first.reload(LONG_MS);
+    await wait(LONG_MS);
+    expect(again.s().otherTab).toBe(true);
+    expect(await nextVisit()).toEqual(ids(mine, theirs));
   });
 });
 
@@ -385,6 +621,7 @@ describe('one tab', () => {
     tab.hide();
     await wait(LONG_MS);
     tab.show();
+    await wait(10);
     tab.cut(0.6);
     await wait(LONG_MS);
     expect(tab.s().otherTab).toBe(false);
@@ -529,10 +766,11 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
     locks = memoryLocks();
     tabs = [];
     vi.stubGlobal('indexedDB', db.indexedDB);
+    vi.stubGlobal('BroadcastChannel', memoryChannels());
     /** Papers that left a table and were not taken up since. */
     const away = new Map<string, string>();
     /** Papers that left a table and may have been cut further in another tab that had them too. */
-    const goingOn: FlakeDocument[] = [];
+    let goingOn: FlakeDocument[] = [];
     /** Tabs whose paper was cut there. */
     const cutIn = new Set<Tab>();
     let open = [await openTab()];
@@ -544,9 +782,15 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
       if (shared) goingOn.push(doc);
       else away.set(id(doc), `${story.length}`);
     };
+    // A paper that was put away and is still the saved work goes on in the tab that opens with it.
+    const opens = (tab: Tab) => {
+      const { doc } = tab.s().history;
+      if (away.delete(id(doc))) goingOn.push(doc);
+      return tab;
+    };
     for (let turn = 0; turn < 25; turn++) {
       const tab = open[roll(open.length)]!;
-      const what = roll(12);
+      const what = roll(15);
       story.push(`${tabs.indexOf(tab)}:${what}`);
       if (what < 5) {
         const was = id(tab.s().history.doc);
@@ -571,7 +815,7 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
           away.delete(picked);
           cutIn.add(tab);
         }
-      } else if (what === 8 && open.length < 3) open.push(await openTab());
+      } else if (what === 8 && open.length < 3) open.push(opens(await openTab()));
       else if (what === 9 && open.length > 1) {
         await wait(SAVED_MS);
         if (cutIn.has(tab)) goingOn.push(tab.s().history.doc);
@@ -583,6 +827,23 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
         tab.hide();
         await wait(roll(3000));
         tab.show();
+      } else if (what === 12 || what === 13) {
+        const was = tab.s().history.doc;
+        tab.s().undo();
+        const now = tab.s().history.doc;
+        // It may have brought back a paper that a new sheet had replaced.
+        away.delete(id(now));
+        // Undone by the visitor, here: a paper that was going on in this tab may be gone.
+        const undone = (doc: FlakeDocument) => extendsOrIs(was, doc) && !extendsOrIs(now, doc);
+        goingOn = goingOn.filter((doc) => !undone(doc));
+        for (const one of open) if (undone(one.s().history.doc)) cutIn.delete(one);
+      } else if (what === 14) {
+        await wait(SAVED_MS);
+        const { doc } = tab.s().history;
+        if (cutIn.has(tab)) goingOn.push(doc);
+        const again = opens(await tab.reload(roll(3000)));
+        open = open.map((one) => (one === tab ? again : one));
+        cutIn.delete(tab);
       }
       await wait([0, 10, AUTOSAVE_MS, 3000][roll(4)]!);
       if (roll(3) > 0) continue;
@@ -594,7 +855,7 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
           `${tale}, put away at ${away.get(paper)}`,
         ).toBe(true);
       for (const doc of [...goingOn, ...[...cutIn].map((one) => one.s().history.doc)])
-        expect(goesOn(doc), tale).toBe(true);
+        if (doc.cuts.length > 0) expect(goesOn(doc), tale).toBe(true);
     }
     await nextVisit();
   }
