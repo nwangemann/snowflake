@@ -28,7 +28,9 @@
 //
 // The depths and places in `DECOR_STYLE` are not: they are what the tools offer, and may change
 // inside what the format holds (`FORMAT_LIMITS.decor`), which is what `decorate` goes by. So a
-// decoration made at a depth or a place no longer offered is still cut as it was.
+// decoration made at a depth or a place no longer offered is still cut as it was. The `shelf` in
+// that table is format all the same: it decides which cap holds, whether the edge guards run and
+// whether a border may be thinned (`isStrung`), so changing it changes the holes.
 //
 // What else shapes the holes, and so is format too:
 // - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,

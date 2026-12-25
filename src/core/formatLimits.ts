@@ -7,6 +7,11 @@
 // or a style; never the other way. (A wider range is read by newer pages only: a page from before
 // it refuses what lies past its own.)
 //
+// Widening is safe for what is accepted and for the papers already stored. One thing it can move:
+// the view of a snowflake at another number of points shrinks its patches and stamps no further
+// than the least sizes here (`warp.ts`), so a lower least size changes how some snowflakes look,
+// and what they are named, in that view.
+//
 // The tools have ranges of their own, which may change freely inside these: `PATTERN` and
 // `STAMP_LIMITS` for sizes and stretch, `DECOR_STYLE` for a decoration's depths and places. A
 // tool that is to offer more than the format holds needs the format widened first, or what it
