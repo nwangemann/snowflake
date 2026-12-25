@@ -231,6 +231,19 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
   outline-offset: var(--ring-offset);
 }
 
+/* A slider draws the same ring as an outline, since WebKit gives a native one no shadow. It lies
+   inside the slider's box, which is taller than its track, so it crosses neither the word above
+   the slider nor the edge of a row that scrolls. */
+input[type='range'] {
+  height: 24px;
+  border-radius: 6px;
+}
+
+input[type='range']:focus-visible {
+  outline: var(--ring-width) solid var(--amber);
+  outline-offset: calc(-1 * var(--ring-width));
+}
+
 /* Focus the page moved after a press with a pointer: no ring until a key is used. */
 button[data-quiet]:focus-visible {
   --ring: 0 0 0 0 transparent, 0 0 0 0 transparent;
@@ -2345,7 +2358,6 @@ button[data-quiet]:focus-visible {
 
 .decor-slider input {
   width: var(--decor-slider);
-  height: 24px;
   margin: 0;
   accent-color: var(--amber);
   touch-action: none;

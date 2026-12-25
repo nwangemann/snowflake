@@ -512,6 +512,7 @@ export function createStamp(deps: StampDeps): Stamp {
       cleanupHandle?.();
       handleLayer.remove();
       actions.remove();
+      focus.dispose();
       overlay.destroy();
     },
   };

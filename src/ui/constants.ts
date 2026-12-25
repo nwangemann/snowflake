@@ -273,7 +273,6 @@ export const SCISSORS_MODES = [
   { id: 'exact', label: 'Exact' },
 ] as const;
 
-/** The single-letter keys that are not a tool's own. */
 /** The style sheet's own line between the two layouts: controls round the paper, or at its foot. */
 export const WIDE = '(min-width: 900px) and (min-height: 480px), (max-height: 479px)';
 
@@ -290,8 +289,11 @@ export const SPOKEN = {
   redo: 'Redone',
   noStroke: 'No cut: the stroke did not go across',
   nothing: 'Nothing was cut',
+  waiting: 'Decorate is still loading',
+  arrived: 'Decorate is ready',
 } as const;
 
+/** The single-letter keys that are not a tool's own. */
 export const KEYS = { unfold: 'u', mode: 'e', mute: 'm' } as const;
 
 /**

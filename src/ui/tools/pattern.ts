@@ -377,6 +377,7 @@ export function createPattern(deps: PatternDeps): Tool {
       if (frameRequest !== 0) cancelAnimationFrame(frameRequest);
       window.removeEventListener('keydown', onKey);
       actions.remove();
+      focus.dispose();
       overlay.destroy();
     },
   };

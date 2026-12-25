@@ -41,6 +41,7 @@ import {
   TILE_VARS,
   SPOKEN,
 } from './ui/constants.ts';
+import { attachInView } from './ui/input/inView.ts';
 import { attachPress } from './ui/input/press.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
@@ -149,6 +150,7 @@ export function App() {
   const clearNotice = useCallback(() => setNotice(null), []);
 
   useEffect(() => attachPress(), []);
+  useEffect(() => attachInView(), []);
 
   useEffect(() => {
     const canvas = stage.current;

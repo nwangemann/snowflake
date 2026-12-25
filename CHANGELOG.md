@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits.
+- The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits; on an option just chosen, or after a click, it cuts what waits.
 - A screen reader hears what is on the table, each cut, Undo and Redo, a try that cut nothing, and the snowflake's name when it opens.
+- The sliders wear the same focus ring as every other control, and a tile the keyboard reaches scrolls fully into view.
 - Letters and Undo work while a slider has the focus, and browser shortcuts work during the unfolding. A long press that skips the unfolding no longer presses a button on the card.
 - The holes of a waiting stamp or patch follow an Undo.
 - A number of points your cuts cannot make says so, also when pressed at once.

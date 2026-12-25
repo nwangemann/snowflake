@@ -724,6 +724,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       window.removeEventListener('keydown', onArrow);
       dockSize.disconnect();
       actions.remove();
+      focus.dispose();
       overlay.destroy();
     },
   };

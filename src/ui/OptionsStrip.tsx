@@ -1,7 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { STAMP_IDS, stampOutline } from '../core/stamps.ts';
 import { useStore } from '../state/store.ts';
-import { KEYS, SCISSORS_MODES, TOOLS } from './constants.ts';
+import { KEYS, SCISSORS_MODES, SPOKEN, TOOLS } from './constants.ts';
+import { chosenTool, keepFocus } from './input/keptFocus.ts';
 import { Segmented } from './Segmented.tsx';
+import { speak } from './spoken.ts';
 import { letterKey, tip } from './tips.ts';
 import { STAMP_NAMES, STAMPS } from './tools/constants.ts';
 import type { Decorate } from './tools/decorate.ts';
@@ -38,9 +41,26 @@ export function OptionsStrip({
   const stampId = useStore((s) => s.stampId);
   // Decorate can be chosen before its part has landed: its tiles are then still to come.
   const waiting = (tool === 'decor' || tool === 'pattern') && !late;
+  // The strip is not drawn while it is empty, so the wait and its end are said.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waiting) speak(SPOKEN.waiting);
+    else if (waited.current && late) speak(SPOKEN.arrived);
+    waited.current = waiting;
+  }, [waiting, late]);
+  // Another tool's options take the place of these: the focus stays in the strip, on what is chosen.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = strip.current;
+    if (!box) return;
+    return keepFocus(
+      box,
+      () => box.querySelector<HTMLElement>('[aria-pressed="true"]') ?? chosenTool(),
+    );
+  }, []);
   const hint = TOOLS.find((t) => t.id === tool)?.hint ?? '';
   return (
-    <div className="options" role="group" aria-label="Tool options" aria-busy={waiting}>
+    <div ref={strip} className="options" role="group" aria-label="Tool options" aria-busy={waiting}>
       <span>{hint}</span>
       {tool === 'stamp' && (
         <div className="stamp-tray" role="group" aria-label="Stamps">

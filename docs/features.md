@@ -79,8 +79,8 @@
 
 ## Keyboard and screen reader
 
-- Everything but cutting freehand works from the keyboard: stamps, decorations and patches are placed, moved and cut with keys, and the snowflake is unfolded, dialed, shared and saved with them. `Tab` goes through the controls in the order they are read on the screen, and after a cut or a message the focus stays near where it was.
-- A screen reader hears the paper described ("Folded paper wedge, 3 cuts."), each cut, Undo and Redo, a try that cut nothing, and the snowflake's name when it opens ("Unfolded: Quiet Lantern").
+- Everything but cutting freehand works from the keyboard: stamps, decorations and patches are placed, moved and cut with keys, and the snowflake is unfolded, dialed, shared and saved with them. `Tab` goes through the controls in the order they are read on the screen, and after a cut, a message or a change of options the focus stays near where it was. `Enter` cuts what waits; on another option it chooses that option first, and a second `Enter` cuts.
+- A screen reader hears the paper described ("Folded paper wedge, 3 cuts."), each cut, Undo and Redo, a try that cut nothing, that Decorate is still loading where that takes a moment, and the snowflake's name when it opens ("Unfolded: Quiet Lantern").
 
 ## Sound
 
