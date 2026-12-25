@@ -183,7 +183,8 @@ for (const end of ['pointerup', 'pointercancel']) {
 
 test('the tiles stand still while For this one is picked @every-engine', async ({ page }) => {
   await open(page);
-  // Where the first tile after the picks stands, at every frame from the row's first.
+  // Where the first tile after the picks stands, whenever the page changes and at every frame. The
+  // changes show the row as it first is, also when the picks come before the next frame.
   await page.evaluate(`{
     window.__places = [];
     const look = () => {
@@ -192,9 +193,13 @@ test('the tiles stand still while For this one is picked @every-engine', async (
         tile.getBoundingClientRect().left,
         document.querySelectorAll('.decor-picks button').length,
       ]);
-      window.__looking = requestAnimationFrame(look);
     };
-    look();
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+    const frame = () => {
+      look();
+      requestAnimationFrame(frame);
+    };
+    frame();
   }`);
   const places = (): Promise<[number, number][]> => page.evaluate('window.__places');
   for (const [i, shelf] of ['Edges', 'Borders', 'Fills'].entries()) {
@@ -209,6 +214,7 @@ test('the tiles stand still while For this one is picked @every-engine', async (
     const seen = await places();
     // The row was there before what is picked for it.
     expect(seen[0]![1], shelf).toBe(0);
+    expect(seen.at(-1)![1], shelf).toBe(3);
     expect(new Set(seen.map(([left]) => Math.round(left))).size, shelf).toBe(1);
   }
 });
