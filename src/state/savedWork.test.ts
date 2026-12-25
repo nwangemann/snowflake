@@ -3,7 +3,7 @@ import type { CutSource, FlakeDocument } from '../core/document.ts';
 import { commit, historyFromDocument, newHistory } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { AUTOSAVE_MS } from './constants.ts';
-import { memoryDb, type MemoryDb } from './db.fixtures.ts';
+import { memoryDb, memoryLocks, type MemoryDb } from './db.fixtures.ts';
 
 /** A 12-point document stands for one that passes its check and cannot be replayed. */
 const BROKEN_ORDER = 12;
@@ -62,6 +62,7 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 async function openPage(): Promise<void> {
   close();
   db.reopen();
+  vi.stubGlobal('navigator', memoryLocks().tab().navigator);
   vi.resetModules();
   app = await import('./store.ts');
   close = app.connectAutosave();

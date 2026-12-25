@@ -10,6 +10,15 @@ export const AUTOSAVE_MS = 300;
  */
 export const SAVE_AGAIN_MS = [1000, 4000, 15000] as const;
 
+/** The Web Lock held by the one tab that saves the paper on the table. */
+export const PAPER_LOCK = 'snowflake.paper';
+
+/**
+ * Milliseconds a tab waits for that lock before it takes the paper to be open in another tab. A
+ * page that is loaded again gets the lock within a few, from the page it replaces.
+ */
+export const OTHER_TAB_MS = 2000;
+
 /** The localStorage key holding the scissors mode, `smooth` or `exact`. */
 export const SCISSORS_MODE_KEY = 'snowflake.scissorsMode';
 

@@ -18,6 +18,9 @@
 // A folded paper that is taken up from the shelf keeps its record until the working document really
 // holds it: the save that writes it there takes the record away in the same transaction.
 //
+// Only one tab saves the working document (`paperLock.ts`). A paper cut in another tab meanwhile is
+// kept on the shelf as a folded one, written anew after every change (`keepAside`).
+//
 // A browser may clear what a site keeps when the device runs short of room. `protect` asks it not
 // to, and nothing is said whatever it answers. Most browsers answer by themselves at once; one
 // (Firefox) puts the question to the visitor and answers when they do. A question the visitor has
@@ -168,6 +171,14 @@ export async function loadWork(): Promise<SavedWork> {
   if (found.value === undefined) return { is: 'none' };
   const record = toRecord(found.value);
   return record ? { is: 'work', record } : { is: 'unreadable', record };
+}
+
+/** True when two answers of `loadWork` say the same. Neither may be `failed`. */
+export function sameWork(a: SavedWork, b: SavedWork): boolean {
+  // Through the check, so a record that was never stored has its fields in the stored order.
+  const text = (saved: SavedWork) =>
+    saved.is === 'work' ? JSON.stringify(toRecord(saved.record)) : saved.is;
+  return text(a) === text(b);
 }
 
 /** True when `value`, as it is stored, is the work that was found to be `unreadable`. */
@@ -367,9 +378,43 @@ export async function keepFlake(
   return done && outcome;
 }
 
-/** Puts a flake back as it was; false when storage fails. */
+/**
+ * Keeps the paper being cut in a tab that does not save the working document, as a folded one, in
+ * place of the records it came from (`from`, ids; only folded ones are taken away). Nothing is
+ * written for a paper that is there already, on the shelf or as the working document. False when
+ * storage fails.
+ */
+export async function keepAside(paper: ShelfFlake, from: readonly string[]): Promise<boolean> {
+  const done = await transact<unknown>([FLAKES, WORK], 'readwrite', (tx) => {
+    const flakes = tx.objectStore(FLAKES);
+    const same = flakes.get(paper.id);
+    next<unknown>(same, (there) =>
+      next<unknown>(tx.objectStore(WORK).get(CURRENT), (value) => {
+        const work = toRecord(value);
+        const isWork = work !== null && documentId(work.doc) === paper.id;
+        if (there === undefined && !isWork) flakes.put(paper);
+        for (const id of from) dropFolded(flakes, id);
+      }),
+    );
+    return same;
+  });
+  return done !== null;
+}
+
+/**
+ * Puts a flake back as it was; false when storage fails. A folded paper that was unfolded meanwhile
+ * in another tab stays the flake it has become.
+ */
 export async function restoreFlake(flake: ShelfFlake): Promise<boolean> {
-  return (await run(FLAKES, 'readwrite', (s) => s.put(flake))) !== null;
+  const done = await run<unknown>(FLAKES, 'readwrite', (s) => {
+    const same = s.get(flake.id);
+    next<unknown>(same, (value) => {
+      const there = toFlake(value);
+      if (!flake.folded || !there || there.folded) s.put(flake);
+    });
+    return same;
+  });
+  return done !== null;
 }
 
 /** Takes a flake off the shelf; false when storage fails. */

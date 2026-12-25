@@ -122,3 +122,59 @@ export function memoryDb(): MemoryDb {
 
   return db;
 }
+
+interface Asked {
+  tab: object;
+  name: string;
+  give: () => Promise<void>;
+}
+
+export interface MemoryLocks {
+  /** What `navigator` is in the tab opened next: tabs opened on this share one set of locks. */
+  tab: () => { navigator: { locks: LockManager }; crash: () => void };
+}
+
+/** Web Locks in memory, as much of them as `paperLock.ts` uses: first come, first served. */
+export function memoryLocks(): MemoryLocks {
+  let holder: Asked | null = null;
+  let line: Asked[] = [];
+  const serve = () => {
+    const first = line[0];
+    if (holder || !first) return;
+    line = line.slice(1);
+    holder = first;
+    void Promise.resolve()
+      .then(first.give)
+      .finally(() => {
+        if (holder !== first) return;
+        holder = null;
+        serve();
+      });
+  };
+  const query = () => Promise.resolve({ held: holder ? [{ name: holder.name }] : [] });
+  const tab = () => {
+    const mine = {};
+    const request = (
+      name: string,
+      { signal }: { signal: AbortSignal },
+      held: () => Promise<void>,
+    ): Promise<void> =>
+      new Promise((resolve, reject) => {
+        const asked: Asked = { tab: mine, name, give: () => held().then(resolve) };
+        signal.addEventListener('abort', () => {
+          if (!line.includes(asked)) return;
+          line = line.filter((other) => other !== asked);
+          reject(new Error('aborted'));
+        });
+        line.push(asked);
+        serve();
+      });
+    const crash = () => {
+      line = line.filter((asked) => asked.tab !== mine);
+      if (holder?.tab === mine) holder = null;
+      serve();
+    };
+    return { navigator: { locks: { request, query } as unknown as LockManager }, crash };
+  };
+  return { tab };
+}

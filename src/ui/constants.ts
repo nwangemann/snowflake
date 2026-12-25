@@ -24,7 +24,12 @@ export const TOAST = {
   undoDeleteMs: 8000,
   /** The message for a flake that did not open shows this long. */
   linkMs: 5000,
+  /** The message that the paper is open in another tab shows this long. */
+  otherTabMs: 8000,
 } as const;
+
+/** What a tab says, once, when another tab is the one that saves the paper. */
+export const OTHER_TAB_LINE = 'Your paper is open in another tab.';
 
 /**
  * What the toast says when the paper was replaced: by a new sheet, by a shelf flake, or by an
