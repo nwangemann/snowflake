@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { licenses } from './scripts/licenses.ts';
 
 const { version } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -87,7 +88,7 @@ function appFiles(): Plugin {
 
 export default defineConfig({
   base: site?.pathname ?? '/',
-  plugins: [react(), appFiles(), linkPreview()],
+  plugins: [react(), appFiles(), linkPreview(), licenses()],
   // The version the `?perf` readout shows, read from package.json at build time.
   define: { APP_VERSION: JSON.stringify(version) },
   resolve: {

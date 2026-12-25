@@ -31,7 +31,7 @@ Requires Node 24 or newer and npm.
   - `e2e/stored.spec.ts` checks that what an earlier release left on a visitor's device still opens. See "Stored devices" below.
   - `e2e/fault.spec.ts` causes what can keep the page from running (no WebGL, no JavaScript, a script that is missing, unreadable or stops, an error in the interface or in every frame, a lost context) and checks what the page says.
   - `e2e/firstLoad.spec.ts` fails when the JavaScript the page loads before it can start is over its 350 kB gzipped, or when Surprise or the Decorate part is no longer a late chunk of its own: preloaded, imported at once, or moved into the first load. The line and the least size of each late chunk are at the top of the file.
-  - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; and the icons and the tags of a pasted link are read back. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
+  - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; the icons and the tags of a pasted link are read back; and the license texts are there. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), the README holds no development detail, and no comment in `src` carries a tag into a specification (`S` and a number): a comment says in words what it means.
 - `npm run format`: format everything with Prettier.
 
@@ -88,6 +88,8 @@ The app is a folder of static files (`dist`), so any static host can serve it. `
 **The address.** `SITE_URL` tells the build the full address it is for, ending in a slash: `SITE_URL=https://<account>.github.io/snowflake/ npm run build`. Every file is then asked for under that folder, and the page names its address and its picture for services that preview a link, which need both in full. Without `SITE_URL` the build is for the root of any address, and a pasted link shows the title and the description without a picture. The workflow takes the address from the repository's Pages settings, so a domain of its own needs no change here.
 
 To see a build for a folder, give the build and the server the same address: `export SITE_URL=http://localhost:4199/snowflake/`, then `npm run build` and `npm run preview`. The browser tests run against such a build too: `SITE_URL=http://localhost:4201/snowflake/ E2E_PORT=4201 npm run test:e2e`.
+
+**The libraries' licenses.** The minifier drops every notice from the scripts, and the licenses ask for theirs in each copy. So the build writes `licenses.txt` beside the page (`scripts/licenses.ts`), with the license text of each package that has a module in the scripts. It stops when a package has none. `scripts/licenses.test.ts` compares the file with the packages in the build. The page does not load it.
 
 **What the repository needs, once,** set by the account that owns it. Without the first two nothing is published:
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The license texts of the libraries the app is built with are published with it, in `licenses.txt`.
 - The label at the point of a first visitor's paper reads "center", in the American spelling of every other word on the page.
 - Every control takes a finger over at least 44 px: the sliders, Just here, the card's handle and its sound switch were smaller. The handles of a small stamp stand clear of it, so its shape shows and each can be hit.
 - A pinch that starts on the check or the cross no longer zooms the page, and a second finger beside them no longer moves the stamp or the paper.

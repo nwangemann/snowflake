@@ -25,3 +25,5 @@
 | `vitest`                          | Unit test runner                                                                |
 
 `clipper2-ts` is held to exactly 3.0.1, without a version range. A paper is what this code and this version of the library make together, point for point, so updating it is a change to the saved format: saved snowflakes and shared links must still replay to the same paper.
+
+The build writes the license text of every package whose code is in the scripts to `licenses.txt`, beside the page (`scripts/licenses.ts`). The list comes from the build itself, so it also has what the packages above bring along (`scheduler`, with `react-dom`) and the build tools' own helpers. A package without a license text stops the build.

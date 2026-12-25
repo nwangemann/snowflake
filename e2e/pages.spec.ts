@@ -177,6 +177,17 @@ test('the page names its icons and the picture of a pasted link, and they are th
   }
 });
 
+test('the license texts of the libraries in the scripts are beside the page', async ({
+  request,
+}) => {
+  const answer = await request.get(`${home}licenses.txt`);
+  expect(answer.status()).toBe(200);
+  const text = await answer.text();
+  for (const name of ['three', 'react', 'react-dom', 'zustand', 'clipper2-ts', 'earcut'])
+    expect(text, name).toMatch(new RegExp(`^${name} \\d`, 'm'));
+  expect(text).toContain('Permission is hereby granted');
+});
+
 test('a build that is not told its address names none', async ({ request }) => {
   test.skip(!!process.env.SITE_URL, 'the build under test was told one');
   const html = await (await request.get('/')).text();
