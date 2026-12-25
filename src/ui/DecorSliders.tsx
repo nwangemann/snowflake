@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import { DECOR_STYLE } from '../core/decor.ts';
 import { depthSteps } from '../core/document.ts';
 import { useStore } from '../state/store.ts';
-import { DECOR_SLIDERS, DECORATE, decorName, setName } from './tools/constants.ts';
+import { Segmented } from './Segmented.tsx';
+import { DECOR_SLIDERS, DECOR_WHERE, DECORATE, decorName, setName } from './tools/constants.ts';
 import type { Decorate } from './tools/decorate.ts';
 import { usualDepth } from './tools/decorTile.ts';
 
@@ -14,6 +15,8 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
  * edge, and "Just here", which turns a drag on the paper into a brush that keeps the decoration
  * to where it passes. Shown only while a decoration is pending. Each slider keeps its last place
  * per shelf, and Amount one for the sets, which have neither of the others; Depth shows where a border went that was moved in past one already there.
+ * For a border on a sheet with windows, the switch Rim, Windows, Both stands above them, on a line
+ * of its own, so that nothing else moves as it comes and goes.
  */
 export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const shown = useStore((s) => s.decorPending && s.tool === 'decor');
@@ -23,6 +26,7 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const amounts = useStore((s) => s.decorAmount);
   const depths = useStore((s) => s.decorDepth);
   const depthNow = useStore((s) => s.decorDepthNow);
+  const where = useStore((s) => s.decorWhereNow);
   const brush = useStore((s) => s.decorBrush);
   const setValue = useStore((s) => s.setDecorValue);
   if (!shown || !(style || set)) return null;
@@ -32,59 +36,71 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const { width, amountStep, depthStep } = DECORATE.sliders;
   const rest = (): void => decorate?.adjust(true);
   return (
-    <div
-      className="decor-sliders"
-      role="group"
-      aria-label={name}
-      style={{ '--decor-slider': `${width}px` } as CSSProperties}
-    >
-      <span className="decor-name" aria-hidden="true">
-        {name}
-      </span>
-      <label className="decor-slider">
-        <span>{DECOR_SLIDERS.amount}</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={amountStep}
-          value={style && shelf ? (amounts[shelf] ?? DECOR_STYLE[style].amount) : setAmount}
-          onChange={(e) => {
-            setValue('amount', Number(e.target.value));
-            decorate?.adjust(false);
-          }}
-          onPointerUp={rest}
-          onKeyUp={rest}
-        />
-      </label>
-      {style && shelf && shelf !== 'fills' && (
+    <>
+      {where && (
+        <div className="decor-where">
+          <Segmented
+            label="Where the border goes"
+            options={DECOR_WHERE}
+            value={where}
+            choose={(next) => decorate?.place(next)}
+          />
+        </div>
+      )}
+      <div
+        className="decor-sliders"
+        role="group"
+        aria-label={name}
+        style={{ '--decor-slider': `${width}px` } as CSSProperties}
+      >
+        <span className="decor-name" aria-hidden="true">
+          {name}
+        </span>
         <label className="decor-slider">
-          <span>{DECOR_SLIDERS.depth}</span>
+          <span>{DECOR_SLIDERS.amount}</span>
           <input
             type="range"
-            min={least}
-            max={greatest}
-            step={depthStep}
-            value={clamp(depthNow ?? depths[shelf] ?? usualDepth(style), least, greatest)}
+            min={0}
+            max={1}
+            step={amountStep}
+            value={style && shelf ? (amounts[shelf] ?? DECOR_STYLE[style].amount) : setAmount}
             onChange={(e) => {
-              setValue('depth', Number(e.target.value));
+              setValue('amount', Number(e.target.value));
               decorate?.adjust(false);
             }}
             onPointerUp={rest}
             onKeyUp={rest}
           />
         </label>
-      )}
-      {style && (
-        <button
-          type="button"
-          className="control decor-brush"
-          aria-pressed={brush}
-          onClick={() => decorate?.brush(!brush)}
-        >
-          {DECORATE.brush.label}
-        </button>
-      )}
-    </div>
+        {style && shelf && shelf !== 'fills' && (
+          <label className="decor-slider">
+            <span>{DECOR_SLIDERS.depth}</span>
+            <input
+              type="range"
+              min={least}
+              max={greatest}
+              step={depthStep}
+              value={clamp(depthNow ?? depths[shelf] ?? usualDepth(style), least, greatest)}
+              onChange={(e) => {
+                setValue('depth', Number(e.target.value));
+                decorate?.adjust(false);
+              }}
+              onPointerUp={rest}
+              onKeyUp={rest}
+            />
+          </label>
+        )}
+        {style && (
+          <button
+            type="button"
+            className="control decor-brush"
+            aria-pressed={brush}
+            onClick={() => decorate?.brush(!brush)}
+          >
+            {DECORATE.brush.label}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

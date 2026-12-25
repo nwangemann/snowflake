@@ -50,7 +50,7 @@ import {
   type History,
   type TriedCut,
 } from '../core/history.ts';
-import { DECOR_STYLE, type DecorStyle } from '../core/decor.ts';
+import { DECOR_STYLE, type DecorStyle, type Place } from '../core/decor.ts';
 import { DECOR_SET, type DecorSetId } from '../core/decorSets.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
@@ -211,6 +211,10 @@ export interface AppState {
    * in past one already on the sheet. In steps of the document's length grid; null otherwise.
    */
   decorDepthNow: number | null;
+  /** Where borders go, as last chosen on the switch. The other shelves have one place each. */
+  decorWhere: Place;
+  /** Where the pending border goes, for the switch to show; null while there is nothing to choose. */
+  decorWhereNow: Place | null;
   /** True while a drag on the paper keeps the pending decoration to where it passes. */
   decorBrush: boolean;
   /** Confirms what a tool still holds pending; called before the flake unfolds. */
@@ -427,6 +431,8 @@ export interface AppState {
   /** Sets a slider's value for the armed style's shelf, or Amount for the armed set. */
   setDecorValue: (slider: 'amount' | 'depth', value: number) => void;
   setDecorDepthNow: (steps: number | null) => void;
+  setDecorWhere: (where: Place) => void;
+  setDecorWhereNow: (where: Place | null) => void;
   setDecorBrush: (on: boolean) => void;
   setSettle: (settle: () => void) => void;
   setSurprise: (surprise: () => void) => void;
@@ -538,6 +544,8 @@ export const useStore = create<AppState>()((set, get) => ({
   decorAmount: NO_SHELF_VALUES,
   decorDepth: NO_SHELF_VALUES,
   decorDepthNow: null,
+  decorWhere: 'rim',
+  decorWhereNow: null,
   decorBrush: false,
   settle: () => {},
   surprise: () => {},
@@ -859,6 +867,10 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   setDecorDepthNow: (decorDepthNow) => {
     if (get().decorDepthNow !== decorDepthNow) set({ decorDepthNow });
+  },
+  setDecorWhere: (decorWhere) => set({ decorWhere }),
+  setDecorWhereNow: (decorWhereNow) => {
+    if (get().decorWhereNow !== decorWhereNow) set({ decorWhereNow });
   },
   setDecorBrush: (decorBrush) => {
     if (get().decorBrush !== decorBrush) set({ decorBrush });

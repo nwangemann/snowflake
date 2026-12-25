@@ -2278,6 +2278,19 @@ button[data-quiet]:focus-visible {
   pointer-events: auto;
 }
 
+/* Where a border goes, on a line of its own above the sliders. */
+.decor-where {
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+}
+
+.decor-where .segment {
+  padding: 0 8px;
+  font-size: 0.8125rem;
+}
+
 .decor-name {
   display: none;
   flex: 1 1 auto;

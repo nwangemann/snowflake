@@ -1,7 +1,7 @@
 // Scissors numbers: sizes in CSS pixels, times in milliseconds, opacities 0 to 1.
 
 import type { DecorSetId } from '../../core/decorSets.ts';
-import type { DecorStyle } from '../../core/decor.ts';
+import type { DecorStyle, Place } from '../../core/decor.ts';
 import type { StampId } from '../../core/stamps.ts';
 import type { DecorShelf } from '../../state/store.ts';
 
@@ -199,6 +199,13 @@ export const DECOR_SHELVES: readonly { id: DecorShelf; label: string }[] = [
   { id: 'edges', label: 'Edges' },
   { id: 'borders', label: 'Borders' },
   { id: 'fills', label: 'Fills' },
+];
+
+/** Where a border goes on a sheet with windows, in the order of the switch. */
+export const DECOR_WHERE: readonly { id: Place; label: string }[] = [
+  { id: 'rim', label: 'Rim' },
+  { id: 'windows', label: 'Windows' },
+  { id: 'all', label: 'Both' },
 ];
 
 /** What the two sliders are called. */

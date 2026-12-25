@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Frame the windows. On a sheet with windows, Decorate has a switch for borders, Rim, Windows, Both: a row of beads or an echo goes along the rim, round every window, or both, and the next border goes to the same place.
 - On a phone, Decorate's check and cross no longer cover the Depth slider while a message such as "Started a new one." shows.
 - Sets of decorations. Lace, Frost, Folk, Night and Garden lead the tiles of Decorate, and of Try a border on the card: one tap dresses the whole sheet in two or three decorations that belong together, one check keeps them, and one press of Undo takes them all off.
 - Surprise finishes a sheet with decorations. Once a sheet is nearly done its taps add a fringed rim, a border of the sheet's own stamps, dots over the open paper, and beads or an echo round the windows, in place of more small cuts. At 8 and 12 points it starts to do so a cut or two sooner, which keeps those snowflakes calmer.

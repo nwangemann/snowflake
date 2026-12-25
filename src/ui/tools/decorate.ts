@@ -18,6 +18,9 @@
 // it. "For this one": the tool tries what `decorSuggest` would offer on the paper as it is and
 // hands back the first few that cut enough to be worth a tile.
 //
+// On a paper with windows a border goes round the rim, the windows or both (`place`). The choice
+// is kept for the next border; a paper without windows has it round the rim.
+//
 // A set (`core/decorSets.ts`) is pending in the same way, all its parts at once, and is kept as
 // one step. Amount moves all of it, Depth and the brush are not for it, and the arrows go from
 // set to set.
@@ -29,6 +32,7 @@ import {
   type Decoration,
   type DecorSpec,
   type DecorStyle,
+  type Place,
   type TrueEdges,
 } from '../../core/decor.ts';
 import { DECOR_SET_IDS, isDressed, type DecorSetId, type Dressed } from '../../core/decorSets.ts';
@@ -85,6 +89,11 @@ export interface DecorateDeps {
   setPending: (pending: boolean) => void;
   /** The depth a border was moved in to, in steps of the length grid, for the slider to show. */
   setDepth: (steps: number | null) => void;
+  /** Where borders go, as last chosen on the switch, and choosing it. */
+  where: () => Place;
+  setWhere: (where: Place) => void;
+  /** Where the pending border goes; null when it has no choice of place. */
+  setWhereNow: (where: Place | null) => void;
   /** Whether a drag on the paper brushes the pending decoration, and switching that. */
   brush: () => boolean;
   setBrush: (on: boolean) => void;
@@ -115,6 +124,11 @@ export interface Decorate extends Tool {
    * slider was let go.
    */
   adjust: (resting: boolean) => void;
+  /**
+   * Moves the pending border to the rim, the windows or both, and keeps that place for the
+   * borders after it. One with nothing to cut there stays pending with no holes, and says so.
+   */
+  place: (where: Place) => void;
   /**
    * Turns the brush on or off. On, a drag on the paper keeps what is pending to where it
    * passes; off, the decoration is on the whole sheet again.
@@ -209,6 +223,13 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   let dropTimer: ReturnType<typeof setTimeout> | undefined;
   /** Where the brush has passed: what is pending is kept to these. None is the whole sheet. */
   let patches: Patch[] = [];
+  /**
+   * Where borders go for as long as something is pending, when that is not the switch's own
+   * place: a suggestion brought its own, or the switch's had no room.
+   */
+  let placeNow: Place | null = null;
+  /** The last style asked for came to no holes. */
+  let bare = false;
   /** Why the last request cut nothing. */
   let refused: Decoration['refused'];
   /** What was last picked for a paper, and with which stamps. */
@@ -287,9 +308,11 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     halt();
     pending = null;
     patches = [];
+    placeNow = null;
     overlay.setPatches(patches);
     overlay.set([]);
     place();
+    deps.setWhereNow(null);
     deps.setPending(false);
     deps.setDepth(null);
     deps.setBrush(false);
@@ -303,6 +326,10 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     return kept.edges;
   };
 
+  /** True for a style that has a choice of place on this paper: a border where there are windows. */
+  const hasChoice = (style: DecorStyle): boolean =>
+    DECOR_STYLE[style].places.length > 1 && edgesNow().windows.length > 0;
+
   /**
    * A style as it is first asked: at its place (or a suggestion's), at the sliders' amount and
    * depth, a border moved in past any border the sheet already wears there.
@@ -311,7 +338,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     const base = deps.spec(style, true);
     const asked: DecorSpec = {
       ...base,
-      ...(at ? { where: at.where } : {}),
+      ...(at ? { where: at.where } : hasChoice(style) ? { where: placeNow ?? deps.where() } : {}),
       ...(at?.stamp !== undefined ? { stamp: at.stamp } : {}),
     };
     const steps = steppedDepth(ownCuts(deps.history()), asked);
@@ -341,10 +368,12 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     const { removal } = made;
     slow = performance.now() - before > DECORATE.live.budgetMs;
     refused = made.refused;
-    if (removal.length === 0 && !hold) return false;
+    bare = removal.length === 0;
+    if (bare && !hold) return false;
     pending = { spec, paper };
     overlay.set(removal);
     place();
+    deps.setWhereNow(hasChoice(spec.style) ? spec.where : null);
     deps.setPending(true);
     return true;
   };
@@ -359,6 +388,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     pending = { set, made, paper: currentPaper(h) };
     overlay.set(made.removal);
     place();
+    deps.setWhereNow(null);
     deps.setPending(true);
     return true;
   };
@@ -380,6 +410,15 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     restTimer = undefined;
     if (!pending) return;
     const moved = pending.paper === currentPaper(deps.history());
+    // The windows a border went round are gone (an undo): it goes round the rim.
+    if ('spec' in pending && DECOR_STYLE[pending.spec.style].places.length > 1) {
+      const { style, where, stamp } = pending.spec;
+      if (where !== 'rim' && !hasChoice(style)) {
+        const asked = build(style, { style, where: 'rim', ...(stamp ? { stamp } : {}) });
+        pending = { spec: brushed(asked.spec), paper: pending.paper };
+        deps.setDepth(asked.moved);
+      }
+    }
     const holds =
       'set' in pending
         ? workSet(pending.set, moved)
@@ -391,10 +430,17 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   const show = (style: DecorStyle, at?: Suggestion): boolean => {
     halt();
     deps.setStyle(style);
+    if (at && hasChoice(style)) placeNow = at.where;
     const { spec, moved } = build(style, at);
     if (work(brushed(spec), patches.length > 0)) {
       deps.setDepth(moved);
       return true;
+    }
+    // No room at the place last chosen: the rim, so that a tile never fails for a choice made
+    // on another sheet, with no switch showing to take it back.
+    if (!at && spec.where !== DECOR_STYLE[style].places[0]) {
+      placeNow = DECOR_STYLE[style].places[0]!;
+      return show(style);
     }
     clear();
     return false;
@@ -562,6 +608,21 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       return false;
     },
     step,
+    place: (where) => {
+      if (!pending || !('spec' in pending) || dropTimer !== undefined) return;
+      const { style, stamp } = pending.spec;
+      halt();
+      placeNow = null;
+      deps.setWhere(where);
+      const { spec, moved } = build(style, {
+        style,
+        where,
+        ...(stamp !== undefined ? { stamp } : {}),
+      });
+      work(brushed(spec), true);
+      deps.setDepth(moved);
+      if (bare) deps.say(patches.length > 0 ? DECORATE.lines.brush : line(style, { style, where }));
+    },
     brush: (on) => {
       deps.setBrush(on && pending !== null && 'spec' in pending);
       last = null;
