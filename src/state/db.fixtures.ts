@@ -1,0 +1,123 @@
+// A small IndexedDB in memory, for tests of what is kept when storage misbehaves: as much of it as
+// `db.ts` uses. Transactions run one at a time and are undone when anything in them fails. A test
+// can have any request refused, and can close the page before any step of the database, which
+// undoes a transaction that had not completed and leaves the page without another answer.
+
+type Entries = Map<string, unknown>;
+type Kind = 'open' | 'get' | 'getAll' | 'getAllKeys' | 'put' | 'delete';
+
+export interface MemoryDb {
+  /** What is stored: by store, then by key. */
+  stores: Record<'work' | 'flakes', Entries>;
+  /** Asked for every request; true makes that one fail. */
+  refuses: (kind: Kind, store: string, key: string) => boolean;
+  /** Steps taken so far: every request answered and every transaction completed is one. */
+  steps: number;
+  /** The page closes in place of this step; Infinity for never. */
+  closesAt: number;
+  /** A new page on the same storage. */
+  reopen: () => void;
+  indexedDB: { open: () => EventTarget };
+}
+
+class Request extends EventTarget {
+  result: unknown = undefined;
+  error: Error | null = null;
+  transaction: { abort: () => void } | null = null;
+}
+
+export function memoryDb(): MemoryDb {
+  let page = {};
+  let last: Promise<void> = Promise.resolve();
+  const db: MemoryDb = {
+    stores: { work: new Map(), flakes: new Map() },
+    refuses: () => false,
+    steps: 0,
+    closesAt: Infinity,
+    reopen: () => {
+      page = {};
+      last = Promise.resolve();
+      db.steps = 0;
+      db.closesAt = Infinity;
+    },
+    indexedDB: { open },
+  };
+
+  /** Takes a step; false when the page has closed. */
+  const step = (mine: object): boolean => {
+    if (mine !== page || db.steps >= db.closesAt) return false;
+    db.steps += 1;
+    return true;
+  };
+
+  function transaction(names: ('work' | 'flakes')[], mine: object): EventTarget {
+    const tx = new EventTarget();
+    const waiting: (() => void)[] = [];
+    const state = { aborted: false };
+    const objectStore = (name: 'work' | 'flakes') => {
+      const ask = (kind: Kind, key: string, act: (entries: Entries) => unknown) => {
+        const request = new Request();
+        request.transaction = { abort: () => (state.aborted = true) };
+        waiting.push(() => {
+          if (db.refuses(kind, name, key)) {
+            request.error = new Error('refused');
+            state.aborted = true;
+            request.dispatchEvent(new Event('error'));
+            return;
+          }
+          request.result = structuredClone(act(db.stores[name]));
+          request.dispatchEvent(new Event('success'));
+        });
+        return request;
+      };
+      const all = () => ask('getAll', '', (e) => [...e.values()]);
+      return {
+        get: (key: string) => ask('get', key, (e) => e.get(key)),
+        getAll: all,
+        getAllKeys: () => ask('getAllKeys', '', (e) => [...e.keys()].toSorted()),
+        put: (value: unknown, given?: string) => {
+          const key = given ?? (value as { id: string }).id;
+          const copy = structuredClone(value);
+          return ask('put', key, (e) => e.set(key, copy) && key);
+        },
+        delete: (key: string) => ask('delete', key, (e) => void e.delete(key)),
+        index: () => ({ getAll: all }),
+      };
+    };
+    last = last.then(async () => {
+      const before = names.map((name) => new Map(db.stores[name]));
+      const undo = () => names.forEach((name, i) => (db.stores[name] = before[i]!));
+      await Promise.resolve();
+      while (waiting.length > 0 && !state.aborted) {
+        if (!step(mine)) return undo();
+        waiting.shift()!();
+        await Promise.resolve();
+      }
+      if (state.aborted) {
+        undo();
+        tx.dispatchEvent(new Event('abort'));
+      } else if (step(mine)) tx.dispatchEvent(new Event('complete'));
+      else undo();
+    });
+    return Object.assign(tx, { objectStore, error: new Error('aborted') });
+  }
+
+  function open(): EventTarget {
+    const request = new Request();
+    const mine = page;
+    queueMicrotask(() => {
+      if (!step(mine)) return;
+      if (db.refuses('open', '', '')) request.error = new Error('refused');
+      else {
+        request.result = {
+          transaction: (names: ('work' | 'flakes')[]) => transaction(names, mine),
+          close: () => {},
+        };
+      }
+      request.dispatchEvent(new Event(request.error ? 'error' : 'success'));
+    });
+    return request;
+  }
+
+  return db;
+}

@@ -3,6 +3,13 @@ import type { StrokeMode } from '../core/stroke.ts';
 /** Milliseconds between a change to the working document and its being saved. */
 export const AUTOSAVE_MS = 300;
 
+/**
+ * Milliseconds before a change is tried again when it could not be saved because the work an
+ * earlier visit left could not be read, or not be put aside. After the last of them the next change
+ * tries again.
+ */
+export const SAVE_AGAIN_MS = [1000, 4000, 15000] as const;
+
 /** The localStorage key holding the scissors mode, `smooth` or `exact`. */
 export const SCISSORS_MODE_KEY = 'snowflake.scissorsMode';
 

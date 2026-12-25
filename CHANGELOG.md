@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your saved paper is safer. If the browser cannot read it for a moment, nothing is written over it, and once it can be read it is put with your saved snowflakes. A paper that this version cannot open is set aside on your device instead of being replaced.
 - The card says only what is true. A snowflake that wears two or more decorations says how many ("3 decorations") instead of naming only the last, and two of the three lines at the foot of the label are new: "Of all the snowflakes there could be, this one is Quiet Pine." and "It began as a sheet of paper and a few folds."
 - Frame the windows. On a sheet with windows, Decorate has a switch for borders, Rim, Windows, Both: a row of beads or an echo goes along the rim, round every window, or both, and the next border goes to the same place.
 - On a phone, Decorate's check and cross no longer cover the Depth slider while a message such as "Started a new one." shows.

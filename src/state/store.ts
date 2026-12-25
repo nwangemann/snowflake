@@ -2,7 +2,8 @@
 // the tool, the cutting history and the view. It holds no three.js object and knows
 // nothing of the stage: the interface's conductor shows the store's paper there and plays
 // each mode. `connectAutosave` opens a shared link if the address carries one, restores the
-// saved work and saves the working document 300 ms after a change. A flake opened from a link
+// saved work and saves the working document 300 ms after a change. Work of an earlier visit that
+// could not be read is never saved over: see `connectAutosave`. A flake opened from a link
 // is shown but never saved: the visitor's own work stays where it was until Make your own.
 // Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`), with
 // the number it was given then and keeps (`countOf` says it before the save has landed); when the
@@ -66,6 +67,7 @@ import {
   UNFOLDED_KEY,
   LINK_KEY,
   OPEN_REPLAY,
+  SAVE_AGAIN_MS,
   SCISSORS_MODE_KEY,
 } from './constants.ts';
 import {
@@ -81,6 +83,8 @@ import {
   restoreFlake,
   saveWork,
   type ShelfFlake,
+  type Unreadable,
+  type WorkRecord,
 } from './db.ts';
 import { atOrder } from './dial.ts';
 import { historyInSlices } from './replay.ts';
@@ -1095,21 +1099,43 @@ export async function openShelf(): Promise<void> {
 /** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
 export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;
 
-/** The history the visitor's own work replays to, or undefined when there is none to use. */
-async function ownHistory(live: () => boolean): Promise<History | null | undefined> {
-  const record = await loadWork();
-  if (!record || !live()) return undefined;
+/**
+ * The saved work, replayed: `loadWork`'s answer with the history in place of the record. Work that
+ * passes its check and throws while it is replayed is `unreadable` too. A page that has gone away
+ * meanwhile gets `failed`, which allows nothing to be written.
+ */
+type OwnWork = { is: 'work'; history: History } | { is: 'none' } | { is: 'failed' } | Unreadable;
+
+async function ownWork(live: () => boolean): Promise<OwnWork> {
+  const saved = await loadWork();
+  if (saved.is !== 'work') return saved;
+  const { record } = saved;
   try {
     // The visitor's own work is never given up, however long it takes.
-    return await historyInSlices(record.doc, record.redo, {
+    const history = await historyInSlices(record.doc, record.redo, {
       sliceMs: OPEN_REPLAY.sliceMs,
       abandonMs: Infinity,
       live,
     });
+    return history ? { is: 'work', history } : { is: 'failed' };
   } catch {
-    // an unreadable saved document is left behind and overwritten by the next change
-    return undefined;
+    return { is: 'unreadable', record };
   }
+}
+
+/**
+ * Puts saved work that was read only after another paper had been cut among the saved ones, folded,
+ * by the rule for a paper that is replaced (`putAway`). True once storage holds it, or when there
+ * is nothing in it to keep.
+ */
+async function keepFound(found: History): Promise<boolean> {
+  const record = putAway(found, [], Date.now());
+  if (!record) return true;
+  await shelved();
+  if ((await keepFlake(record, null)) === null) return false;
+  await shelved();
+  await useStore.getState().refreshShelf();
+  return true;
 }
 
 /**
@@ -1144,11 +1170,15 @@ function afterFolding(state: AppState): Partial<AppState> {
  * reveal and kept out of the saved work; one that does not opens the app normally with
  * `linkProblem` set: `bad` for a damaged link, `heavy` for one that holds more work than a link
  * may (told from the document, before any replay) or that takes too long to rebuild. Either way the link leaves the address once it has been read.
+ * `readOwn` reads the saved work: null when there is none to use.
  */
-async function openPage(live: () => boolean): Promise<void> {
+async function openPage(
+  live: () => boolean,
+  readOwn: () => Promise<History | null>,
+): Promise<void> {
   const text = linkText();
   if (text === null) {
-    const history = await ownHistory(live);
+    const history = await readOwn();
     if (!live()) return;
     useStore.setState(history ? { history, restored: true } : { restored: true });
     return;
@@ -1170,11 +1200,11 @@ async function openPage(live: () => boolean): Promise<void> {
   if (shared) {
     useStore.setState({ history: shared, origin: 'shared' });
     useStore.setState({ mode: 'revealing', revealedThisSession: true });
-    const own = await ownHistory(live);
-    if (live()) useStore.setState({ own: own ?? null, restored: true });
+    const own = await readOwn();
+    if (live()) useStore.setState({ own, restored: true });
     return;
   }
-  const own = await ownHistory(live);
+  const own = await readOwn();
   if (!live()) return;
   useStore.setState({
     ...(own ? { history: own } : {}),
@@ -1186,10 +1216,18 @@ async function openPage(live: () => boolean): Promise<void> {
 
 /**
  * Opens the page (`openPage`) and then saves every change to the visitor's own work, 300 ms after
- * it. Returns a function that stops both. A stored document that fails its check (`loadWork`) or
- * its replay is dropped: the app opens on a fresh sheet and the next change overwrites it.
- * The subscriber only saves; it never changes the store. A change made just before a shelf flake
- * opened is saved from the work held aside. The shelf is read once too (`openShelf`).
+ * it. Returns a function that stops both. The subscriber only saves; it never changes the store. A
+ * change made just before a shelf flake opened is saved from the work held aside. The shelf is read
+ * once too (`openShelf`).
+ *
+ * What an earlier visit saved is never lost to a save (`before` is what is known of it):
+ * - Work that cannot be read, because it fails its check or its replay, opens a fresh sheet. The
+ *   first save copies it to a key of its own as it takes its place, or does not take place
+ *   (`saveWork`).
+ * - While the read itself has failed, nothing is written, since good work may be there. A change
+ *   reads again, and once more after each wait of `SAVE_AGAIN_MS`. Good work found then is put
+ *   among the saved ones before the paper on the table is saved (`keepFound`); a sheet with nothing
+ *   on it is not saved, so the work stays where it is and the next visit opens it.
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
  * loaded again and `openPage` reads the link as on arrival, whatever was on show. A link that
@@ -1199,28 +1237,82 @@ export function connectAutosave(): () => void {
   let live = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The last save begun. The database writes in order, so when it is done the earlier ones are. */
-  let saving = Promise.resolve();
-  const save = () => {
-    timer = undefined;
+  let saving: Promise<unknown> = Promise.resolve();
+  /**
+   * What an earlier visit left where the work is saved: `unknown` until a read has answered,
+   * `clear` when a save may write there, or work that cannot be read and is copied first.
+   */
+  let before: 'unknown' | 'clear' | Unreadable = 'unknown';
+  /** The read begun because the first one failed, while it runs. */
+  let looking: Promise<void> | null = null;
+  /** How often the last change has been tried again. */
+  let tries = 0;
+
+  const readOwn = async (): Promise<History | null> => {
+    const found = await ownWork(() => live);
+    if (found.is !== 'failed') before = found.is === 'unreadable' ? found : 'clear';
+    return found.is === 'work' ? found.history : null;
+  };
+  /** The visitor's own work, on the table or held aside; null while a shared flake shows. */
+  const work = (): History | null => {
     const { origin, history, own } = useStore.getState();
-    const work = origin === 'work' ? history : origin === 'shelf' ? own : null;
-    if (work) saving = saveWork({ doc: work.doc, redo: work.redo });
+    return origin === 'work' ? history : origin === 'shelf' ? own : null;
+  };
+  const save = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    const paper = work();
+    if (!paper) return;
+    if (before === 'unknown') {
+      looking ??= look().finally(() => (looking = null));
+      saving = looking;
+      return;
+    }
+    const record = { doc: paper.doc, redo: paper.redo };
+    saving = before === 'clear' ? saveWork(record) : saveOver(record, before);
+  };
+  /** A save that did not take place is tried again, unless a newer change is waiting already. */
+  const saveAgain = () => {
+    const ms = SAVE_AGAIN_MS[tries];
+    if (!live || timer !== undefined || ms === undefined) return;
+    tries += 1;
+    timer = setTimeout(save, ms);
+  };
+  /** The first save over work that cannot be read. One begun before it has answered does the same. */
+  const saveOver = async (record: WorkRecord, over: Unreadable) => {
+    if (await saveWork(record, over)) before = 'clear';
+    else if (before !== 'clear') saveAgain();
+  };
+  /** Reads what is there, sees that it is kept, and only then saves the paper as it is by now. */
+  const look = async (): Promise<void> => {
+    const paper = work();
+    // A sheet with nothing on it is not worth a save where good work may be.
+    if (!paper || !hasWork(paper)) return;
+    const found = await ownWork(() => live);
+    if (!live) return;
+    const other = found.is === 'work' && !sameFlake(found.history.doc, paper.doc);
+    if (found.is === 'failed' || (other && !(await keepFound(found.history)))) {
+      saveAgain();
+      return;
+    }
+    if (!live) return;
+    before = found.is === 'unreadable' ? found : 'clear';
+    save();
+    await saving;
   };
   const unsubscribe = useStore.subscribe((state, prev) => {
     if (!state.restored || state.origin !== 'work') return;
     // A shelf flake that has become the work is saved as a change is.
     if (state.history === prev.history && state.origin === prev.origin) return;
     clearTimeout(timer);
+    tries = 0;
     timer = setTimeout(save, AUTOSAVE_MS);
   });
-  void openPage(() => live);
+  void openPage(() => live, readOwn);
   void openShelf();
   // A change made just before the page goes away is saved at once; a save already begun is waited for.
   const flush = async () => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      save();
-    }
+    if (timer !== undefined) save();
     await saving;
   };
   const openLink = async () => {

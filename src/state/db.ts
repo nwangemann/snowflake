@@ -10,6 +10,11 @@
 // highest number given is kept beside the working document, under a key of its own in the `work`
 // store, so a number is never given twice, even after its flake was deleted.
 //
+// Saved work that cannot be read (it fails its check, or its replay) may still be read by a later
+// release, so it is never lost: the save that takes its place first copies it, as it was stored, to
+// a free key of `RESCUES` in the `work` store, in one transaction. A copy is never written over, and
+// where none can be made nothing is saved. Nothing reads the copies yet.
+//
 // A browser may clear what a site keeps when the device runs short of room. `protect` asks it not
 // to, and nothing is said whatever it answers. Most browsers answer by themselves at once; one
 // (Firefox) puts the question to the visitor and answers when they do. A question the visitor has
@@ -32,12 +37,30 @@ const WORK = 'work';
 const FLAKES = 'flakes';
 const CURRENT = 'current';
 const HIGHEST = 'highest';
+/** The keys saved work that cannot be read is copied to, the first free one taken. */
+const RESCUES = ['rescue', 'rescue-2', 'rescue-3'] as const;
 
 /** What the working slot holds: the document and the cuts that were undone. */
 export interface WorkRecord {
   doc: FlakeDocument;
   redo: CutSource[];
 }
+
+/**
+ * Saved work that cannot be read: `record` when it passed its check and could not be replayed,
+ * null when it failed the check.
+ */
+export interface Unreadable {
+  is: 'unreadable';
+  record: WorkRecord | null;
+}
+
+/**
+ * What reading the saved work answers. `failed` is no answer: storage did not say what is there,
+ * which may be good work.
+ */
+export type SavedWork =
+  { is: 'work'; record: WorkRecord } | { is: 'none' } | { is: 'failed' } | Unreadable;
 
 /**
  * A record on the shelf: a flake, or a paper put away folded. Its id is its document's
@@ -123,20 +146,60 @@ async function transact<T>(
 function toRecord(value: unknown): WorkRecord | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
-  const doc = validateDocument(v.doc);
-  const redo = validateCuts(v.redo);
-  return doc && redo ? { doc, redo } : null;
+  try {
+    const doc = validateDocument(v.doc);
+    const redo = validateCuts(v.redo);
+    return doc && redo ? { doc, redo } : null;
+  } catch {
+    return null;
+  }
 }
 
-/** The saved working document, or null when there is none, it is malformed or storage fails. */
-export async function loadWork(): Promise<WorkRecord | null> {
-  const found = await run(WORK, 'readonly', (s) => s.get(CURRENT));
-  return toRecord(found?.value);
+/** The saved working document, or why there is none to use. */
+export async function loadWork(): Promise<SavedWork> {
+  const found = await run<unknown>(WORK, 'readonly', (s) => s.get(CURRENT));
+  if (!found) return { is: 'failed' };
+  if (found.value === undefined) return { is: 'none' };
+  const record = toRecord(found.value);
+  return record ? { is: 'work', record } : { is: 'unreadable', record };
 }
 
-/** Saves the working document; failures are swallowed. */
-export async function saveWork(record: WorkRecord): Promise<void> {
-  await run(WORK, 'readwrite', (s) => s.put(record, CURRENT));
+/** True when `value`, as it is stored, is the work that was found to be `unreadable`. */
+function isThat(value: unknown, unreadable: Unreadable): boolean {
+  if (value === undefined) return false;
+  const record = toRecord(value);
+  return record === null || JSON.stringify(record) === JSON.stringify(unreadable.record);
+}
+
+/**
+ * Saves the working document; false when storage fails. With `over`, the work that could not be
+ * read, that is copied to a free key first, in the same transaction, unless another save has
+ * already taken its place. When it cannot be copied nothing is written.
+ */
+export async function saveWork(record: WorkRecord, over?: Unreadable): Promise<boolean> {
+  if (!over) return (await run(WORK, 'readwrite', (s) => s.put(record, CURRENT))) !== null;
+  let written = false;
+  const done = await run<unknown>(WORK, 'readwrite', (s) => {
+    const save = () => {
+      s.put(record, CURRENT);
+      written = true;
+    };
+    const there = s.get(CURRENT);
+    next<unknown>(there, (value) => {
+      if (!isThat(value, over)) {
+        save();
+        return;
+      }
+      next(s.getAllKeys(), (keys) => {
+        const free = RESCUES.find((key) => !keys.includes(key));
+        if (free === undefined) return;
+        s.put(value, free);
+        save();
+      });
+    });
+    return there;
+  });
+  return done !== null && written;
 }
 
 /** True for a number a flake can have: 1 or more, whole. */

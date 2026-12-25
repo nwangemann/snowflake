@@ -14,8 +14,8 @@ vi.mock('./db.ts', async (importOriginal) => {
   const all = () => [...disk.flakes.values()].map(actual.toFlake).filter((flake) => flake !== null);
   return {
     ...actual,
-    loadWork: async () => null,
-    saveWork: async () => {},
+    loadWork: async () => ({ is: 'none' }),
+    saveWork: async () => true,
     loadFlakes: async () => all().toSorted((a, b) => b.createdAt - a.createdAt),
     loadHighest: async () => disk.highest,
     numberFlakes: async () => disk.highest,

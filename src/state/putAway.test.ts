@@ -26,8 +26,8 @@ vi.mock('./db.ts', async (importOriginal) => {
   const read = (id: string) => actual.toFlake(disk.flakes.get(id));
   return {
     ...actual,
-    loadWork: async () => null,
-    saveWork: async () => {},
+    loadWork: async () => ({ is: 'none' }),
+    saveWork: async () => true,
     loadFlakes: async () =>
       disk.refuses
         ? null
