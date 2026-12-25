@@ -77,6 +77,8 @@ const PINNED: Record<string, readonly [id: string, number: number, first: number
     pinked5: ['7180c8fd-fa04d583-7e', 62750, 1, 4],
     hexagons6: ['bc463bec-9d345fee-49', 81717, 0, 4],
     diamonds3: ['37432ace-ca3b8790-4c', 32890, 2, 1],
+    patch4: ['5cfb726-808019a0-13', 376, 2, 6],
+    stroke5: ['8e9c8eef-1680f225-19', 53125, 1, 0],
   };
 
 describe('naming', () => {

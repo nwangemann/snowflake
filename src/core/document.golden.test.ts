@@ -16,6 +16,7 @@ import { documentId, nameOf } from './naming.ts';
 import { regionArea, type GridPoint, type Region } from './paper.ts';
 import { STARTING_SHAPES, type StartingShape } from './shapes.ts';
 import { OFFERED_ORDERS } from './symmetry.ts';
+import { warpDocument } from './warp.ts';
 
 interface Golden {
   /** The paper's area as a share of the uncut sheet. */
@@ -383,6 +384,24 @@ const GOLDEN: Record<string, Golden> = {
     name: 'Snug Hare',
     number: 32890,
   },
+  patch4: {
+    area: 0.99413063332,
+    rings: 5,
+    points: 59,
+    hash: '5edfb2b5',
+    id: '5cfb726-808019a0-13',
+    name: 'Evening Lace',
+    number: 376,
+  },
+  stroke5: {
+    area: 0.86099861299,
+    rings: 1,
+    points: 11,
+    hash: '31e2610e',
+    id: '8e9c8eef-1680f225-19',
+    name: 'Hushed Notion',
+    number: 53125,
+  },
 };
 
 /**
@@ -416,6 +435,78 @@ const SHEETS: Record<number, Record<StartingShape, readonly [string, number, str
     plain: ['43ac8780-a94f756a-3', 0, 'ce2f75ab'],
     round: ['6d2dc874-18561d9a-39', 14, '9d96c413'],
     pointed: ['c1acdcef-e188d7d1-15', 4, 'b969bf80'],
+  },
+};
+
+/**
+ * A few of the papers at every other number of points that is offered, as the points dial shows
+ * them: the name, the id and the `paperHash` each has there. A visitor can keep or send what the
+ * dial shows, and the same snowflake must be shown the same way again. The least sizes in
+ * `FORMAT_LIMITS` are among what decides it: a lower one is safe for what opens, and fails here.
+ */
+const WARPED: Record<string, Record<number, readonly [string, string, string]>> = {
+  // Every tool on the widest wedge: everything shrinks, and a long stroke is divided and bent.
+  order4: {
+    5: ['Maypole Breeze', '918d183a-17edde00-7c', '2487e658'],
+    6: ['Wishing Sorrel', '75f9ad80-e356964a-7d', '5c6249e7'],
+    8: ['Firelit Galaxy', 'a201fa3a-d28b144c-7d', 'd21fa42f'],
+    12: ['Pressed Oriel', '21a7d28c-be6859d6-72', 'db909bac'],
+  },
+  // A stamp so small that at 8 and 12 points it is held at the least size a stamp may have.
+  keep: {
+    4: ['Sparkling Crumb', 'ab7c6252-aafd6e88-81', '497a01fa'],
+    5: ['Dulcet Nest', 'befc397-78da7e3d-70', '3f53f6b4'],
+    8: ['Icy Kettle', 'af596f16-cfb9966c-7a', '37e31a7e'],
+    12: ['Bright Berry', '7441b84d-c036c483-7b', '54b673d0'],
+  },
+  // Every pattern, whose patches at 12 points are held at the least size a patch may have.
+  motifs: {
+    5: ['Silken Aurora', 'ae4bab23-80828e95-75', '2fbc3fbe'],
+    6: ['Hushed Snowball', '8b83e9ff-1a535141-76', '27cf46c3'],
+    8: ['Speckled Toboggan', '6330eca8-dcbc4ba-77', '5113eabe'],
+    12: ['Juniper Bubble', '95d38aeb-acc17cf1-77', '3239f2f9'],
+  },
+  // The same for the patch a decoration is kept to.
+  patch4: {
+    5: ['Heirloom Shore', 'c06896be-468ed480-13', '02720946'],
+    6: ['Unhurried Wisp', '8aecbab4-4721ddf6-13', '51bb4f7e'],
+    8: ['Still Brook', 'b633d985-cef18167-13', '97ec43b5'],
+    12: ['Glacial Lane', 'fd559538-af3d6726-13', 'e99c7d12'],
+  },
+  // A pointed sheet: it stays a true star, and the cuts are bent between the two slanted rims.
+  order5: {
+    4: ['Lavender Nova', '32c25852-8e164b84-70', '65848a43'],
+    6: ['Merry Stripe', '4f8e6ec3-195da629-72', '76775ed6'],
+    8: ['Cedar Polaris', 'ed204ba4-337549b2-6c', '0e5d77d0'],
+    12: ['Calendar Daybreak', '750c747e-91dde934-6b', 'cb00e3d7'],
+  },
+  // A round sheet: it stays a disc, and stamps by its edge keep their bearing to the center.
+  stamp: {
+    4: ['Charted Hymn', '4ac8a65a-a02bba70-a5', 'e26f561c'],
+    5: ['Waking Nebula', '90e541f5-a185c5eb-91', 'b2ad48bf'],
+    8: ['Snug Octet', '335ae3c3-b6776e89-7b', '2c9e9400'],
+    12: ['Midwinter Meadow', '26f9711-c3c60dbb-6a', 'a09d3a84'],
+  },
+  // A round sheet on the narrowest wedge: every other is wider, so nothing grows.
+  order12: {
+    4: ['Dainty Glacier', 'e757082f-7c600691-dd', '63c8b8b6'],
+    5: ['Pale Lighthouse', '6f4cf34e-45f617d4-c7', 'eddf22f9'],
+    6: ['Pillowy Shimmer', '867ba936-d14f410c-ba', '3531d59e'],
+    8: ['Falling Rivulet', 'a8cf015c-6632b1de-af', '39844bea'],
+  },
+  // A decorated paper: the decorations are worked out again on the paper as it is there.
+  scallops: {
+    4: ['Cherished Thimble', '7c40d7e5-dcd48ba3-9f', '00c7c6ff'],
+    5: ['Flowering Doorstep', 'df4efb7-eff10d7d-8c', '902c9471'],
+    8: ['Pearled Flounce', '6e09c517-e35846b1-77', '8c76ce4b'],
+    12: ['Lamplit Hare', '77877a2c-1e8a95f2-66', 'f40703af'],
+  },
+  // A stroke from beyond the wedge: how a line is divided and how its far ends are turned back.
+  stroke5: {
+    4: ['Nimble Inkling', 'bb4dadb7-eddd9e25-bb', '0e6b5a5d'],
+    6: ['Dainty Willow', 'bef467cb-45244efd-b2', '6ac97356'],
+    8: ['Whittled Arbor', '6de42b11-411321e3-c0', '4d72a7bc'],
+    12: ['Snowbound Crown', 'bf5790af-b64f7809-af', '63065f1b'],
   },
 };
 
@@ -536,4 +627,18 @@ describe('golden papers', () => {
     }
     expect(left).toBeGreaterThan(20);
   });
+
+  it.each(Object.keys(WARPED))(
+    'shows %s at every other number of points as it always has',
+    (key) => {
+      const { document } = LINK_FIXTURES.find((f) => f.key === key)!;
+      const shown = OFFERED_ORDERS.filter((n) => n !== document.n).map((n) => {
+        const warped = warpDocument(document, n)!;
+        const paper = replayDocument(warped).papers.at(-1)!;
+        return [n, [nameOf(warped).name, documentId(warped), paperHash(paper)]];
+      });
+      expect(Object.fromEntries(shown)).toEqual(WARPED[key]);
+    },
+    20_000,
+  );
 });

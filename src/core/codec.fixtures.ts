@@ -3,7 +3,7 @@
 // a fixture is never edited or removed: a new kind of cut gets a new fixture, appended. The
 // first ten were written before decorations existed and hold none; the rest wear them. From
 // `ladder3` on, each was chosen because it moves when a number in the engine changes that moves
-// none of the fixtures before it.
+// none of the fixtures before it; `patch4` and `stroke5` do so at another number of points.
 //
 // Every number is written in whole steps of the grid a link stores (a length in 1/16384, an
 // angle in 1/4096 of a turn, a stretch or density in 1/256), spelled out here so the documents
@@ -911,5 +911,31 @@ export const LINK_FIXTURES: readonly LinkFixture[] = [
     raw: 'rAQMGAQKgjgHwngGYFucBxRABA-J1hEO8ErwC1BcBCt6oAZIm4hS2AfUEAQPelwG2EP4c_AG4DAEA7LABwHaAGuICmx0DDAEa4AQBAA',
     deflated:
       'zAUwAs_8BAwYBAqCOAfCeAZgW5wHFEAED4nWEQ7wSvALUFwEK3qgBkibiFLYB9QQBA96XAbYQ_hz8AbgMAQDssAHAdoAa4gKbHQMMARrgBAEA',
+  },
+  {
+    // Order 4: beads kept to one small patch by the rim. At 12 points a patch this small is held at the
+    // least size there is.
+    key: 'patch4',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 4,
+      cuts: [decor('beads', 'rim', 128, 819, [['circle', 12239, 3064, 1800]])],
+    },
+    raw: 'rAQQBAwAAgAGzBgEAnr8B8C-QHA',
+    deflated: 'zY2RhZGZgaGDczMbIMG8_4wf9CTIA',
+  },
+  {
+    // Order 5: one stroke that starts and ends more than a wedge past the fold edges, where a point is
+    // turned back before it is bent, with steps too short to be divided and one just over a whole number.
+    key: 'stroke5',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [scissors(false, 0, [4915, -4915, 4915, 3286, 5000, 3400, 5100, 3520, 1638, 8192])],
+    },
+    raw: 'rAQUBAAXmTOVMAJKAAaoB5AHIAfABizaASQ',
+    deflated: 'zY2RlZGB95vPUh2FSA-MqxieMJxg_MHabNXgCAA',
   },
 ];
