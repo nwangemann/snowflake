@@ -40,7 +40,9 @@ export function createPendingFocus(actions: HTMLElement): PendingFocus {
   const onFocus = (event: FocusEvent): void => {
     if (event.target !== spent) spent = null;
   };
-  document.addEventListener('click', onClick);
+  // Before the button's own answer to the click: one that redraws itself (Sound changes its icon) would
+  // leave the click aimed at a piece that is no longer in any button.
+  document.addEventListener('click', onClick, { capture: true });
   document.addEventListener('focusin', onFocus);
   return {
     asked: () => {
@@ -58,7 +60,7 @@ export function createPendingFocus(actions: HTMLElement): PendingFocus {
       if (held) (tile?.isConnected ? tile : chosenTool())?.focus();
     },
     dispose: () => {
-      document.removeEventListener('click', onClick);
+      document.removeEventListener('click', onClick, { capture: true });
       document.removeEventListener('focusin', onFocus);
     },
   };

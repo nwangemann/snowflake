@@ -65,6 +65,33 @@ for (const option of ['another pattern', 'Square']) {
   });
 }
 
+for (const waits of ['a patch', 'a decoration']) {
+  test(`${waits} waits, Sound is clicked, and Enter cuts it @every-engine`, async ({ page }) => {
+    await open(page);
+    // The switch joins the page's controls with the first cut.
+    await cutWindows(page);
+    const before = await cuts(page);
+    if (waits === 'a patch') {
+      await openPatterns(page);
+      await page.mouse.click(640, 360);
+      await expect(button(page, 'Cut the pattern')).toBeVisible();
+    } else {
+      await openDecorate(page);
+      await button(page, 'Beads').click();
+      await expect.poll(() => pending(page)).toBe(true);
+    }
+    // The press changes the icon under the pointer.
+    const sound = button(page, 'Sound');
+    const was = await sound.getAttribute('aria-pressed');
+    const now = was === 'true' ? 'false' : 'true';
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', now);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => cuts(page)).toBe(before + 1);
+    await expect(sound).toHaveAttribute('aria-pressed', now);
+  });
+}
+
 test('a border waits, Windows is clicked, and Enter cuts it @every-engine', async ({ page }) => {
   await open(page);
   await cutWindows(page);
