@@ -34,7 +34,7 @@ function alwaysLate(): () => number {
   return () => (now += SURPRISE.budgetMs * 2);
 }
 
-/** The farthest point of a paper from the centre. */
+/** The farthest point of a paper from the center. */
 function reachOf(paper: Region): number {
   let far = 0;
   for (const ring of toRings(paper)) for (const p of ring) far = Math.max(far, Math.hypot(...p));
@@ -130,7 +130,7 @@ const offRimAt = (plan: FoldPlan, out: number, turn = 0.5): Vec2 => {
   return [r * Math.cos(angle), r * Math.sin(angle)];
 };
 
-/** Which third of the way from the centre to the sheet's rim a point is in. */
+/** Which third of the way from the center to the sheet's rim a point is in. */
 function thirdOf(plan: FoldPlan, shape: StartingShape, p: Vec2): number {
   const angle = Math.min(plan.omega, Math.max(0, Math.atan2(p[1], p[0])));
   const share = Math.hypot(p[0], p[1]) / sheetRim(plan, shape)(angle);

@@ -70,7 +70,7 @@ export function createBackdropDriver(
   const ctx = canvas.getContext('2d');
   let w = 0;
   let h = 0;
-  /** 0: the wedge sits at the free centre; 1: the open flake at its own centre. */
+  /** 0: the wedge sits at the free center; 1: the open flake at its own center. */
   let centred = 0;
   let dirty = true;
   /** Only the yaw changed: paint with the next frame the snow's rate allows. */

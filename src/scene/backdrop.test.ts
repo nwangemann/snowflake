@@ -9,14 +9,14 @@ import {
 } from './backdrop.ts';
 
 describe('backdrop paper zone', () => {
-  it.each(['table', 'window'] as const)('keeps every %s colour dark enough for paper', (mode) => {
+  it.each(['table', 'window'] as const)('keeps every %s color dark enough for paper', (mode) => {
     for (const c of paperZoneColors(mode)) {
       expect(luminance(c)).toBeLessThanOrEqual(PAPER_ZONE_MAX_LUMINANCE);
       expect(contrast(colors.paper, c)).toBeGreaterThanOrEqual(12);
     }
   });
 
-  it('leaves dark colours alone and darkens bright ones to the limit', () => {
+  it('leaves dark colors alone and darkens bright ones to the limit', () => {
     expect(clampLuminance(colors.night)).toBe(colors.night);
     const bright = clampLuminance('#FFD090');
     expect(luminance(bright)).toBeLessThanOrEqual(PAPER_ZONE_MAX_LUMINANCE);

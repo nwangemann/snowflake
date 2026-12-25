@@ -3,7 +3,7 @@
 // The windows are the holes of the open flake. They are counted on the folded wedge, without
 // unfolding it, from Euler's characteristic (pieces minus holes). The open flake is `layers`
 // copies of the wedge's paper, glued along the parts of the two fold lines the paper still
-// reaches, and all meeting in the sheet's centre when the tip is still there. A count on the
+// reaches, and all meeting in the sheet's center when the tip is still there. A count on the
 // unfolded outline would depend on the hairline seams rounding leaves between the copies.
 
 import { userCuts } from './shapes.ts';
@@ -19,7 +19,7 @@ export interface Traits {
   points: number;
   /** Cuts made after the starting shape, by hand and by Surprise together. */
   cuts: number;
-  /** Holes in the open flake; one at the very centre counts too. */
+  /** Holes in the open flake; one at the very center counts too. */
   windows: number;
   /** The share of the uncut sheet that is still paper, 0 to 1. */
   paperShare: number;
@@ -29,7 +29,7 @@ export interface Traits {
   wears: DecorStyle | null;
 }
 
-/** Where the paper reaches the fold line through the centre with this normal. */
+/** Where the paper reaches the fold line through the center with this normal. */
 function contact(paper: Region, [nx, ny]: Vec2): { runs: number; centre: boolean } {
   const on = (p: { x: number; y: number }): boolean => Math.abs(p.x * nx + p.y * ny) <= ON_EDGE;
   let runs = 0;

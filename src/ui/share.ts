@@ -23,7 +23,7 @@ export async function linkFor(doc: FlakeDocument): Promise<string | null> {
 }
 
 /**
- * What a tap on Share came to: sent through the share sheet, copied, cancelled by the person in
+ * What a tap on Share came to: sent through the share sheet, copied, canceled by the person in
  * the share sheet, too large to share, or the clipboard refused.
  */
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'too-long' | 'failed';

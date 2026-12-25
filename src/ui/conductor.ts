@@ -5,7 +5,7 @@
 // - It plays what a new mode asks of the stage and moves the mode on when that ends: the reveal
 //   ends in the open flake (`present`), the fold-back in `cutting` (the store's `foldedBack`). A
 //   flake opened from the shelf (`opening` to `present`) is shown open at once.
-// - While the flake is open, the paper on show is the dialled order if there is one, else the
+// - While the flake is open, the paper on show is the dialed order if there is one, else the
 //   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
 //   Leaving the open flake with another order on show puts the store's paper back first.
 //   A decoration being tried is shown the same way. An earlier step of the flake (the card's row of
@@ -15,7 +15,7 @@
 // - It shows or hides the open flake's twin as the store's flag changes, under a short
 //   cross-fade, and before a fold-back starts.
 // - It gives the tools one life cycle (`Tool` in `tools/tool.ts`): the armed tool's input goes to
-//   the pointer handler, a tool that is left is settled and cancelled, every tool is cancelled
+//   the pointer handler, a tool that is left is settled and canceled, every tool is canceled
 //   when the mode leaves cutting, and all of them follow the view. The drag a tool reports
 //   (`Tool.focus`) is what the loupe shows; the loupe follows the paper and the view.
 // It knows the stage only through `StagePort`, so the interface layer imports no three.js. The
@@ -75,7 +75,7 @@ export interface ConductorDeps {
    */
   follow: boolean;
   tools: Readonly<Record<ToolId, Tool>>;
-  /** Surprise: its line is drawn on the overlay, so it is cancelled and refreshed with the tools. */
+  /** Surprise: its line is drawn on the overlay, so it is canceled and refreshed with the tools. */
   surprise: Companion & { run: () => void };
   /** The loupe: refreshed when the paper or the view changes, hidden with the tools. */
   loupe: Companion;

@@ -16,7 +16,7 @@ export interface Looseness {
 
 const cache = new WeakMap<History, Looseness>();
 
-/** The pieces the flake of this history unfolds into (memoised per history). */
+/** The pieces the flake of this history unfolds into (memoized per history). */
 export function loosenessOf(h: History): Looseness {
   let out = cache.get(h);
   if (!out) {

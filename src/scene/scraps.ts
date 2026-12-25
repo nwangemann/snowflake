@@ -1,5 +1,5 @@
 // The pieces a cut drops: each fallen region becomes a small paper mesh (faces only) that
-// starts in place on top of the stack, drifts away from the wedge's centre, falls down the
+// starts in place on top of the stack, drifts away from the wedge's center, falls down the
 // screen, spins and fades. `fadeIn` plays the same pieces the other way for an undo: they
 // appear in place over a short fade. Pieces step on the stage's render loop; nothing is
 // allocated while they move. One hidden piece stays in the group from the start, so the stage

@@ -1,4 +1,4 @@
-// Luminance contrast (WCAG 2 relative luminance), for choosing an ink that reads on a paper colour.
+// Luminance contrast (WCAG 2 relative luminance), for choosing an ink that reads on a paper color.
 
 /** An sRGB channel (0..255) in linear light. */
 function linear(c: number): number {
@@ -6,7 +6,7 @@ function linear(c: number): number {
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
-/** Relative luminance of a `#rrggbb` colour, 0 (black) to 1 (white). */
+/** Relative luminance of a `#rrggbb` color, 0 (black) to 1 (white). */
 export function luminance(hex: string): number {
   const n = Number.parseInt(hex.slice(1), 16);
   return (
@@ -14,7 +14,7 @@ export function luminance(hex: string): number {
   );
 }
 
-/** Contrast ratio of two colours, 1 to 21. */
+/** Contrast ratio of two colors, 1 to 21. */
 export function contrast(a: string, b: string): number {
   const la = luminance(a);
   const lb = luminance(b);

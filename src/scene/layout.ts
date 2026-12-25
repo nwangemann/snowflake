@@ -100,14 +100,14 @@ export const DESKTOP_MIN_WIDTH = 900;
 export const CAMERA_CLIP = { near: 0.25, far: 4 } as const;
 
 /**
- * Lights: colours as hex, directions as positions aimed at the origin, intensities.
+ * Lights: colors as hex, directions as positions aimed at the origin, intensities.
  * Tuned so flat paper facing the camera reads between #ECEAE4 and #F8F6F1 on screen
- * (it measures #F4F1EB): the light is all but white, as the paper colour already is the target.
+ * (it measures #F4F1EB): the light is all but white, as the paper color already is the target.
  * The hemisphere carries most of it, so a flake turned 40° away from the key still reads light
- * (#D3D1CC) rather than grey; the key gives the fibre and the edges their modelling.
+ * (#D3D1CC) rather than gray; the key gives the fiber and the edges their modeling.
  */
 export const LIGHTS = {
-  /** Sky towards the viewer (+z), ground towards the table under the paper (−z). */
+  /** Sky toward the viewer (+z), ground toward the table under the paper (−z). */
   hemisphere: { sky: '#FFFFFF', ground: '#2A1D1A', intensity: 2.0, position: [0, 0, 1] },
   key: { color: '#FFFDF9', position: [-0.6, 0.8, 1.6], intensity: 1.35 },
   /** Cool rim light from behind; dark while cutting, raised during the reveal. */
@@ -119,8 +119,8 @@ export const PAPER_MATERIAL = {
   roughness: 0.92,
   metalness: 0,
   /**
-   * Strength of the fibre bump (FIBRE). three.js measures the height's change per screen
-   * pixel, so the fibre is clearest at the size the open flake is seen and fades as the
+   * Strength of the fiber bump (`FIBRE`). three.js measures the height's change per screen
+   * pixel, so the fiber is clearest at the size the open flake is seen and fades as the
    * cutting view zooms in.
    */
   bumpScale: 1.3,
@@ -131,9 +131,9 @@ export const PAPER_MATERIAL = {
 } as const;
 
 /**
- * The fibre height map: `size`² texels with a fixed `seed`, laid `repeat` times per paper unit
+ * The fiber height map: `size`² texels with a fixed `seed`, laid `repeat` times per paper unit
  * (the sheet's radius). Smooth noise octaves as [lattice period in texels, weight] give the
- * cloudy formation; `fibres` short fibres of `fibreLength` texels add `fibreWeight` at their
+ * cloudy formation; `fibres` short fibers of `fibreLength` texels add `fibreWeight` at their
  * middle. Sampled with mipmaps and `anisotropy` so it holds still while the flake turns.
  */
 export const FIBRE = {
@@ -255,7 +255,7 @@ export const REVEAL_FADE = { skipSeconds: 0.3, reducedSeconds: 0.6, foldBackSeco
 /**
  * The snow burst at the reveal's `burst` cue: `count` small sprites (one draw call), each a
  * picture of the flake `pixels` wide and turned its own way, leave from behind the flake, each from
- * a point `startRadius` of the way out from the sheet's centre to the paper's farthest point,
+ * a point `startRadius` of the way out from the sheet's center to the paper's farthest point,
  * `behind` paper units behind the flake's plane, so the paper hides them until they pass its edge
  * or a hole. Each moves straight out at a speed in `speed` (units per second),
  * is `size` units across and as opaque as `alpha`, which it reaches over the first `fadeIn` of
@@ -338,7 +338,7 @@ export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4, laterSpread: 2
 
 /**
  * The pieces a cut drops. Each fallen piece starts in place on top of the stack and
- * moves for `duration` seconds: away from the wedge's centre at a speed in `speed` (paper
+ * moves for `duration` seconds: away from the wedge's center at a speed in `speed` (paper
  * units per second), down the screen with `gravity` (units per second squared), spinning up
  * to `spin` radians per second about a random in-plane axis, opaque until the last
  * `fadeTail` seconds. At most `max` (the largest) animate; with reduced motion they fade in
@@ -355,7 +355,7 @@ export const SCRAPS = {
   returnFade: 0.25,
   /** Either way while Undo or Redo is held and repeats: each step is over before the next. */
   quick: 0.12,
-  /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbours. */
+  /** Start this far above the top layer, in THICKNESS, so the piece never fights its neighbors. */
   lift: 1.5,
   /** The hidden piece that keeps the pieces' shader built: a triangle this long a side. */
   speck: 0.001,
@@ -410,7 +410,7 @@ export const SNAPSHOT = { fill: 0.78, thumbFill: 0.94, shortCss: 800 } as const;
 
 /**
  * The twin: a second copy of the open flake `behind` paper units behind the first, turned about
- * the sheet's centre by the wedge's angle and `scale` times its size, so the gaps of one show the
+ * the sheet's center by the wedge's angle and `scale` times its size, so the gaps of one show the
  * arms of the other. Its paper is the `iceBlue` token mixed `mix` into `paper`. Turning it on or
  * off is a cross-fade of `fadeMs` milliseconds.
  */

@@ -29,9 +29,9 @@
 //
 // Candidates that pass are scored (`SURPRISE.score`): how well the cut uses the calmest room, how
 // new its kind and its stamp are to the sheet, and how evenly the cut edges would then lie
-// between the centre and the rim. Three things go before the score. While a sheet is being shaped
+// between the center and the rim. Three things go before the score. While a sheet is being shaped
 // and its rim is uncut, a cut in the rim goes before any other, so the silhouette leads. Once a
-// sheet has a few cuts, a third of the way from centre to rim that has no cut edge yet is cut
+// sheet has a few cuts, a third of the way from center to rim that has no cut edge yet is cut
 // first, and a third that already holds most of the sheet's cuts is left alone, even for the
 // rim's sake. The rim is cut once at most.
 //
@@ -125,7 +125,7 @@ function noveltyOf(style: Style, stage: Stage, cut: Surprise): number {
 }
 
 /**
- * How evenly a paper's cut edges lie between the centre and the rim, 0 to 1: the entropy of
+ * How evenly a paper's cut edges lie between the center and the rim, 0 to 1: the entropy of
  * their lengths over the bands, 1 when every band has the same length of cut edge.
  */
 function evenness(lengths: readonly number[]): number {

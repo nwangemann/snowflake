@@ -1,6 +1,6 @@
 // The paper as line drawings: the open flake as an SVG file, and the parts of the print template
 // (the sheet with its fold lines in folding order, and the wedge's cut lines). Pure strings and
-// numbers: whoever shows them picks the colours and the page.
+// numbers: whoever shows them picks the colors and the page.
 
 import { toRings, unfold, type Region } from './paper.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
@@ -11,7 +11,7 @@ export const DRAWING = {
   half: 1.05,
   /** Decimals kept in the drawing's coordinates (paper units). */
   decimals: 5,
-  /** The size the file asks for: the sheet is this many millimetres across, as the template's. */
+  /** The size the file asks for: the sheet is this many millimeters across, as the template's. */
   sheetMm: 180,
   /** An edge within this distance (paper units) of a side of the wedge lies on that side. */
   sideTolerance: 1e-5,
@@ -20,7 +20,7 @@ export const DRAWING = {
 /** Where a point of the paper goes on the page. */
 export type Place = (p: Vec2) => Vec2;
 
-/** Turns by `spin`, scales, moves the sheet's centre to `at`, and flips y (pages count down). */
+/** Turns by `spin`, scales, moves the sheet's center to `at`, and flips y (pages count down). */
 export function placing(spin: number, scale = 1, at: Vec2 = [0, 0]): Place {
   const c = Math.cos(spin) * scale;
   const s = Math.sin(spin) * scale;
@@ -91,13 +91,13 @@ export function flakeSvg(plan: FoldPlan, paper: Region, spin: number, fill: stri
 }
 
 export interface FoldLine {
-  /** From the sheet's centre to its edge. */
+  /** From the sheet's center to its edge. */
   end: Vec2;
   /** The fold that makes this crease: 1 for the first. */
   fold: number;
 }
 
-/** Every crease of the open sheet, one per ray from the centre, counter-clockwise from +x. */
+/** Every crease of the open sheet, one per ray from the center, counter-clockwise from +x. */
 export function foldLines(plan: FoldPlan): FoldLine[] {
   // Fold j leaves sectors `sizes[j]` wedges wide; a ray belongs to the first fold that stops at it.
   let size = plan.layers;

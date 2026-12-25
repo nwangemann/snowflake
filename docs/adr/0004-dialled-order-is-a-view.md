@@ -20,7 +20,7 @@ The card of an open snowflake offers the same cuts folded to 4, 5, 6, 8 or 12 po
 
 ## Why
 
-- Dialling is looking. If the dialled document were the history, the next autosave would write it over the paper the visitor cut, and dialling back could not restore it.
+- Dialing is looking. If the dialed document were the history, the next autosave would write it over the paper the visitor cut, and dialing back could not restore it.
 - With the view outside the history, the rule "what is saved is what was cut" needs no exception: nothing the dial does changes the work.
 - Keeping adds to the shelf and replaces nothing, so it needs no Undo and cannot lose a paper. The one way a flake becomes the work stays the shelf's Keep cutting, which already offers the displaced paper back.
 - No path through the dial deletes anything from the shelf.

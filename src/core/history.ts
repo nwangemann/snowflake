@@ -126,7 +126,7 @@ const fallenBy = new WeakMap<Region, Region[]>();
 export interface TriedCut {
   /** The history the cut was tried on. */
   from: History;
-  /** `from` with the cut added (quantised) and redo cleared. */
+  /** `from` with the cut added (quantized) and redo cleared. */
   history: History;
   /** What the cut takes away, as it was worked out: the holes of a decoration, a scissors line's gap. */
   removal: Region;
@@ -164,14 +164,14 @@ function push(h: History, source: CutSource, undone: CutSource[]): TriedCut {
 }
 
 /**
- * Runs a cut (quantised here) on `h` without committing it: the tools check `changed` and
+ * Runs a cut (quantized here) on `h` without committing it: the tools check `changed` and
  * `choices`, then commit `history` as it is.
  */
 export function tryCut(h: History, source: CutSource): TriedCut {
   return push(h, source, []);
 }
 
-/** Adds a cut (quantised here) and clears redo. */
+/** Adds a cut (quantized here) and clears redo. */
 export function commit(h: History, source: CutSource): History {
   return push(h, source, []).history;
 }

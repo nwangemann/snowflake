@@ -1,4 +1,4 @@
-// Design tokens: the palette, radii and control motion. Every colour the interface or the scene
+// Design tokens: the palette, radii and control motion. Every color the interface or the scene
 // uses comes from here.
 
 export const colors = {
@@ -6,7 +6,7 @@ export const colors = {
   night: '#15111A',
   /** Backdrop corners (the vignette). */
   nightDeep: '#0E0B12',
-  /** Centre of the lamp pool under the paper. */
+  /** Center of the lamp pool under the paper. */
   lamp: '#2A1D1A',
   /** Far warm lights; drawn at no more than 60% alpha. */
   ember: '#3A2620',

@@ -4,7 +4,7 @@
 // when it is on the paper. The paper's outline is split into the starting sheet's own edges (the
 // two fold edges and the rim, which for a round or pointed sheet is `sheetRim`) and cut edges
 // (everything else). A point's room is its distance to the nearest outline of any kind, which is
-// also the largest disc a cut centred there may fill; near the most recent cuts the room is
+// also the largest disc a cut centered there may fill; near the most recent cuts the room is
 // scaled down, so the next cut goes somewhere else. The target of a cut is drawn at random from
 // the calmest points, weighted by room squared.
 //
@@ -26,7 +26,7 @@ export interface CalmNumbers {
   readonly onSheet: number;
   /** The share of the on-paper points, calmest first, a target is drawn from. */
   readonly calmShare: number;
-  /** Room is scaled by this at a recent cut's centre, rising to 1 at `recentReach` away. */
+  /** Room is scaled by this at a recent cut's center, rising to 1 at `recentReach` away. */
   readonly recentFloor: number;
   readonly recentReach: number;
 }
@@ -58,7 +58,7 @@ export interface CalmMap {
   readonly cut: Float64Array;
   /** The room: `edge` scaled down near the recent cuts. */
   readonly room: Float64Array;
-  /** The centres of the recent cuts the room was scaled by. */
+  /** The centers of the recent cuts the room was scaled by. */
   readonly recent: readonly Vec2[];
 }
 
@@ -184,7 +184,7 @@ export function clearance(outline: Outline, p: Vec2, mask: number): number {
   return nearestOn(outline, p, mask)?.distance ?? Infinity;
 }
 
-/** How much a recent cut centred at `centre` scales the room at (x, y): `floor` there, 1 far off. */
+/** How much a recent cut centered at `centre` scales the room at (x, y): `floor` there, 1 far off. */
 function recency(x: number, y: number, recent: readonly Vec2[], numbers: CalmNumbers): number {
   let factor = 1;
   for (const c of recent) {
@@ -196,7 +196,7 @@ function recency(x: number, y: number, recent: readonly Vec2[], numbers: CalmNum
 
 /**
  * The calm map of a paper. `shape` is what the sheet started as (its rim is not a cut edge);
- * `recent` holds the centres of the latest cuts, whose surroundings count as less calm.
+ * `recent` holds the centers of the latest cuts, whose surroundings count as less calm.
  */
 export function calmMap(
   plan: FoldPlan,
@@ -328,7 +328,7 @@ export function rimLength(outline: Outline): number {
   return total;
 }
 
-/** The farthest point of the outline from the centre. */
+/** The farthest point of the outline from the center. */
 export function outlineReach(outline: Outline): number {
   const { segments: s, count } = outline;
   let far = 0;
@@ -422,8 +422,8 @@ export function narrowestFoldNeck(
 }
 
 /**
- * How the cut edges are spread over the wedge by distance from the centre: their length in each
- * of `bands` equal bands of the way from the centre to the sheet's rim (`rim` gives the rim's
+ * How the cut edges are spread over the wedge by distance from the center: their length in each
+ * of `bands` equal bands of the way from the center to the sheet's rim (`rim` gives the rim's
  * distance along a ray), each segment walked in pieces no longer than `step`.
  */
 export function cutSpread(
@@ -453,7 +453,7 @@ export function cutSpread(
   return lengths;
 }
 
-/** The band a point is in: which of `bands` equal parts of the way from the centre to the rim. */
+/** The band a point is in: which of `bands` equal parts of the way from the center to the rim. */
 export function bandOf(
   x: number,
   y: number,

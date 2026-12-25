@@ -5,10 +5,10 @@
 //
 // World coordinates are the view's (see view.ts): the paper group is turned by
 // the frame's angle so the wedge points down the screen, and the camera looks
-// straight down −z from above the view's centre. While cutting, the camera
+// straight down −z from above the view's center. While cutting, the camera
 // follows the view; while the paper unfolds it follows the reveal's path
 // (reveal.ts), which keeps all of the opening paper in frame. The paper group
-// sits in a flake group that rises and turns about the sheet's centre. As the
+// sits in a flake group that rises and turns about the sheet's center. As the
 // paper opens, the paper group turns from the cutting angle to OPEN_SPIN (edge A
 // straight up), and the shadow turns with it.
 //
@@ -183,10 +183,10 @@ export class Stage {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 10);
   private readonly paperGroup = new Group();
-  /** Holds the paper group; rises and turns about the sheet's centre in the reveal. */
+  /** Holds the paper group; rises and turns about the sheet's center in the reveal. */
   private readonly flakeGroup = new Group();
   private readonly paperMesh = new PaperMesh();
-  /** The twin: the paper's geometry drawn again in its own colour, behind the flake. */
+  /** The twin: the paper's geometry drawn again in its own color, behind the flake. */
   private readonly twinMesh = new PaperMesh(twinColour());
   private readonly twinGroup = new Group();
   /** Whether the twin is asked for; it is drawn only while the flake lies fully open. */
@@ -203,7 +203,7 @@ export class Stage {
   private readonly rim: DirectionalLight;
   private readonly key: DirectionalLight;
   private plan: FoldPlan | null = null;
-  /** How far the paper reaches from the sheet's centre, in paper units (the burst starts inside it). */
+  /** How far the paper reaches from the sheet's center, in paper units (the burst starts inside it). */
   private reach = 1;
   private thetas: number[] = [];
   private unfold = 0;
@@ -397,7 +397,7 @@ export class Stage {
     }
   }
 
-  /** Where the open flake's centre sits on screen when the reveal ends, in CSS pixels. */
+  /** Where the open flake's center sits on screen when the reveal ends, in CSS pixels. */
   openCentre(): { x: number; y: number } {
     return { x: this.open.x, y: this.open.y };
   }
@@ -450,7 +450,7 @@ export class Stage {
    * Draws the open flake alone, face-on, into a new 2D canvas of `width` × `height` pixels on a
    * clear ground, and returns it (null before a paper). The flake is posed as the reveal leaves
    * it, whatever is happening on screen: flat, upright (an arm straight up), yaw and pitch 0,
-   * lifted as in Present, at its resting scale, with the look the reveal ends on, centred and
+   * lifted as in Present, at its resting scale, with the look the reveal ends on, centered and
    * sized by `fill` (its reach as a share of half the shorter side); the Present zoom, the framing clear of the card, the falling pieces and
    * the snow burst play no part. The twin is drawn behind it only when `twin` says so, whatever
    * the screen shows, and reaches a little past `fill`. Null too while the WebGL context is
@@ -474,7 +474,7 @@ export class Stage {
     const ctx = out.getContext('2d');
     if (!ctx) return null;
 
-    // What is put back afterwards.
+    // What is put back afterward.
     const flake = this.flakeGroup;
     const saved = {
       rotation: flake.rotation.clone(),
@@ -513,7 +513,7 @@ export class Stage {
     if (twin) this.placeTwin(plan);
     this.twinGroup.visible = twin;
 
-    // A camera straight above the sheet's centre, far enough that the flake's reach is
+    // A camera straight above the sheet's center, far enough that the flake's reach is
     // `fill` of half the shorter side.
     const aspect = width / height;
     const tan = Math.tan(((CAMERA_FOV_DEG / 2) * Math.PI) / 180);
@@ -1270,7 +1270,7 @@ export class Stage {
   }
 
   /**
-   * Turns the paper group about z to `spin`, and the shadow about the sheet's centre by as
+   * Turns the paper group about z to `spin`, and the shadow about the sheet's center by as
    * much as the paper has turned from the cutting angle, so it stays under the paper.
    */
   private turnPaper(spin: number): void {
@@ -1345,7 +1345,7 @@ export class Stage {
 
   /**
    * Moves the picture into the open area by `shift`: a view offset on the camera that scales
-   * the whole frame about its centre and moves that centre, so nothing is distorted and the
+   * the whole frame about its center and moves that center, so nothing is distorted and the
    * reveal's own framing (planned for the whole canvas) carries over unchanged.
    */
   private applyShift(): void {

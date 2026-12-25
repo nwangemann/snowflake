@@ -49,7 +49,7 @@ describe('traits', () => {
     expect(facts(made(6, [hole(0.6, 0.15)])).windows).toBe(12);
     // Across a fold: the two halves make one.
     expect(facts(made(6, [hole(0.6, 0)])).windows).toBe(6);
-    // The tip cut off: one at the centre.
+    // The tip cut off: one at the center.
     const tip = snip([
       [0.2, -0.1],
       [0.2, 0.2],

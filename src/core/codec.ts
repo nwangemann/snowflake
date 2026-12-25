@@ -2,7 +2,7 @@
 //
 // Bytes: [version, n, cut count varint], then per cut a header byte (bits 0–1
 // the tool: 0 scissors, 1 stamp, 2 pattern, 3 decoration; bit 2 keep; bit 3
-// closed; bits 4–7 unused, always 0) and the tool's fields as integers on the quantising grid of
+// closed; bits 4–7 unused, always 0) and the tool's fields as integers on the quantizing grid of
 // `document.ts`:
 // - scissors: point count; the first point as two zigzag varints; then zigzag
 //   deltas;
@@ -209,7 +209,7 @@ function writeSource(w: Writer, s: CutSource): void {
 }
 
 /**
- * The codec bytes of a quantised document, with no limits: what the name and
+ * The codec bytes of a quantized document, with no limits: what the name and
  * number are hashed from, for a document of any length.
  */
 export function documentBytes(doc: FlakeDocument): Uint8Array {

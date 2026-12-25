@@ -1,5 +1,5 @@
 // The warp: the same cuts folded to another order. Every stored source is
-// bent in polar coordinates about the sheet's centre O. A point's angle is
+// bent in polar coordinates about the sheet's center O. A point's angle is
 // multiplied by ω′/ω (the new wedge angle over the old one), so what lay on
 // fold edge A or B still lies on it, and what lay a third of the way across
 // the wedge still does. Its distance from O is kept as a share of the
@@ -15,10 +15,10 @@
 // - Scissors: a segment longer than `WARP.maxSegment` is divided first, so a
 //   straight line bends smoothly instead of cutting the corner; then every
 //   point is warped. A closed path's closing segment is divided too.
-// - Stamps keep their shape and stretch. The centre is warped and the
-//   rotation gains θc·(ω′/ω − 1), θc being the centre's angle, so a stamp
+// - Stamps keep their shape and stretch. The center is warped and the
+//   rotation gains θc·(ω′/ω − 1), θc being the center's angle, so a stamp
 //   keeps its bearing to the ray from O through it.
-// - Patterns: each patch's centre is warped; the motif, the density and the
+// - Patterns: each patch's center is warped; the motif, the density and the
 //   lattice's angle stay.
 // - Sizes: on a narrower wedge a stamp and a patch shrink by ω′/ω, down to
 //   the format's smallest, so they take the same share of the wedge's width
@@ -27,7 +27,7 @@
 //
 // A point whose angle lies outside [−ω, 2ω] is turned onto the nearer end of
 // that range before it is warped: past it, the multiplied angle could wrap
-// round the centre. A point outside the wedge (a stroke's end carried over an
+// round the center. A point outside the wedge (a stroke's end carried over an
 // edge) takes the rim distance of its mirror image inside.
 //
 // A starting shape (the first cut of a sheet that began round or pointed, see
@@ -155,7 +155,7 @@ function warpSource(source: CutSource, b: Bend): CutSource {
 }
 
 /**
- * The document's cuts warped onto order `n`, quantised and checked: a document
+ * The document's cuts warped onto order `n`, quantized and checked: a document
  * ready to replay, or null when the result is not a valid document within
  * `limits` (a divided stroke can hold more points than a limit allows).
  * Warping to the document's own order returns its cuts unchanged.

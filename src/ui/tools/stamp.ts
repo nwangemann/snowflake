@@ -55,9 +55,9 @@ export interface StampDeps {
 }
 
 export interface Stamp extends Tool {
-  /** Places the armed stamp (or swaps the pending one for it) at the centre of the visible paper. */
+  /** Places the armed stamp (or swaps the pending one for it) at the center of the visible paper. */
   pick: (id: StampId) => void;
-  /** A press on a tray icon: a tap places at the centre, a drag out of the tray places where it is dropped. */
+  /** A press on a tray icon: a tap places at the center, a drag out of the tray places where it is dropped. */
   trayDown: (id: StampId, event: PointerEvent, tray: Element) => void;
 }
 
@@ -91,9 +91,9 @@ const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButt
 export function createStamp(deps: StampDeps): Stamp {
   const { port, overlay, host } = deps;
   let pending: StampPlacement | null = null;
-  /** A body drag: the pointer's last paper position and the centre before any snap. */
+  /** A body drag: the pointer's last paper position and the center before any snap. */
   let moving: { last: Vec2; raw: Vec2 } | null = null;
-  /** The fold line (index into `snapLines`) the centre is held on, and whether the rotation is held. */
+  /** The fold line (index into `snapLines`) the center is held on, and whether the rotation is held. */
   let heldLine: number | null = null;
   let heldRotation = false;
   let cleanupHandle: (() => void) | null = null;
@@ -288,7 +288,7 @@ export function createStamp(deps: StampDeps): Stamp {
     return Math.hypot(c[0] - screenPoint.x, c[1] - screenPoint.y) <= STAMPS.grabRadius;
   };
 
-  /** A body drag: the centre follows the pointer, and lands on a fold line that is close. */
+  /** A body drag: the center follows the pointer, and lands on a fold line that is close. */
   const moveBy = (drag: { last: Vec2; raw: Vec2 }, to: Vec2): void => {
     if (!pending) return;
     drag.raw = [drag.raw[0] + to[0] - drag.last[0], drag.raw[1] + to[1] - drag.last[1]];
@@ -342,7 +342,7 @@ export function createStamp(deps: StampDeps): Stamp {
     cleanupHandle = stop;
   };
 
-  /** Two fingers on a pending stamp: scale and turn it about its centre, and carry it with them. */
+  /** Two fingers on a pending stamp: scale and turn it about its center, and carry it with them. */
   const pinch = (from: FingerPair, to: FingerPair): void => {
     if (!pending) return;
     const a0 = toPaper(from[0]);

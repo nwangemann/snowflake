@@ -1,4 +1,4 @@
-// Where the confirm and discard buttons of a pending stamp or pattern go: centred under what is
+// Where the confirm and discard buttons of a pending stamp or pattern go: centered under what is
 // pending; above it when below would run into the messages at the foot of the free area; beside
 // it when neither fits; and failing all of those, inside the free area as near below as it can.
 

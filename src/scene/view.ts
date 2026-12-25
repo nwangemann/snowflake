@@ -25,7 +25,7 @@ import {
 } from './layout.ts';
 
 export interface View {
-  /** Camera centre in world (turned paper) coordinates. */
+  /** Camera center in world (turned paper) coordinates. */
   cx: number;
   cy: number;
   /** 1 shows the whole wedge fitted; larger is closer. */
@@ -65,7 +65,7 @@ export interface ViewFrame {
   insets: Insets;
   /**
    * Convex polygon (world coordinates) the focus point may not leave: the hull of
-   * the wedge outline and its bounding box's centre, which the home view looks at.
+   * the wedge outline and its bounding box's center, which the home view looks at.
    */
   hull: Vec2[];
 }
@@ -116,7 +116,7 @@ export function snowfallInsets(width: number, height: number, safe: Insets = NO_
   return unfoldBelow ? { ...bars, bottom: bars.bottom + BARS.unfoldBelow } : bars;
 }
 
-/** Where the fitted wedge is centred on screen: the middle of the area the bars leave free. */
+/** Where the fitted wedge is centered on screen: the middle of the area the bars leave free. */
 export function freeCentre(
   width: number,
   height: number,
@@ -151,7 +151,7 @@ export function wedgeBounds(plan: FoldPlan): Bounds {
 /**
  * Fits the wedge into the screen area the bars leave free, with a margin of
  * FIT_MARGIN_SHARE of the shorter screen side on every side. Returns the frame
- * and the home view (zoom 1, the wedge centred in the free area).
+ * and the home view (zoom 1, the wedge centered in the free area).
  */
 export function fitView(
   plan: FoldPlan,
@@ -177,7 +177,7 @@ export function fitView(
     insets: { ...insets },
     hull: convexHull([...plan.wedge.map((p) => turn(p, angle)), centre]),
   };
-  // The free area's centre in pixels, and how far it is from the canvas centre.
+  // The free area's center in pixels, and how far it is from the canvas center.
   const freeCx = insets.left + (width - insets.left - insets.right) / 2;
   const freeCy = insets.top + (height - insets.top - insets.bottom) / 2;
   const view: View = {
@@ -291,8 +291,8 @@ export function openArea(width: number, height: number, safe: Insets, card: Area
 
 /**
  * The 2D move that takes the reveal's framing (planned for the whole canvas) into an area:
- * a scale about the canvas centre, never above 1, by the ratio of the area's shorter side
- * to the canvas's, and the canvas centre moved onto the area's centre.
+ * a scale about the canvas center, never above 1, by the ratio of the area's shorter side
+ * to the canvas's, and the canvas center moved onto the area's center.
  */
 export function openShift(
   width: number,
@@ -382,7 +382,7 @@ export function nearestInHull(hull: readonly Vec2[], p: Vec2): Vec2 {
 
 /**
  * The world point under the middle of the screen area the bars leave free: the
- * point the clamp keeps on the paper. At the home view it is the wedge's centre.
+ * point the clamp keeps on the paper. At the home view it is the wedge's center.
  */
 function focusOf(frame: ViewFrame, view: View): Vec2 {
   const unitHome = unitPerPixel(frame, frame.home);
@@ -391,7 +391,7 @@ function focusOf(frame: ViewFrame, view: View): Vec2 {
     (frame.bounds.minX + frame.bounds.maxX) / 2,
     (frame.bounds.minY + frame.bounds.maxY) / 2,
   ];
-  // The free area's centre sits at a fixed pixel offset from the canvas centre.
+  // The free area's center sits at a fixed pixel offset from the canvas center.
   const offX = (centre[0] - frame.home.cx) / unitHome;
   const offY = (centre[1] - frame.home.cy) / unitHome;
   return [view.cx + offX * unit, view.cy + offY * unit];

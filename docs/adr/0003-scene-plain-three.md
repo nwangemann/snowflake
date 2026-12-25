@@ -13,7 +13,7 @@ The paper is cut in 2D and shown in 3D: the folded stack while cutting, and ever
 - The stage renders on demand: a change calls `invalidate()`, which draws one frame at the next animation frame. Animations keep the loop alive only while they run. Idle, nothing is drawn.
 - The WebGL canvas is transparent and sits over a 2D canvas that paints the backdrop, so the backdrop costs nothing per frame and the 3D scene holds only the paper, its shadow and the lights.
 - The paper is drawn as two instanced meshes, faces and cut-edge walls, with one instance per layer placed by the core's fold matrices. Geometry is rebuilt only when the paper changes; the fold changes only instance matrices.
-- Outlines with holes are triangulated with `earcut` (Mapbox, ISC licence, a few kilobytes).
+- Outlines with holes are triangulated with `earcut` (Mapbox, ISC license, a few kilobytes).
 - The camera's near and far planes are set from its height above the paper, so depth precision is spent on the thin stack.
 
 ## Why

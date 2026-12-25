@@ -249,7 +249,7 @@ export function unfold(plan: FoldPlan, paper: Region): Region {
       all.push(odd ? moved.toReversed() : moved);
     }
   }
-  // Close the one-grid-unit seams that rounding leaves between neighbours.
+  // Close the one-grid-unit seams that rounding leaves between neighbors.
   return offset(offset(union(all, FillRule.NonZero), 3 / GRID), -3 / GRID);
 }
 

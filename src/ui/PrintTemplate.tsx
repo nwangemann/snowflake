@@ -39,7 +39,7 @@ function usePrintTitle(name: string): void {
 /**
  * The page the browser prints while the open flake is on show, in place of the screen: the sheet
  * with its fold lines dashed and numbered in folding order, and the folded wedge at the same scale
- * with the cuts as solid lines and the waste shaded. One drawing in millimetres, sized to fit A4
+ * with the cuts as solid lines and the waste shaded. One drawing in millimeters, sized to fit A4
  * and Letter. It sits beside the app's root and shows only in print.
  */
 export const PrintTemplate = memo(function PrintTemplate({

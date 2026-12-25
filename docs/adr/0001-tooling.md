@@ -16,7 +16,7 @@ Snowflake is a browser app for phone and desktop: a 2D cutting surface and a thr
 - zustand for the one app store.
 - Vitest for unit tests of the pure core, Playwright for browser tests against the production build.
 - Husky runs `npm run check` before each commit; commitlint enforces Conventional Commits. A GitHub Actions workflow runs the same checks.
-- MIT licence.
+- MIT license.
 
 ## Consequences
 

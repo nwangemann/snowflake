@@ -2,7 +2,7 @@
 // key press does it once, on the click as any button. Held, it repeats until the press ends or the
 // action says there is nothing left, and the click that ends such a hold does nothing more.
 //
-// What a press is, and every way it ends (a release anywhere, a cancelled touch, the window losing
+// What a press is, and every way it ends (a release anywhere, a canceled touch, the window losing
 // focus, the context menu, Cmd), is `press.ts`'s business: this follows its two events.
 
 import { HOLD } from './constants.ts';

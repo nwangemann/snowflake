@@ -47,14 +47,14 @@ const sources: CutSource[] = [
 ];
 
 describe('document', () => {
-  it('quantising twice changes nothing', () => {
+  it('quantizing twice changes nothing', () => {
     for (const s of sources) {
       const once = quantise(s);
       expect(quantise(once)).toEqual(once);
     }
   });
 
-  it('quantised values sit on the stored grid', () => {
+  it('quantized values sit on the stored grid', () => {
     const q = quantise(sources[1]!);
     if (q.tool !== 'stamp') throw new Error('stamp expected');
     expect(q.placement.x * 16384).toBe(Math.round(q.placement.x * 16384));

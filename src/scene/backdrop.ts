@@ -1,6 +1,6 @@
 // The backdrop painter: the 2D canvas behind the paper. The "table" is the night ground with
 // the lamp pool; the "window" is a night gradient with far lights and slow snow. `blend`
-// cross-fades the two. Every colour inside the paper zone is held to a relative luminance of at
+// cross-fades the two. Every color inside the paper zone is held to a relative luminance of at
 // most PAPER_ZONE_MAX_LUMINANCE so the paper always reads at 12:1 or more, and the far lights
 // and the snow never enter the clear disc around the paper at all. The far lights and the snow
 // are data in the state. Some of the snow is the open flake itself, once its pictures are there
@@ -23,7 +23,7 @@ export interface BackdropState {
   lampRadius: number;
   /** Parallax yaw in radians (window mode). */
   yaw: number;
-  /** Where the paper sits on screen, in CSS pixels; defaults to the canvas centre. */
+  /** Where the paper sits on screen, in CSS pixels; defaults to the canvas center. */
   center?: { x: number; y: number };
   /** The far lights of the window, in canvas fractions. */
   lights: readonly FarLight[];
@@ -43,7 +43,7 @@ export interface BackdropState {
   paper: readonly Vec2[] | null;
 }
 
-/** A soft far light: centre as canvas fractions, radius as a share of the shorter side. */
+/** A soft far light: center as canvas fractions, radius as a share of the shorter side. */
 export interface FarLight {
   u: number;
   v: number;
@@ -235,7 +235,7 @@ export const DEFAULT_BACKDROP: BackdropState = {
   paper: null,
 };
 
-/** Highest relative luminance any backdrop colour may have inside the paper zone. */
+/** Highest relative luminance any backdrop color may have inside the paper zone. */
 export const PAPER_ZONE_MAX_LUMINANCE = 0.029;
 
 /** The grain tile: its side in pixels, and the alpha it is drawn with. */
@@ -264,7 +264,7 @@ export function over(base: string, top: string, alpha: number): string {
   return toHex(b.map((c, i) => c + (t[i]! - c) * alpha));
 }
 
-/** Darkens a colour toward black until its luminance is at most `max`. Dark colours pass through. */
+/** Darkens a color toward black until its luminance is at most `max`. Dark colors pass through. */
 export function clampLuminance(hex: string, max = PAPER_ZONE_MAX_LUMINANCE): string {
   if (luminance(hex) <= max) return hex;
   let lo = 0;
@@ -278,13 +278,13 @@ export function clampLuminance(hex: string, max = PAPER_ZONE_MAX_LUMINANCE): str
   return toHex(rgb.map((c) => Math.floor(c * lo)));
 }
 
-/** The brightest grain pixel drawn over a colour: white at the grain alpha. */
+/** The brightest grain pixel drawn over a color: white at the grain alpha. */
 export function withGrain(hex: string): string {
   return over(hex, '#FFFFFF', GRAIN.alpha);
 }
 
 /**
- * The brightest colour each mode can put inside the paper zone, grain included. Used to size the
+ * The brightest color each mode can put inside the paper zone, grain included. Used to size the
  * clamp and checked by the test.
  */
 export function paperZoneColors(mode: 'table' | 'window'): string[] {
@@ -353,7 +353,7 @@ export function lightPosition(
   const reach = clearRadius(w, h) + r + 2;
   const d = Math.hypot(x - centre.x, y - centre.y);
   if (d < reach) {
-    // Push straight out; a light on the centre goes up.
+    // Push straight out; a light on the center goes up.
     const dx = d > 1e-6 ? (x - centre.x) / d : 0;
     const dy = d > 1e-6 ? (y - centre.y) / d : -1;
     x = centre.x + dx * reach;
@@ -402,7 +402,7 @@ export function paintBackdrop(
   const centre = { x: state.center?.x ?? w / 2, y: state.center?.y ?? h / 2 };
   const blend = Math.min(1, Math.max(0, state.blend));
 
-  // Night ground. Inside the paper zone the colours are already within the clamp (see the test).
+  // Night ground. Inside the paper zone the colors are already within the clamp (see the test).
   ctx.fillStyle = colors.night;
   ctx.fillRect(0, 0, w, h);
 
@@ -532,7 +532,7 @@ function paintDrifting(
   ctx.restore();
 }
 
-/** An image centred on (x, y), `size` wide and turned by `turn`. */
+/** An image centered on (x, y), `size` wide and turned by `turn`. */
 function drawTurned(
   ctx: CanvasRenderingContext2D,
   image: CanvasImageSource,

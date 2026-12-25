@@ -8,7 +8,7 @@
 //
 // The camera keeps everything unfolded so far in frame. It starts where the cutting
 // view's home framing is, so the wedge does not change size when the controls go.
-// Its target moves with the folds, from there to the sheet's centre O, and its
+// Its target moves with the folds, from there to the sheet's center O, and its
 // height eases over the first fold from the cutting view's to one that keeps every
 // corner of every layer inside a circle REVEAL_FIT_MARGIN wider than the corners'
 // own, on the shorter side of the screen. Layers that swing up toward the camera
@@ -284,8 +284,8 @@ export interface RevealStart {
 export interface RevealPath {
   /** Where each fold's opening starts and ends, in p: folds + 1 entries from 0 to 1. */
   readonly bounds: readonly number[];
-  /** The target at each of those moments, in paper coordinates: the cutting view's centre,
-   * then the centre of the smallest circle around what lies flat once each fold is open. */
+  /** The target at each of those moments, in paper coordinates: the cutting view's center,
+   * then the center of the smallest circle around what lies flat once each fold is open. */
   readonly targets: readonly Vec2[];
   /** Camera height per unit of corner distance from the target (the fit's slope). */
   readonly slope: number;
@@ -363,7 +363,7 @@ function oneBreath(need: Float64Array): Float64Array {
 
 /**
  * Widens by the highest within `spread` samples, then averages over the same window: every
- * value averaged is at least the value at the centre, so the result never falls below it.
+ * value averaged is at least the value at the center, so the result never falls below it.
  */
 function soften(values: Float64Array, spread: number): Float64Array {
   const last = values.length - 1;
@@ -672,7 +672,7 @@ export interface FoldBackPath {
   readonly tanY: number;
 }
 
-/** The camera's centre at a moment of the fold-back. */
+/** The camera's center at a moment of the fold-back. */
 function foldBackTarget(path: Pick<FoldBackPath, 'from' | 'to'>, home: number): Vec2 {
   const { from, to } = path;
   return [from.cx + (to.cx - from.cx) * home, from.cy + (to.cy - from.cy) * home];

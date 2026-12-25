@@ -35,7 +35,7 @@ export interface Engine {
   foldPlan: (n: SymmetryOrder) => FoldPlan;
   /** The uncut wedge as paper. */
   sheetRegion: (plan: FoldPlan) => Region;
-  /** The shape a source, quantised already, takes away from the paper before it. */
+  /** The shape a source, quantized already, takes away from the paper before it. */
   removalOf: (source: CutSource, paperBefore: Region, plan: FoldPlan) => Region;
   /** Takes a shape away from the paper, cleans up and keeps one piece. */
   applyCut: (plan: FoldPlan, paper: Region, removal: Region, options?: CutOptions) => CutOutcome;

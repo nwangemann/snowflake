@@ -68,7 +68,7 @@ function toRing(p: Vec2, ring: readonly Vec2[]): number {
   return least;
 }
 
-/** The outline's points farthest from the centre: an edge treatment leaves them standing. */
+/** The outline's points farthest from the center: an edge treatment leaves them standing. */
 function tipsOf(outline: Outline): Vec2[] {
   const { segments: s, count } = outline;
   let far = 0;

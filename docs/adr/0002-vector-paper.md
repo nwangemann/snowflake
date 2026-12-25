@@ -9,9 +9,9 @@ A paper snowflake is a sheet folded into a wedge, cut, and unfolded. The app has
 
 ## Decision
 
-- The paper is one polygon with holes, in the coordinates of a single wedge of the sheet (the centre at the origin, the circumradius 1). The snowflake is that wedge drawn 2n times by the symmetries of a regular n-gon; it is never stored unfolded.
+- The paper is one polygon with holes, in the coordinates of a single wedge of the sheet (the center at the origin, the circumradius 1). The snowflake is that wedge drawn 2n times by the symmetries of a regular n-gon; it is never stored unfolded.
 - Every cut is a polygon subtracted from the paper. After a cut, the piece that is largest once unfolded stays and the rest falls. Whether a piece is joined to its mirror images is read from how it touches the wedge's two fold lines, so the unfolded sheet is never built to decide it.
-- Polygon booleans and offsets run on an integer grid (10⁶ units to the circumradius) with `clipper2-ts`, a TypeScript port of Clipper2 (Boost Software Licence).
+- Polygon booleans and offsets run on an integer grid (10⁶ units to the circumradius) with `clipper2-ts`, a TypeScript port of Clipper2 (Boost Software License).
 - The symmetry order n is a parameter everywhere. The fold is a list of accordion folds whose sector counts multiply to 2n.
 - Every layer of the folded stack is placed by rigid hinge rotations alone, about fold lines raised to the height of the stack they wrap. No layer is ever mirrored, and no solver is involved.
 

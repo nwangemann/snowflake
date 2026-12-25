@@ -1,7 +1,7 @@
 // The fold: how a sheet with n-fold mirror symmetry stacks into one wedge, and
 // where every layer is at any moment of unfolding.
 //
-// Paper space: the sheet's centre O is the origin, its circumradius is 1, a
+// Paper space: the sheet's center O is the origin, its circumradius is 1, a
 // corner lies on the +x axis. z is height above the table, in the same units.
 // The sheet is cut by 2n rays from O into 2n wedges; wedge k spans the angles
 // [k·ω, (k+1)·ω] with ω = π/n. Wedge 0 is the one that is drawn and cut.
@@ -27,7 +27,7 @@ export type SymmetryOrder = 3 | 4 | 5 | 6 | 8 | 12;
 export const OFFERED_ORDERS: readonly SymmetryOrder[] = [4, 5, 6, 8, 12];
 
 export interface FoldPlan {
-  /** Mirror lines through the centre: the snowflake has n arms. */
+  /** Mirror lines through the center: the snowflake has n arms. */
   readonly n: SymmetryOrder;
   /** Wedge angle in radians, π / n. */
   readonly omega: number;
@@ -35,7 +35,7 @@ export interface FoldPlan {
   readonly layers: number;
   /** Sectors per accordion fold, first fold first. Their product is 2n. */
   readonly accordions: readonly number[];
-  /** The cut wedge, counter-clockwise from the centre: [O, A-end, ..., B-end]. */
+  /** The cut wedge, counter-clockwise from the center: [O, A-end, ..., B-end]. */
   readonly wedge: readonly Vec2[];
   /** For each wedge k and each fold j, the sector the wedge is in when fold j is made. */
   readonly sectors: readonly (readonly number[])[];
@@ -213,7 +213,7 @@ export function foldPlan(n: SymmetryOrder): FoldPlan {
   const flipped: boolean[] = [];
   const allFolded = accordions.map(() => Math.PI);
   for (let k = 0; k < layers; k++) {
-    // Find the wedge's sector at each fold by following its centre line through
+    // Find the wedge's sector at each fold by following its center line through
     // the folds made so far. Thickness 1 makes the final z the layer index.
     const mid = (k + 0.5) * omega;
     const probe: [number, number, number] = [0.5 * Math.cos(mid), 0.5 * Math.sin(mid), 0];

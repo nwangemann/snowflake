@@ -1,4 +1,4 @@
-// Sound: every voice is synthesised with Web Audio (no files), quiet, and muted from one switch.
+// Sound: every voice is synthesized with Web Audio (no files), quiet, and muted from one switch.
 // - The voices (`VOICES`) are plain functions that schedule nodes on any `BaseAudioContext`, so
 //   an `OfflineAudioContext` can render each one for a check. All their numbers are in
 //   `VOICE`, beside them.

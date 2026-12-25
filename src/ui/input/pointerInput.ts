@@ -4,7 +4,7 @@
 // view, where there is nothing to fit, the second tap goes to the tool).
 // A finger that lands while another is on the check or the cross of what is pending does nothing.
 // The tool armed when the first pointer lands keeps the whole gesture, until every pointer
-// has lifted or the gesture is abandoned (the tool was left or cancelled).
+// has lifted or the gesture is abandoned (the tool was left or canceled).
 // It reads and writes the view through `ViewPort`, so it knows nothing of three.js.
 
 import { isHome, panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
@@ -78,7 +78,7 @@ interface Tracked {
   downX: number;
   downY: number;
   downT: number;
-  /** Path length travelled since the press. */
+  /** Path length traveled since the press. */
   travel: number;
   button: number;
   pointerType: string;

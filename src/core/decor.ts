@@ -10,8 +10,8 @@
 //
 // The contour at a depth is the edge of the voids grown by that depth, with round corners. The
 // voids are laid beside their mirror images first, so the contour crosses a fold as it would on
-// the open flake and the fold lines never appear in it. Near the centre every wedge is close to
-// every other, so the part of the voids within reach of the centre is laid in all the other
+// the open flake and the fold lines never appear in it. Near the center every wedge is close to
+// every other, so the part of the voids within reach of the center is laid in all the other
 // wedges too.
 //
 // Everything is a pure function of the plan, the paper, what was asked for and the numbers in
@@ -34,7 +34,7 @@
 //
 // What else shapes the holes, and so is format too:
 // - Rounding. A contour's points are whole grid units (`GRID`). A size worked out from an amount,
-//   a unit's centre and a slit's two ends are rounded to `DECOR.grid` steps a paper unit (the
+//   a unit's center and a slit's two ends are rounded to `DECOR.grid` steps a paper unit (the
 //   document's length grid) before anything is built from them. A value half way between two
 //   steps, or within `DECOR.tie` of half way, goes up: many places are half way by plain
 //   arithmetic (a dot of the honeycomb at six points stands on a whole number of quarter steps),
@@ -46,7 +46,7 @@
 // - Counts. A row's count is the whole number of pitches in the contour's length, both in whole
 //   `DECOR.grid` steps; the units then stand evenly, at the pitch or wider, never crowded.
 // - Anchors and order. A contour that closes inside the wedge starts at its point farthest from
-//   the centre (the larger x, then the larger y, between equals) and runs counter-clockwise; one
+//   the center (the larger x, then the larger y, between equals) and runs counter-clockwise; one
 //   that runs from fold to fold starts at its end with the smaller x (then y). Contours are taken
 //   in the order of those first points. A closed row has a unit on its first point; a row from
 //   fold to fold has half a gap at each end, so a whole gap lies on the fold. A row of bites out
@@ -58,7 +58,7 @@
 //   first, to the first place where enough of its beads fit; across the wedge it holds a whole
 //   number of pitches with half a gap at each fold. A ray's dots stand a spacing apart from the
 //   center out, on both fold lines together or on neither.
-// - A fill's lattice. Rows run square to fold B, a row gap apart from the centre out, each from
+// - A fill's lattice. Rows run square to fold B, a row gap apart from the center out, each from
 //   fold B to fold A. Row k holds a whole number of half steps, the nearest to its length, and
 //   its dots stand every second half step: from fold B itself when k is even, from half a step
 //   off it when k is odd. So both fold lines are mirror lines of the lattice at every number of
@@ -87,7 +87,7 @@
 //   threes: a row of three or more holds a whole number of threes, the large one first in a
 //   closed row and second from each fold in a row from fold to fold, so the threes run on
 //   across a fold. Leaves stand to the edge's side and away from it in turn.
-// - The voids are grown one at a time and joined afterwards (`grown`), for every contour and every
+// - The voids are grown one at a time and joined afterward (`grown`), for every contour and every
 //   keep-out alike; a mirror image holds only the voids within reach of its fold line and
 //   `DECOR.row.beside`.
 // - A row of a stamp takes its unit from the stamp's own outline (`stamps.ts`), first rounded to
@@ -145,15 +145,15 @@ export type Curve = readonly [number, number];
 export interface DecorNumbers {
   /** How far a round corner of a contour may stray from a true arc. */
   readonly arc: number;
-  /** How far from the centre the wedge's surroundings are taken: beyond any sheet. */
+  /** How far from the center the wedge's surroundings are taken: beyond any sheet. */
   readonly reach: number;
-  /** A void with a point farther than this from the centre is the outside. */
+  /** A void with a point farther than this from the center is the outside. */
   readonly beyond: number;
-  /** The centre's reach is widened by this share, so nothing at its edge is missed. */
+  /** The center's reach is widened by this share, so nothing at its edge is missed. */
   readonly centreSlack: number;
-  /** Sides of the many-sided disc the voids near the centre are gathered with. */
+  /** Sides of the many-sided disc the voids near the center are gathered with. */
   readonly centreSides: number;
-  /** A wedge and its two mirror images: with more layers than this, the centre needs the rest. */
+  /** A wedge and its two mirror images: with more layers than this, the center needs the rest. */
   readonly beside: number;
   /** A stretch of contour shorter than this is dropped. */
   readonly shortest: number;
@@ -199,7 +199,7 @@ export interface DecorNumbers {
     readonly sides: number;
     /** Rim left standing between two bites. */
     readonly land: Curve;
-    /** The bites are centred on the contour this far inside the rim. */
+    /** The bites are centered on the contour this far inside the rim. */
     readonly skin: number;
     /**
      * Where the paper holds the lesser part of the circle about a bite, the chord between the
@@ -207,7 +207,7 @@ export interface DecorNumbers {
      */
     readonly chord: number;
     /**
-     * When the middle of the two crossings is nearer the bite's centre than this many grid units,
+     * When the middle of the two crossings is nearer the bite's center than this many grid units,
      * the crossings face each other and the paper has half the circle.
      */
     readonly facing: number;
@@ -345,7 +345,7 @@ export interface DecorNumbers {
   /** Graded fill: dots on a lattice, small beside the edges and full in the open. */
   readonly graded: {
     readonly sides: number;
-    /** From a dot to its nearest neighbours. */
+    /** From a dot to its nearest neighbors. */
     readonly spacing: Curve;
     /**
      * Each lattice as shares of the spacing: from one row to the next, and from dot to dot along
@@ -353,7 +353,7 @@ export interface DecorNumbers {
      * seen corner on.
      */
     readonly lattices: Record<FillLattice, readonly [number, number]>;
-    /** No row farther than this from the centre: beyond any sheet. */
+    /** No row farther than this from the center: beyond any sheet. */
     readonly rows: number;
     /** A dot's full radius. */
     readonly radius: Curve;
@@ -726,7 +726,7 @@ function copyTo(plan: FoldPlan, region: Region, k: number, numbers: DecorNumbers
   });
 }
 
-/** True when some edge of the region comes within `radius` (grid units) of the centre. */
+/** True when some edge of the region comes within `radius` (grid units) of the center. */
 function nearCentre(region: Region, radius: number): boolean {
   const r2 = radius * radius;
   for (const ring of region) {
@@ -773,8 +773,8 @@ function around(
     ...copyTo(plan, byB, 1, numbers),
     ...copyTo(plan, byA, plan.layers - 1, numbers),
   ];
-  // A point of a wedge two or more away is no nearer than its distance from the centre times
-  // sin ω, so only what lies inside depth / sin ω of the centre can reach this wedge.
+  // A point of a wedge two or more away is no nearer than its distance from the center times
+  // sin ω, so only what lies inside depth / sin ω of the center can reach this wedge.
   const radius = (depth / foldOf(plan, numbers).sin) * (1 + numbers.centreSlack) * GRID;
   if (plan.layers > numbers.beside && nearCentre(voids, radius)) {
     const sides = numbers.centreSides;
@@ -795,7 +795,7 @@ function around(
  * the result will be asked about, when that is farther than the depth.
  *
  * It is worked out a void at a time: each ring is grown alone and the grown rings are joined in
- * one call afterwards, and a void too far from a fold to be met from its mirror image is left
+ * one call afterward, and a void too far from a fold to be met from its mirror image is left
  * out of that image. Growing many windows in one call costs the library every crossing of every
  * raw outline with every other: seconds on a paper that wears rows of a many-pointed stamp. A
  * void with a hole in it cannot be grown ring by ring, so then they are all grown together. How
@@ -1136,7 +1136,7 @@ function cutOut(line: Line, from: number, to: number, numbers: DecorNumbers): Ri
   return out;
 }
 
-/** A many-sided disc on the grid, counter-clockwise. The centre and radius are in paper units. */
+/** A many-sided disc on the grid, counter-clockwise. The center and radius are in paper units. */
 function roundHole(x: number, y: number, r: number, sides: number, numbers: DecorNumbers): Ring {
   return Array.from({ length: sides }, (_, i) => {
     const [c, s] = turn(i, sides, numbers);
@@ -1418,7 +1418,7 @@ function beads(job: Job, where: Where, depth: number, amount: number): Row {
   const { numbers } = job;
   const { sides } = numbers.beads;
   const { r, pitch } = beadSize(amount, numbers);
-  // Where a bead's centre may not sit: nearer than its radius and a bridge to any true edge.
+  // Where a bead's center may not sit: nearer than its radius and a bridge to any true edge.
   const guard = grownOf(job.edges, 'all', r + numbers.bridge, numbers);
   const taken: Unit[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
@@ -1515,12 +1515,12 @@ function echo(job: Job, where: Where, depth: number, amount: number): Row {
 }
 
 /**
- * Scallops at one radius: half-round bites centred on the rim. A row from fold to fold has a bite
+ * Scallops at one radius: half-round bites centered on the rim. A row from fold to fold has a bite
  * on each fold, so the rim's corner there is bitten off and never left as a sliver between two
  * bites; where that bite is refused, the nearest ones stand a whole pitch away. A bite is cut only where the rim
  * is one plain run of edge within its reach, with paper behind it: clear of every window, no
  * other stretch of rim within a bridge of it, not on the tip of a point, and a bridge clear of
- * every bite in every wedge, its own mirror images among them, but its two neighbours in the row.
+ * every bite in every wedge, its own mirror images among them, but its two neighbors in the row.
  */
 function bites(job: Job, r: number, amount: number): Row {
   const { plan, numbers } = job;
@@ -2308,7 +2308,7 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
     widest = Math.max(widest, open);
     spots.push({ x, y, open, a, b });
   };
-  // The centre is on both folds.
+  // The center is on both folds.
   spot(0, 0, true, true);
   // A row's length from fold B to fold A, in half steps along it, is this for every row gap.
   const halves = (2 * rowShare * job.fold.tan) / alongShare;
@@ -2336,7 +2336,7 @@ function graded(job: Job, amount: number, lattice: FillLattice): Row {
     if (at.open < r + numbers.bridge) continue;
     const clearA = at.a || at.y >= r + numbers.bridge / 2;
     const clearB = at.b || fromFoldB(job, at.x, at.y) >= r + numbers.bridge / 2;
-    // A dot on one fold line stands clear of the other; the one at the centre is on both.
+    // A dot on one fold line stands clear of the other; the one at the center is on both.
     if (!clearA || !clearB) continue;
     const unit = unitOf([at.x, at.y], r);
     if (!apart(taken, unit, numbers.bridge)) continue;

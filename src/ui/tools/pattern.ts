@@ -1,6 +1,6 @@
 // The patterns: drop round or square patches on the paper and fill them with a lattice of
 // holes. A tap drops a patch of the default size; a drag from empty paper sizes one from its
-// centre; a drag inside a patch moves it and a drag from its edge resizes it. Any number of
+// center; a drag inside a patch moves it and a drag from its edge resizes it. Any number of
 // patches stay pending, drawn as the holes `patternRegion` would cut (recomputed at most once per
 // frame) with dashed amber outlines. Confirming (the check button, Enter, another tool, Unfold)
 // is one cut; a patch that makes no holes shakes and is dropped. Esc and the cross discard all.
@@ -53,12 +53,12 @@ export interface PatternDeps {
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
-/** The patch size from a pointer's distance to the centre, kept inside the limits. */
+/** The patch size from a pointer's distance to the center, kept inside the limits. */
 export function clampSize(size: number): number {
   return clamp(size, PATTERN.minPatch, PATTERN.maxPatch);
 }
 
-/** How far a point is from a patch's centre, in the patch's own measure (circle or square). */
+/** How far a point is from a patch's center, in the patch's own measure (circle or square). */
 export function reachOf(patch: Patch, at: Vec2): number {
   const dx = at[0] - patch.x;
   const dy = at[1] - patch.y;

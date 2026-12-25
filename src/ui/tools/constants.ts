@@ -10,7 +10,7 @@ export const SCISSORS = {
   raw: { width: 1, opacity: 0.35 },
   /** The fitted path: the amber line that shows what will be cut. */
   fitted: { width: 2 },
-  /** The pieces that would fall: an amber fill plus a hatch, so colour is not the only signal. */
+  /** The pieces that would fall: an amber fill plus a hatch, so color is not the only signal. */
   fallen: { opacity: 0.3, hatchOpacity: 0.2, hatchGap: 6, hatchAngle: 45, hatchWidth: 1 },
   /** A stroke that cuts nothing: shakes sideways this far, this many times, and fades. */
   shake: { distance: 6, times: 2, ms: 240 },
@@ -27,7 +27,7 @@ export const STAMPS = {
   outline: { width: 1.5 },
   /** A stamp that is off the paper shakes sideways this far, this many times. */
   shake: { distance: 6, times: 2, ms: 240 },
-  /** A press this close to the stamp's centre grabs it, however small it is. */
+  /** A press this close to the stamp's center grabs it, however small it is. */
   grabRadius: 22,
   /**
    * The confirm and discard buttons sit `gap` below the stamp (above it when below would reach the
@@ -35,7 +35,7 @@ export const STAMPS = {
    * and at least `edge` px inside the screen.
    */
   actions: { gap: 8, size: 44, between: 8, edge: 4, dock: 60 },
-  /** Where a stamp may be put, in paper units from the centre: keeps it from being lost. */
+  /** Where a stamp may be put, in paper units from the center: keeps it from being lost. */
   reach: 1.5,
   /** `[` and `]` turn a pending stamp by this many degrees. */
   rotateKeyDeg: 5,
@@ -46,7 +46,7 @@ export const STAMPS = {
    * middle would have it, clear of the top handle's.
    */
   handle: { disc: 14, hit: 44, box: 88, stalk: 28, reach: 16 },
-  /** Soft snaps: rotation to multiples of `rotateStepDeg` within `rotateWithinDeg`, the centre to a
+  /** Soft snaps: rotation to multiples of `rotateStepDeg` within `rotateWithinDeg`, the center to a
    * fold edge or the bisector within `linePx`; a snap lets go once the pointer is `releasePx` further. */
   snap: { rotateStepDeg: 15, rotateWithinDeg: 4, linePx: 8, releasePx: 6 },
   /** The dashed amber guide that shows a snap. */
@@ -75,7 +75,7 @@ export const PATTERNS = {
   shake: STAMPS.shake,
   /** A press this close to a patch's edge resizes it; inside the patch it moves it. */
   edgeGrabPx: 14,
-  /** Where a patch may be put, in paper units from the centre. */
+  /** Where a patch may be put, in paper units from the center. */
   reach: 1.5,
   /** Corners of the polygon drawn for a circular patch. */
   circleSegments: 56,
@@ -273,7 +273,7 @@ export const IDLE_CUE = {
 
 /**
  * The loupe: while a finger drags a tool, a `diameter` px circle shows the area under the
- * finger at `scale` times the view, centred `offset` px above the finger, or below it when the
+ * finger at `scale` times the view, centered `offset` px above the finger, or below it when the
  * finger is within `flipWithin` px of the top. It stays `margin` px inside every edge: just
  * below `flipWithin` it comes a little nearer the finger rather than leave the top.
  */

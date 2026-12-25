@@ -71,7 +71,7 @@ export interface Aim {
   target: Vec2;
   /** True when the target was snapped onto the bisector. */
   snapped: boolean;
-  /** The distance from the target to the nearest outline: what a cut centred there may fill. */
+  /** The distance from the target to the nearest outline: what a cut centered there may fill. */
   room: number;
   /** The nearest point of the sheet's own edges, and of the fold edges alone, if any is left. */
   edge: Anchor | null;
@@ -184,7 +184,7 @@ function stampSurprise(
   };
 }
 
-/** A stamp centred on the target, pointing along the ray from the centre to it. */
+/** A stamp centered on the target, pointing along the ray from the center to it. */
 function interiorCandidate(aim: Aim, random: Random): Candidate | null {
   const sized = sizedStamp(aim, aim.room, 1, random);
   if (!sized) return null;
@@ -211,7 +211,7 @@ const rimDone = (style: Style): boolean => style.rimCuts >= SURPRISE.rimCuts;
 const hangOn = (aim: Aim): Anchor | null =>
   aim.stage.adorning || rimDone(aim.style) ? aim.fold : aim.edge;
 
-/** A stamp centred on the point of the sheet's own edge (a fold edge or the rim) nearest the target. */
+/** A stamp centered on the point of the sheet's own edge (a fold edge or the rim) nearest the target. */
 function edgeCandidate(aim: Aim, random: Random): Candidate | null {
   // Half of it hangs off the paper, so its room is what lies beyond the edge it sits on.
   const anchor = hangOn(aim);
@@ -331,7 +331,7 @@ const patchRoom = (aim: Aim): number => aim.room - SURPRISE.guards.bridge;
 const patchFits = (aim: Aim): boolean =>
   densestWith(aim.style.palette.motif) !== null && patchRoom(aim) >= aim.stage.patch[0];
 
-/** A round patch of the sheet's motif centred on the target, its radius within the room there. */
+/** A round patch of the sheet's motif centered on the target, its radius within the room there. */
 function patternCandidate(aim: Aim, random: Random): Candidate | null {
   const most = densestWith(aim.style.palette.motif);
   if (most === null || !patchFits(aim)) return null;
@@ -361,7 +361,7 @@ function patternCandidate(aim: Aim, random: Random): Candidate | null {
 
 /**
  * The places where one of the sheet's latest stamps could be cut again beside itself: a step on
- * round the centre either way (unfolded, a ring of them) and a step in or out along its ray.
+ * round the center either way (unfolded, a ring of them) and a step in or out along its ray.
  * A place counts when it is on the paper with a bridge to spare all round, and the stamp takes
  * a share of the sheet inside `range`.
  */
@@ -381,7 +381,7 @@ export function rowSpots(
     const step = rowStep(from.stamp, from.size);
     const radius = hypot(from.x, from.y);
     const angle = Math.atan2(from.y, from.x);
-    // A chord of `step` at this radius; too near the centre there is no such turn.
+    // A chord of `step` at this radius; too near the center there is no such turn.
     const turn = step < radius * 2 ? 2 * Math.asin(step / (radius * 2)) : null;
     const places: [number, number, number][] = [
       [radius + step, angle, 0],

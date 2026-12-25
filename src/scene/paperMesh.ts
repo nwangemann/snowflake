@@ -5,13 +5,13 @@
 // z = 0 with normals +z) and the walls (a thin quad on every cut edge, facing
 // out of the paper, so cut edges have thickness). Ring edges that lie on the
 // fold edges A and B are hinges, where the paper carries on into the mirrored
-// neighbour, so they get no wall. Each is drawn by an
+// neighbor, so they get no wall. Each is drawn by an
 // InstancedMesh with one instance per layer, placed by `layerMatrix`; changing
 // the fold only rewrites the instance matrices.
 //
-// The paper is a matte sheet with a fibre bump: a generated, tiling height map of
-// soft cloudy noise and short fibres, mipmapped so it does not shimmer as the flake
-// turns. Its uv is the wedge's own xy, so every layer shows the same fibre at the
+// The paper is a matte sheet with a fiber bump: a generated, tiling height map of
+// soft cloudy noise and short fibers, mipmapped so it does not shimmer as the flake
+// turns. Its uv is the wedge's own xy, so every layer shows the same fiber at the
 // same point of the wedge: the open flake's back view (an upright mirror line) is
 // the same picture as its front. Paper is a fraction of a pixel thick on screen,
 // so the walls' far edges are pushed out across the screen by EDGE.widthPx: every
@@ -142,7 +142,7 @@ export function onFoldEdge(p: Vec2, q: Vec2, omega: number): boolean {
  * so the paper is always on an edge's left and outward is its right. Each corner
  * also carries `spread`, the mean of the outward normals of the two ring edges that
  * meet there (its own normal beside a hinge): the direction the edge band is pushed,
- * so neighbouring walls, and mirrored walls across a fold, stay joined at their corners.
+ * so neighboring walls, and mirrored walls across a fold, stay joined at their corners.
  */
 export function wallGeometry(region: Region, omega: number): BufferGeometry {
   const h = PAPER_MATERIAL.wallHalfHeight * THICKNESS;
@@ -160,7 +160,7 @@ export function wallGeometry(region: Region, omega: number): BufferGeometry {
     });
     const hinge = ring.map((p, i) => onFoldEdge(p, ring[(i + 1) % count]!, omega));
     // The band's direction where edge i meets edge k: the mean of their normals, or edge i's
-    // own normal when k is a hinge (its mirrored neighbour carries on across the fold).
+    // own normal when k is a hinge (its mirrored neighbor carries on across the fold).
     const join = (i: number, k: number): Vec2 => {
       const n = out[i]!;
       if (hinge[k]) return n;
@@ -194,7 +194,7 @@ export function wallGeometry(region: Region, omega: number): BufferGeometry {
   return geometry;
 }
 
-/** A small seeded generator (mulberry32), so the fibre is the same on every visit. */
+/** A small seeded generator (mulberry32), so the fiber is the same on every visit. */
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -234,8 +234,8 @@ function valueNoise(size: number, cell: number, random: () => number): Float32Ar
 }
 
 /**
- * The fibre height map: octaves of smooth noise (the cloudy formation of paper) and short
- * soft fibres at random angles, wrapped so the texture tiles, scaled to the full byte range.
+ * The fiber height map: octaves of smooth noise (the cloudy formation of paper) and short
+ * soft fibers at random angles, wrapped so the texture tiles, scaled to the full byte range.
  */
 export function fibreHeights(): Uint8Array {
   const size = FIBRE.size;
@@ -254,7 +254,7 @@ export function fibreHeights(): Uint8Array {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     for (let s = 0; s <= length; s += 0.5) {
-      // Each fibre is strongest in its middle and fades toward its ends.
+      // Each fiber is strongest in its middle and fades toward its ends.
       const along = 1 - Math.abs((2 * s) / length - 1);
       const x = Math.round(x0 + dx * s);
       const y = Math.round(y0 + dy * s);
@@ -273,7 +273,7 @@ export function fibreHeights(): Uint8Array {
   return data;
 }
 
-/** The fibre bump map: tiling, `FIBRE.repeat` times per paper unit, mipmapped. */
+/** The fiber bump map: tiling, `FIBRE.repeat` times per paper unit, mipmapped. */
 function fibreTexture(): DataTexture {
   const texture = new DataTexture(fibreHeights(), FIBRE.size, FIBRE.size, RedFormat);
   texture.wrapS = RepeatWrapping;
@@ -335,7 +335,7 @@ const keepDepth = (): void => {};
 
 /**
  * The paper's two instanced meshes and their materials; geometry is swapped per paper. A mesh
- * made with a `tint` is that colour instead of the paper's (the twin). `borrow` lets one mesh
+ * made with a `tint` is that color instead of the paper's (the twin). `borrow` lets one mesh
  * draw another's paper without building it a second time.
  */
 export class PaperMesh {

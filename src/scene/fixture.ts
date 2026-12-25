@@ -11,17 +11,17 @@ import { foldPlan, type FoldPlan, type SymmetryOrder, type Vec2 } from '../core/
 const FIXTURE = {
   /** A V notch into the middle of the rim: half-width and depth as shares of the rim's length, overshoot outside it. */
   rimNotch: { halfWidth: 0.18, depth: 0.35, overshoot: 0.05 },
-  /** A round notch on fold edge A (unfolds into a ring of holes): centre, radius, and the width it shrinks under. */
+  /** A round notch on fold edge A (unfolds into a ring of holes): center, radius, and the width it shrinks under. */
   foldNotch: { at: 0.42, radius: 0.05, sides: 32, fullWidth: 0.15 },
   /** A straight scissors line clipping the wedge's outer corner on edge A, from below the edge to past the rim. */
   cornerClip: { start: [0.84, -0.02], end: [1.05, 0.09] },
-  /** Two stamps on the bisector: radius from the centre, size as a share of the wedge's width there, at most maxSize. */
+  /** Two stamps on the bisector: radius from the center, size as a share of the wedge's width there, at most maxSize. */
   stampMaxSize: 0.24,
   stamps: [
     { stamp: 'star6', at: 0.62, size: 0.75, rotation: 0.3 },
     { stamp: 'heart', at: 0.3, size: 0.8, rotation: 0 },
   ],
-  /** A round patch of dots off the bisector, towards edge B. */
+  /** A round patch of dots off the bisector, toward edge B. */
   pattern: { at: 0.47, toward: 0.68, size: 0.45, density: 0.5 },
 } as const;
 

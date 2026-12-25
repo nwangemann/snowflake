@@ -104,7 +104,7 @@ function carriesOn(placement: StampPlacement, earlier: readonly StampPlacement[]
   );
 }
 
-/** How far a point lies from the sheet's rim, along its ray from the centre. */
+/** How far a point lies from the sheet's rim, along its ray from the center. */
 function offRim(plan: FoldPlan, shape: StartingShape, at: Vec2): number {
   const angle = Math.min(plan.omega, Math.max(0, Math.atan2(at[1], at[0])));
   return Math.abs(hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
@@ -225,7 +225,7 @@ export function styleOf(
 /** What the guards compare a paper with: the sheet it started as. */
 export interface Sheet {
   area: number;
-  /** The farthest point from the centre. */
+  /** The farthest point from the center. */
   reach: number;
   /** The length of its rim. */
   rim: number;

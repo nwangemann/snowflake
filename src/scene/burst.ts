@@ -1,5 +1,5 @@
 // The snow burst: when the reveal passes its `burst` cue, BURST.count small copies of the flake
-// leave from behind the lifted flake, straight out from its centre, and fade. They are one `Points`
+// leave from behind the lifted flake, straight out from its center, and fade. They are one `Points`
 // object (one draw call) whose sprites are placed once, as a direction, a start radius, a speed,
 // a size, an opacity and a turn each; the vertex shader moves and fades them from one uniform, the
 // burst's age. Their picture is set ahead of the burst (`setPicture`); without one they are soft
@@ -165,7 +165,7 @@ export class Burst {
   }
 
   /**
-   * Starts a burst behind a flake whose paper reaches `reach` units from its centre (the start
+   * Starts a burst behind a flake whose paper reaches `reach` units from its center (the start
    * radii are shares of it), as if it had left `age` seconds ago. Its clock starts at the next
    * `step`.
    */

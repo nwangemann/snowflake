@@ -4,7 +4,7 @@
 - Components PascalCase, modules camelCase, named exports.
 - `src/core` stays free of React, three and DOM imports.
 - The scene renders on demand and allocates nothing per frame: reuse vectors and objects.
-- Numbers that size, time, colour or threshold anything live in `src/core/constants.ts`, `src/design/tokens.ts` or `src/scene/layout.ts`.
+- Numbers that size, time, color or threshold anything live in `src/core/constants.ts`, `src/design/tokens.ts` or `src/scene/layout.ts`.
 - Geometry never compares floats with `===`: it uses the tolerances in `src/core/constants.ts`.
 - `src/core` measures a length with `hypot` from `src/core/geom/vec.ts`, never `Math.hypot`: browser engines disagree in its last digit, and a square root of a sum of squares is the same in all of them. A test fails on any call.
 - Every dependency is listed in `docs/dependencies.md` (`npm run docs:check` enforces this).

@@ -19,7 +19,7 @@ export const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
 /** Larger or smaller. */
 export const SCALES: Readonly<Record<string, 1 | -1>> = { '+': 1, '=': 1, '-': -1, _: -1 };
 
-/** The centre of the visible paper: the middle of the free area if that is on the paper, else the wedge's middle. */
+/** The center of the visible paper: the middle of the free area if that is on the paper, else the wedge's middle. */
 export function visibleCentre(port: OverlayPort, h: History): Vec2 {
   const frame = port.getFrame();
   const view = port.getView();

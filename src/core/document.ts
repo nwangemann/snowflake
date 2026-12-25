@@ -2,13 +2,13 @@
 // sources (what the user did) rather than as paper. Replaying the sources from
 // the uncut sheet gives the same paper every time, on every device.
 //
-// Sources are quantised when they are created: coordinates and sizes to
+// Sources are quantized when they are created: coordinates and sizes to
 // 1/16384, angles to 1/4096 of a turn, stretch and density to 1/256. A
-// removal is always computed from the quantised source, so a document, its
+// removal is always computed from the quantized source, so a document, its
 // saved copy and its share link all replay to the identical paper.
 //
 // A document read from outside (the saved work, a share link) goes through
-// `validateDocument` first, which checks every field and returns it quantised.
+// `validateDocument` first, which checks every field and returns it quantized.
 // Patch and stamp sizes, stamp stretch and a decoration's depth and patches
 // must lie within `FORMAT_LIMITS`, the format's own table of plain numbers and
 // never the tools' ranges, whatever other limits apply.
@@ -47,7 +47,7 @@ export interface FlakeDocument {
   cuts: CutSource[];
 }
 
-/** Steps per unit of the quantised values: the codec stores these integers. */
+/** Steps per unit of the quantized values: the codec stores these integers. */
 export const QUANT = {
   /** Coordinates and sizes, in steps per paper unit. */
   length: 16384,
@@ -59,7 +59,7 @@ export const QUANT = {
 
 const TAU = Math.PI * 2;
 
-/** `+ 0` turns -0 into 0, so a quantised value always compares equal to itself. */
+/** `+ 0` turns -0 into 0, so a quantized value always compares equal to itself. */
 const snap = (v: number, steps: number): number => Math.round(v * steps) / steps + 0;
 const length = (v: number): number => snap(v, QUANT.length);
 const ratio = (v: number): number => snap(v, QUANT.ratio);
@@ -84,7 +84,7 @@ const quantisePattern = (s: PatternSpec): PatternSpec => ({
   patches: s.patches.map(quantisePatch),
 });
 
-/** Round a source to the grid the share link stores. Quantising twice changes nothing. */
+/** Round a source to the grid the share link stores. Quantizing twice changes nothing. */
 export function quantise(source: CutSource): CutSource {
   switch (source.tool) {
     case 'scissors':
@@ -133,7 +133,7 @@ export function quantise(source: CutSource): CutSource {
 }
 
 /**
- * The shape a source takes away from `paperBefore`, computed from the quantised source. A
+ * The shape a source takes away from `paperBefore`, computed from the quantized source. A
  * pattern and a decoration are worked out from the paper; a decoration needs the fold as well.
  * It uses the engine of a new sheet. A caller that works on an open document must be given that
  * document's engine before there is a second one (ADR 0009).
@@ -200,7 +200,7 @@ export interface DocumentLimits {
   points: number;
   /** Patches in one pattern. */
   patches: number;
-  /** Largest magnitude of a quantised integer (a length or a stretch in steps). */
+  /** Largest magnitude of a quantized integer (a length or a stretch in steps). */
   steps: number;
   /** Decorations in the document. */
   decorations: number;
@@ -304,11 +304,11 @@ type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null;
 const isKeep = (v: unknown): v is 0 | 1 => v === 0 || v === 1;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-/** A length (or stretch) whose quantised step count stays within the limit. */
+/** A length (or stretch) whose quantized step count stays within the limit. */
 const inSteps = (v: unknown, steps: number, limits: DocumentLimits): v is number =>
   finite(v) && Math.abs(Math.round(v * steps)) <= limits.steps;
 
-/** A value whose quantised step count lies within `range` (both ends included). */
+/** A value whose quantized step count lies within `range` (both ends included). */
 const inRange = (v: unknown, steps: number, range: readonly [number, number]): v is number => {
   if (!finite(v)) return false;
   const q = Math.round(v * steps);
@@ -404,7 +404,7 @@ function isSource(v: unknown, limits: DocumentLimits): boolean {
 
 /**
  * Checks a list of cut sources read from outside (storage, a link) and returns
- * it quantised, or null when anything is missing, of the wrong kind or past the
+ * it quantized, or null when anything is missing, of the wrong kind or past the
  * limits. Only the fields a source has are kept.
  */
 export function validateCuts(
@@ -425,7 +425,7 @@ export function validateCuts(
 
 /**
  * Checks a document read from outside (storage, a link) and returns it
- * quantised, or null when it is malformed, past the limits or of a version there
+ * quantized, or null when it is malformed, past the limits or of a version there
  * is no engine for. A document that passes replays without reading anything it
  * does not have.
  */

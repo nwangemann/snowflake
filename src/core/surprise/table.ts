@@ -45,7 +45,7 @@ export const SURPRISE = {
   fullMs: 14,
   /** What a candidate's score is made of (the weights sum to 1). */
   score: { room: 0.4, novelty: 0.3, balance: 0.3 },
-  /** Balance: the cut edges' lengths in this many bands from centre to rim, walked in steps. */
+  /** Balance: the cut edges' lengths in this many bands from center to rim, walked in steps. */
   bands: 3,
   bandStep: 0.02,
   /**
@@ -66,7 +66,7 @@ export const SURPRISE = {
     resize: 1.25,
     /** A candidate's novelty is scaled by this for the stamp used last, and for a like size. */
     repeat: 0.5,
-    /** A stamp centred this close to a fold edge or the rim was hung on it. */
+    /** A stamp centered this close to a fold edge or the rim was hung on it. */
     onEdge: 1e-3,
     /** The seed the palette's hash of the sheet's first cut starts from. */
     seed: 0x811c9dc5,
@@ -130,7 +130,7 @@ export const SURPRISE = {
     borderDepth: [0.04, 0.065],
     haloDepth: [0.03, 0.045],
     /**
-     * The edge treatment used. A tooth of Pinking or a knob of Picots meets its neighbour on one
+     * The edge treatment used. A tooth of Pinking or a knob of Picots meets its neighbor on one
      * point, where no bridge lies, so neither can pass the guards; Scallops nearly always take
      * more than an adorning cut may, or bite the farthest tip off.
      */
@@ -154,7 +154,7 @@ export const SURPRISE = {
     floor: 0.5,
     /** A cut that leaves less paper than `from` is a finishing touch: it takes this share. */
     finishing: { from: 0.6, share: [0.01, 0.025] },
-    /** The farthest paper point from the centre, as a share of the sheet's. */
+    /** The farthest paper point from the center, as a share of the sheet's. */
     reach: 0.9,
     /** The share of the sheet's rim length that is still paper. */
     rim: 0.35,
@@ -187,7 +187,7 @@ export const SURPRISE = {
     onSheet: 2e-4,
     /** The share of the on-paper points, calmest first, a target is drawn from. */
     calmShare: 1 / 3,
-    /** Room is scaled by this at a recent cut's centre, back to 1 this far from it. */
+    /** Room is scaled by this at a recent cut's center, back to 1 this far from it. */
     recentFloor: 0.4,
     recentReach: 0.25,
   },

@@ -59,7 +59,7 @@ describe('view', () => {
           expect(y).toBeGreaterThanOrEqual(insets.top + margin);
           expect(y).toBeLessThanOrEqual(h - insets.bottom - margin);
         }
-        // The centre O is the lowest point on screen.
+        // The center O is the lowest point on screen.
         const oy = points[0]![1];
         for (const [, y] of points.slice(1)) expect(oy).toBeGreaterThan(y);
       }

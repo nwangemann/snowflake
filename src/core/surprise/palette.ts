@@ -22,7 +22,7 @@ export interface Palette {
 const reaches = new Map<StampId, number>();
 const areas = new Map<StampId, number>();
 
-/** The farthest point of a stamp's unit outline from its centre. */
+/** The farthest point of a stamp's unit outline from its center. */
 export function unitReach(id: StampId): number {
   let far = reaches.get(id);
   if (far !== undefined) return far;

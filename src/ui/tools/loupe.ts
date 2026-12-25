@@ -4,7 +4,7 @@
 // a mouse or pen never shows it.
 // The paper's outline is kept on the overlay as an unrendered path in screen pixels, in step
 // with the paper and the view; the lens draws it with an SVG `<use>`, scaled about the finger
-// inside a clip circle, as a flat paper-coloured shape. The tools report the finger and the line
+// inside a clip circle, as a flat paper-colored shape. The tools report the finger and the line
 // through `Tool.focus`; the lens reads it once per animation frame after a touch event. A stamp's
 // outline is filled as the hole it would make. While the lens shows, the root element carries
 // `data-loupe`, so the stamp's handle discs and buttons (DOM, above the overlay) step aside.

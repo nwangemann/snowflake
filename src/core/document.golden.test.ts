@@ -3,7 +3,7 @@
 // A failure here means a snowflake someone has saved, or a link someone has sent, would open
 // as a different paper or under a different name. Stop and find the cause: a number in a core
 // table (a stamp outline, a pattern's spacing or bridge, the kerf, the clean-up widths, a
-// starting shape), the cutting or naming algorithm, the quantising grid, or the clipping
+// starting shape), the cutting or naming algorithm, the quantizing grid, or the clipping
 // library. Do not update the table to make the test pass. The numbers change only when moving
 // every existing snowflake is the intent, and then the old ones need a way to stay as they were.
 

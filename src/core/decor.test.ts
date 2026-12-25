@@ -48,7 +48,7 @@ const on = (r: number, a: number): Vec2 => [r * Math.cos(a), r * Math.sin(a)];
 const closed = (points: Vec2[]): CutSource =>
   quantise({ tool: 'scissors', closed: true, points, keep: 0 });
 
-/** A paper cut by hand: the centre out, a notch on each fold, a window, a V in the rim, a thin arm. */
+/** A paper cut by hand: the center out, a notch on each fold, a window, a V in the rim, a thin arm. */
 function cutByHand(n: SymmetryOrder): { plan: FoldPlan; paper: Region } {
   const plan = foldPlan(n);
   const w = plan.omega;
@@ -326,7 +326,7 @@ describe('decorations', () => {
       });
       const spacing =
         DECOR.graded.spacing[0] + (DECOR.graded.spacing[1] - DECOR.graded.spacing[0]) * made.amount;
-      // Every dot away from the rim has its ring of nearest neighbours at one spacing.
+      // Every dot away from the rim has its ring of nearest neighbors at one spacing.
       const dots = unfolded(plan, made.removal);
       let inner = 0;
       for (const dot of dots) {
@@ -473,7 +473,7 @@ describe('decorations', () => {
       const edges = trueEdges(plan, paper);
       const asks = everyAsk();
       const cold = asks.map((ask) => decorate(plan, paper, ask));
-      // Twice through on one paper's edges, the second time backwards: every answer is the cold one.
+      // Twice through on one paper's edges, the second time backward: every answer is the cold one.
       for (const order of [asks.keys(), [...asks.keys()].toReversed()])
         for (const i of order)
           expect(decorate(plan, paper, asks[i]!, DECOR, edges)).toEqual(cold[i]);

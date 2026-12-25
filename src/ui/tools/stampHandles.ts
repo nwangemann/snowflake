@@ -69,7 +69,7 @@ const wrap = (a: number): number => {
 
 /**
  * What dragging a box handle does, from the stamp as it was at the press (`start`), the pointer's
- * paper position at the press (`from`) and now (`to`). A corner resizes about the centre; a
+ * paper position at the press (`from`) and now (`to`). A corner resizes about the center; a
  * left or right side changes the stretch; a top or bottom side changes the size and keeps the width.
  * The distance the pointer was from the stamp's own corner or side is kept, so nothing jumps, and a
  * small stamp, whose handles stand off it, follows the pointer as a large one does.
@@ -98,7 +98,7 @@ export function dragBox(
   return { ...start, size, stretch: (start.size * start.stretch) / size };
 }
 
-/** The rotation after dragging the rotate handle from `from` to `to` about the stamp's centre. */
+/** The rotation after dragging the rotate handle from `from` to `to` about the stamp's center. */
 export function dragRotate(start: StampPlacement, from: Vec2, to: Vec2): number {
   const a0 = Math.atan2(from[1] - start.y, from[0] - start.x);
   const a1 = Math.atan2(to[1] - start.y, to[0] - start.x);
@@ -113,7 +113,7 @@ export interface Snapped<T> {
 
 /**
  * Rotation snapped to multiples of 15° within 4°. Once snapped it holds until the pointer is
- * 6 px further out than the 4° zone (`radiusPx` is the pointer's distance from the centre).
+ * 6 px further out than the 4° zone (`radiusPx` is the pointer's distance from the center).
  */
 export function snapRotation(raw: number, wasHeld: boolean, radiusPx: number): Snapped<number> {
   const { rotateStepDeg, rotateWithinDeg, releasePx } = STAMPS.snap;
@@ -125,12 +125,12 @@ export function snapRotation(raw: number, wasHeld: boolean, radiusPx: number): S
   return off <= limit ? { value: near, held: true } : { value: raw, held: false };
 }
 
-/** The lines through the centre a stamp's centre snaps to: edge A, the bisector, edge B. */
+/** The lines through the center a stamp's center snaps to: edge A, the bisector, edge B. */
 export const snapLines = (omega: number): readonly number[] => [0, omega / 2, omega];
 
 /**
- * The centre snapped onto edge A, the bisector or edge B when within 8 px of one (`unit` is paper
- * units per pixel). The snap holds until the raw centre is 6 px further away. `line` is the
+ * The center snapped onto edge A, the bisector or edge B when within 8 px of one (`unit` is paper
+ * units per pixel). The snap holds until the raw center is 6 px further away. `line` is the
  * index into `snapLines`, or null.
  */
 export function snapCentre(

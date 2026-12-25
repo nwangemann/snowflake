@@ -7,7 +7,7 @@
 // cuts made after it.
 //
 // With M the wedge's far corner on edge B (the last vertex of the wedge):
-// - round removes everything beyond the arc of radius |OM| about the centre
+// - round removes everything beyond the arc of radius |OM| about the center
 //   (the largest disc the sheet holds),
 //   so the sheet unfolds to a disc;
 // - pointed removes everything beyond the line from the corner on edge A to
@@ -33,7 +33,7 @@ export const SHAPES = {
     step: Math.PI / 90,
   },
   pointed: {
-    /** The star's inner corner, as a share of the way from the centre to M along edge B. */
+    /** The star's inner corner, as a share of the way from the center to M along edge B. */
     inner: 0.55,
     /** How far the cut runs on past the inner corner, in paper units. */
     past: 0.05,
@@ -52,7 +52,7 @@ const polar = (r: number, angle: number): Vec2 => [r * Math.cos(angle), r * Math
 const farCorner = (plan: FoldPlan): Vec2 => plan.wedge[plan.wedge.length - 1]!;
 
 /**
- * The radius of the largest disc the sheet holds: the rim's nearest distance to the centre. On
+ * The radius of the largest disc the sheet holds: the rim's nearest distance to the center. On
  * the offered orders that is |OM|, the rim meeting edge B at a right angle.
  */
 function inradius(plan: FoldPlan): number {
@@ -102,7 +102,7 @@ function pointedOutline(plan: FoldPlan): Vec2[] {
 }
 
 /**
- * The cut that makes a sheet of order `n` start as `shape`, quantised as every stored source is;
+ * The cut that makes a sheet of order `n` start as `shape`, quantized as every stored source is;
  * null for the plain sheet, which has none.
  */
 export function shapeSource(n: SymmetryOrder, shape: StartingShape): CutSource | null {
@@ -112,15 +112,15 @@ export function shapeSource(n: SymmetryOrder, shape: StartingShape): CutSource |
   return quantise({ tool: 'scissors', closed: true, points, keep: 0 });
 }
 
-/** The whole quantising steps a coordinate stands for. */
+/** The whole quantizing steps a coordinate stands for. */
 const steps = (v: number): number => Math.round(v * QUANT.length);
 
-/** True when two quantised sources are the same closed scissors outline. */
+/** True when two quantized sources are the same closed scissors outline. */
 function sameOutline(a: CutSource, b: CutSource): boolean {
   if (a.tool !== 'scissors' || b.tool !== 'scissors') return false;
   if (!a.closed || !b.closed || a.keep !== b.keep || a.points.length !== b.points.length)
     return false;
-  // Both are on the quantising grid: compare the whole steps each coordinate stands for.
+  // Both are on the quantizing grid: compare the whole steps each coordinate stands for.
   return a.points.every((p, i) => {
     const q = b.points[i]!;
     return steps(p[0]) === steps(q[0]) && steps(p[1]) === steps(q[1]);
@@ -181,7 +181,7 @@ function rayReach(sides: readonly Vec2[], angle: number): number {
 }
 
 /**
- * The rim of a sheet of this plan that starts as `shape`: the distance from the centre to the
+ * The rim of a sheet of this plan that starts as `shape`: the distance from the center to the
  * sheet's own outer edge along the ray at an angle within [0, ω]. Plain: the wedge's outer sides.
  * Round: the arc at the inradius. Pointed: the line from the corner on edge A to the inner corner
  * on edge B.

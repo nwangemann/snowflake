@@ -112,7 +112,7 @@ export function setPicture(set: DecorSetId): TilePicture {
 
 /** A square of the open flake, `span` a side, its middle `inset` in from the middle of a side. */
 function framed(plan: FoldPlan, paper: Region, span: number, inset: number): TilePicture {
-  // The end of the wedge's stretch of rim that is nearer the centre is the middle of a side of
+  // The end of the wedge's stretch of rim that is nearer the center is the middle of a side of
   // the flake: turned to point straight up, the side runs level across the picture.
   const a = plan.wedge[1]!;
   const b = plan.wedge[plan.wedge.length - 1]!;

@@ -2633,7 +2633,7 @@ button[data-quiet]:focus-visible {
 }
 
 /* The print template: hidden on screen; in print it is the page and the app is not. Its size is in
-   millimetres and fits A4 and Letter inside these margins. */
+   millimeters and fits A4 and Letter inside these margins. */
 .print-template {
   display: none;
 }

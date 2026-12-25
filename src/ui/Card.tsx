@@ -162,7 +162,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const mode = useStore((s) => s.mode);
   const open = mode === 'present';
   const work = useStore((s) => s.history);
-  // What is on show: the dialled order, if any, else the flake as it was cut.
+  // What is on show: the dialed order, if any, else the flake as it was cut.
   const history = useStore(selectNamed);
   const dialled = history !== work;
   const orders = useStore((s) => (s.orders?.of === s.history ? s.orders.made : null));

@@ -529,7 +529,7 @@ export const TRY = {
 export const DRAWING_LABEL = 'Save drawing (SVG)';
 
 /**
- * The print template, one drawing in millimetres: `page` fits inside 10 mm margins on both
+ * The print template, one drawing in millimeters: `page` fits inside 10 mm margins on both
  * A4 (190 × 277) and Letter (196 × 259). The sheet stands with an arm up under the title, and the
  * folded wedge lies at the foot at the same scale (its long edge along `wedge.bottom`), the notes
  * to its right. Folds are named by how many parts they make.

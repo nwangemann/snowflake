@@ -4,7 +4,7 @@
 //
 // Guard rails are part of the generator: a hole is made only if it lies wholly
 // inside a patch and wholly inside the paper with a bridge of paper to spare,
-// and neighbours always leave a bridge between them. A pattern cannot cut the
+// and neighbors always leave a bridge between them. A pattern cannot cut the
 // paper in two.
 
 import { EndType, JoinType, inflatePaths } from 'clipper2-ts';
@@ -54,7 +54,7 @@ export interface PatternSpec {
 }
 
 export const PATTERN = {
-  /** Distance between neighbouring holes at density 0 and 1. */
+  /** Distance between neighboring holes at density 0 and 1. */
   spacingSparse: 0.085,
   spacingDense: 0.036,
   /** Paper always left between two holes, and between a hole and any edge. */
@@ -96,7 +96,7 @@ function inPatch(patch: Patch, p: Vec2, margin: number): boolean {
   return Math.abs(dx) <= patch.size - margin && Math.abs(dy) <= patch.size - margin;
 }
 
-/** One hole centred on the origin, radius r, as closed rings or an open path to thicken. */
+/** One hole centered on the origin, radius r, as closed rings or an open path to thicken. */
 function motifShape(motif: Motif, r: number): { rings?: Vec2[][]; path?: Vec2[]; width?: number } {
   switch (motif) {
     case 'dots':
@@ -185,7 +185,7 @@ function lattice(
 ): Vec2[] {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
-  // The patch centre in lattice coordinates.
+  // The patch center in lattice coordinates.
   const u0 = centre[0] * c + centre[1] * s;
   const v0 = -centre[0] * s + centre[1] * c;
   const staggered =
@@ -215,7 +215,7 @@ export function patternMetrics(motif: Motif, density: number): { spacing: number
     MOTIF_SCALE[motif];
   const tight =
     motif === 'dashes' || motif === 'ripples' ? 0.62 : motif === 'honeycomb' ? Math.sqrt(3) / 2 : 1;
-  // Never so large that two neighbours come closer than the bridge.
+  // Never so large that two neighbors come closer than the bridge.
   const radius = Math.min(
     PATTERN.fill * spacing,
     (spacing * Math.min(1, tight / 0.62) - PATTERN.bridge) / 2,
@@ -249,7 +249,7 @@ export function patternRegion(paper: Region, spec: PatternSpec): Region {
   const safe = insetRegion(paper, PATTERN.bridge);
   const seen = new Set<string>();
   const holes: Region = [];
-  // A hole's reach from its centre, for the whole-inside-the-patch test. Frozen with engine 1, as is
+  // A hole's reach from its center, for the whole-inside-the-patch test. Frozen with engine 1, as is
   // the round tolerance below.
   const extent = spec.motif === 'ripples' ? radius * 1.5 : radius * 1.05;
   for (const patch of spec.patches) {

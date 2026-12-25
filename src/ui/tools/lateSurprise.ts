@@ -5,7 +5,7 @@
 //
 // The arrival cue belongs to the late part. The stand-in keeps its clock for it: the quiet spell
 // counts from the start of the page, and an input before the chunk lands ends the cue as it
-// would have afterwards.
+// would have afterward.
 
 import { whenIdle } from './idle.ts';
 import type { SurpriseControl, SurpriseDeps } from './surprise.ts';

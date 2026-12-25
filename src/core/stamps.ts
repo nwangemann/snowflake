@@ -1,5 +1,5 @@
 // Stamps: outline shapes that cut their own silhouette. Each is drawn once,
-// as rings inside the unit square centred on the origin (largest extent 1),
+// as rings inside the unit square centered on the origin (largest extent 1),
 // y up, and placed with a transform.
 
 import type { Vec2 } from './symmetry.ts';
@@ -26,7 +26,7 @@ export type StampId = (typeof STAMP_IDS)[number];
 
 export interface StampPlacement {
   stamp: StampId;
-  /** Centre, in paper units. */
+  /** Center, in paper units. */
   x: number;
   y: number;
   /** Height of the shape's unit square, in paper units. */
@@ -56,7 +56,7 @@ const star = (points: number, outer: number, inner: number): Vec2[] =>
     return [r * Math.sin(t), r * Math.cos(t)];
   });
 
-/** Scale and centre a ring so its bounding box fits the unit square exactly. */
+/** Scale and center a ring so its bounding box fits the unit square exactly. */
 function fitUnit(points: Vec2[]): Vec2[] {
   let minX = Infinity;
   let maxX = -Infinity;

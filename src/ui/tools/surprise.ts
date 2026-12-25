@@ -167,7 +167,7 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     if (cueDone || !deps.enabled() || hasUserCuts(deps.history())) return;
     cueDone = true;
     removeListeners();
-    // On a round sheet the corner on edge A lies nearer the centre: the arc is drawn across it.
+    // On a round sheet the corner on edge A lies nearer the center: the arc is drawn across it.
     const { plan, doc } = deps.history();
     const reach = Math.hypot(...sheetMarks(plan, startingShape(doc)).aEnd);
     const arc = cueArc(plan).map((p): Vec2 => [p[0] * reach, p[1] * reach]);
