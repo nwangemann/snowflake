@@ -130,6 +130,8 @@ export function attachInput(
     if (event.isPrimary) holding.clear();
     if (event.target instanceof Element && event.target.closest(INPUT.holds))
       holding.add(event.pointerId);
+    // Neither the overlay nor a stamp's handles, which lie over it, hear of this one.
+    else if (holding.size > 0) event.stopPropagation();
   };
   const onLetGo = (event: PointerEvent): void => {
     holding.delete(event.pointerId);
@@ -163,7 +165,6 @@ export function attachInput(
     if (!port.enabled()) return;
     const p = local(event);
     const touchLike = event.pointerType === 'touch';
-    if (touchLike && holding.size > 0) return;
     if (gesture.kind === 'pinch') {
       // A third finger that lands in time makes a three-finger tap; later ones are ignored.
       if (
@@ -336,7 +337,7 @@ export function attachInput(
   el.addEventListener('pointercancel', onCancel as EventListener);
   el.addEventListener('wheel', onWheel as EventListener, { passive: false });
   el.addEventListener('contextmenu', onContext);
-  // Before the overlay hears of the press.
+  // Before anything under the finger hears of the press.
   window.addEventListener('pointerdown', onHold, { capture: true });
   window.addEventListener('pointerup', onLetGo, { capture: true });
   window.addEventListener('pointercancel', onLetGo, { capture: true });

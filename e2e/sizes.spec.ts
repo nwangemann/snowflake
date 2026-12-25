@@ -165,47 +165,51 @@ for (const viewport of [ON_ITS_SIDE, SMALL, DESKTOP])
     expect(missed).toEqual([]);
   });
 
-test('a finger on the paper while another is on the check does nothing', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: PHONE, hasTouch: true });
-  const page = await context.newPage();
-  await openApp(page);
-  await button(page.locator('.tools'), 'Stamps').tap();
-  await button(page.locator('.stamp-tray'), 'heart').tap();
-  const check = (await button(page, 'Cut the stamp').boundingBox())!;
-  await expect(button(page, 'Cut the stamp')).toHaveCSS('touch-action', 'none');
-  await expect(button(page, 'Discard the stamp')).toHaveCSS('touch-action', 'none');
-  const outline = () => page.locator('svg.overlay g.stamp path').nth(1).getAttribute('d');
-  const before = [await outline(), await page.evaluate('window.__snow.stage.getView()')];
-  const cdp = await context.newCDPSession(page);
-  const first = { x: check.x + check.width / 2, y: check.y + check.height / 2, id: 1 };
-  const [west, east] = await Promise.all(
-    ['w', 'e'].map(async (id) => (await page.locator(`[data-handle="${id}"]`).boundingBox())!),
-  );
-  /** On the stamp itself, or \`by\` pixels off its middle. */
-  const second = (by: number) => ({
-    x: (west!.x + east!.x + west!.width) / 2 + by,
-    y: (west!.y + east!.y + west!.height) / 2 + by,
-    id: 2,
+for (const [on, id] of [
+  ['the stamp', null],
+  ['a handle', 'e'],
+  ['the round handle', 'rotate'],
+] as const)
+  test(`a finger on ${on} while another is on the check does nothing`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: PHONE, hasTouch: true });
+    const page = await context.newPage();
+    await openApp(page);
+    await button(page.locator('.tools'), 'Stamps').tap();
+    await button(page.locator('.stamp-tray'), 'heart').tap();
+    const check = (await button(page, 'Cut the stamp').boundingBox())!;
+    await expect(button(page, 'Cut the stamp')).toHaveCSS('touch-action', 'none');
+    await expect(button(page, 'Discard the stamp')).toHaveCSS('touch-action', 'none');
+    const outline = () => page.locator('svg.overlay g.stamp path').nth(1).getAttribute('d');
+    const before = [await outline(), await page.evaluate('window.__snow.stage.getView()')];
+    const cdp = await context.newCDPSession(page);
+    const first = { x: check.x + check.width / 2, y: check.y + check.height / 2, id: 1 };
+    const middleOf = async (handle: string): Promise<{ x: number; y: number }> => {
+      const box = (await page.locator(`[data-handle="${handle}"]`).boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const [west, east] = [await middleOf('w'), await middleOf('e')];
+    const start = id ? await middleOf(id) : { x: (west.x + east.x) / 2, y: (west.y + east.y) / 2 };
+    /** Where the second finger lands, or `by` pixels from there. */
+    const second = (by: number) => ({ x: start.x + by, y: start.y + by, id: 2 });
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+      touchPoints: { x: number; y: number; id: number }[],
+    ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', [first]);
+    await touch('touchStart', [first, second(0)]);
+    for (const by of [15, 30, 45]) await touch('touchMove', [first, second(by)]);
+    await page.evaluate(
+      'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))',
+    );
+    expect([await outline(), await page.evaluate('window.__snow.stage.getView()')]).toEqual(before);
+    await touch('touchCancel', []);
+    // With both lifted, one finger does what it did.
+    await touch('touchStart', [second(0)]);
+    for (const by of [15, 30, 45]) await touch('touchMove', [second(by)]);
+    await touch('touchEnd', []);
+    await expect.poll(outline).not.toBe(before[0]);
+    await context.close();
   });
-  const touch = (
-    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
-    touchPoints: { x: number; y: number; id: number }[],
-  ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-  await touch('touchStart', [first]);
-  await touch('touchStart', [first, second(0)]);
-  for (const by of [15, 30, 45]) await touch('touchMove', [first, second(by)]);
-  await page.evaluate(
-    'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))',
-  );
-  expect([await outline(), await page.evaluate('window.__snow.stage.getView()')]).toEqual(before);
-  await touch('touchCancel', []);
-  // With both lifted, one finger moves the stamp again.
-  await touch('touchStart', [second(0)]);
-  for (const by of [15, 30, 45]) await touch('touchMove', [second(by)]);
-  await touch('touchEnd', []);
-  await expect.poll(outline).not.toBe(before[0]);
-  await context.close();
-});
 
 test('Play with it opens under the pointer that pressed it, and closes there @every-engine', async ({
   page,
