@@ -2514,6 +2514,9 @@ button[data-quiet]:focus-visible {
 /* The message after Share: a pill at the top of the free area, clear of the card. */
 .share-message {
   position: absolute;
+  /* As wide as its words: its place in the middle would leave it only half the screen. */
+  width: max-content;
+  box-sizing: border-box;
   top: calc(var(--safe-top) + 12px);
   left: calc(50% - var(--card-space, 0px) / 2);
   translate: -50% 0;
