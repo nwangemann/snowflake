@@ -22,6 +22,11 @@
 // is the one place that does it): a saved record is deleted only in the transaction that writes, or
 // finds written, the very paper it holds or one that contains it.
 //
+// A picture never costs the paper it is of. Storage may refuse a Blob where it takes the rest: a
+// private window of Safari always does, and Safari and Firefox do for a Blob that was read from a
+// record that has gone since. The record is then written without its picture. One that is about to
+// be taken away and may be brought back has its picture copied into memory first (`holdPicture`).
+//
 // Only one tab saves the working document (`paperLock.ts`). A paper cut in another tab meanwhile is
 // kept on the shelf as that tab's `draft`, written anew after every change (`keepAside`). A draft is
 // to its tab what the working document is to the other: the tab may write over it, and only that
@@ -381,6 +386,29 @@ function settled(flake: ShelfFlake): ShelfFlake {
   return record;
 }
 
+/** Writes a record; where that fails and it has a picture, writes it without. Null when both fail. */
+async function withOrWithoutPicture<T>(
+  flake: ShelfFlake,
+  write: (flake: ShelfFlake) => Promise<T | null>,
+): Promise<T | null> {
+  const done = await write(flake);
+  return done !== null || flake.thumb === null ? done : write({ ...flake, thumb: null });
+}
+
+/**
+ * The record with its picture held in memory, so that it can be written again once the stored
+ * record has gone; without one when it cannot be read any more.
+ */
+export async function holdPicture(flake: ShelfFlake): Promise<ShelfFlake> {
+  if (!flake.thumb) return flake;
+  try {
+    const { type } = flake.thumb;
+    return { ...flake, thumb: new Blob([await flake.thumb.arrayBuffer()], { type }) };
+  } catch {
+    return { ...flake, thumb: null };
+  }
+}
+
 /**
  * Keeps a flake or a folded paper, in one transaction over both stores. One already there stays
  * as it is (it only gains a picture it lacks), except that an unfolded flake is written over the
@@ -390,11 +418,17 @@ function settled(flake: ShelfFlake): ShelfFlake {
  * flake: it is still there only when no save of the working document has taken it. Says whether the
  * record is new on the shelf (`added`) or was there (`known`); null when storage fails.
  */
-export async function keepFlake(
+export const keepFlake = (
   kept: ShelfFlake,
   replaces: string | null,
+): Promise<'added' | 'known' | null> =>
+  withOrWithoutPicture(settled(kept), (flake) => keepRecord(flake, replaces));
+
+/** One try at `keepFlake`. */
+async function keepRecord(
+  flake: ShelfFlake,
+  replaces: string | null,
 ): Promise<'added' | 'known' | null> {
-  const flake = settled(kept);
   let outcome: 'added' | 'known' = 'added';
   const done = await transact([FLAKES, WORK], 'readwrite', (tx) => {
     const flakes = tx.objectStore(FLAKES);
@@ -456,15 +490,16 @@ export async function keepAside(
  * in another tab stays the flake it has become.
  */
 export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
-  const flake = settled(deleted);
-  const done = await run<unknown>(FLAKES, 'readwrite', (s) => {
-    const same = s.get(flake.id);
-    next<unknown>(same, (value) => {
-      const there = toFlake(value);
-      if (!flake.folded || !there || there.folded) s.put(flake);
-    });
-    return same;
-  });
+  const done = await withOrWithoutPicture(settled(deleted), (flake) =>
+    run<unknown>(FLAKES, 'readwrite', (s) => {
+      const same = s.get(flake.id);
+      next<unknown>(same, (value) => {
+        const there = toFlake(value);
+        if (!flake.folded || !there || there.folded) s.put(flake);
+      });
+      return same;
+    }),
+  );
   return done !== null;
 }
 

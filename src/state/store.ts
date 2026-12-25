@@ -74,6 +74,7 @@ import {
   SCISSORS_MODE_KEY,
 } from './constants.ts';
 import {
+  holdPicture,
   keepAside,
   keepFlake,
   loadFlakes,
@@ -771,6 +772,7 @@ export const useStore = create<AppState>()((set, get) => ({
       return;
     }
     if (flake.folded) {
+      const from = await holdPicture(flake);
       const before = get().history;
       const offer = get().discarded;
       // Its own paper is on the table already: only the record is out of date.
@@ -781,7 +783,7 @@ export const useStore = create<AppState>()((set, get) => ({
           ? {}
           : {
               history: after,
-              discarded: replacing('shelf', before, after, offer, flake),
+              discarded: replacing('shelf', before, after, offer, from),
               revealedThisSession: false,
             }),
       });
@@ -803,8 +805,9 @@ export const useStore = create<AppState>()((set, get) => ({
   deleteFlake: async () => {
     const { opened } = get();
     if (!opened || get().mode !== 'present') return true;
+    const deleted = await holdPicture(opened);
     if (!(await removeFlake(opened.id))) return false;
-    set({ deleted: opened });
+    set({ deleted });
     get().closeFlake();
     await get().refreshShelf();
     return true;
@@ -814,11 +817,12 @@ export const useStore = create<AppState>()((set, get) => ({
     await shelved();
     const paper = get().shelf?.find((flake) => flake.id === id && flake.folded);
     if (!paper) return true;
+    const deleted = await holdPicture(paper);
     if (!(await removeFolded(id))) return false;
     await get().refreshShelf();
     // A paper unfolded meanwhile in another tab was not taken away: its flake is under this id,
     // and bringing the folded paper back would write over it.
-    if (!get().shelf?.some((flake) => flake.id === id)) set({ deleted: paper });
+    if (!get().shelf?.some((flake) => flake.id === id)) set({ deleted });
     return true;
   },
   pictureFolded: async (id, thumb) => {

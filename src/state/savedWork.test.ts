@@ -652,3 +652,49 @@ describe('the page closed at any moment', () => {
     }
   });
 });
+
+/** Storage takes no record with a picture from here on. */
+function refusePictures(): void {
+  db.refuses = (kind, store, _key, value) =>
+    kind === 'put' && store === 'flakes' && (value as { thumb: unknown }).thumb !== null;
+}
+
+describe('a picture that storage refuses', () => {
+  const withPicture = { ...folded(other), thumb: new Blob(['picture'], { type: 'image/png' }) };
+  const { folded: _folded, redo: _redo, ...flake } = { ...withPicture, ordinal: 3 };
+
+  it('does not cost a folded paper that was taken up and replaced unchanged', async () => {
+    db.stores.work.set('current', saved);
+    db.stores.flakes.set(otherId, withPicture);
+    await openPage();
+    await s().openFlake(otherId);
+    await wait(LONG_MS);
+    expect(shelf()).toMatchObject([saved]);
+    refusePictures();
+    s().startNew();
+    await wait(LONG_MS);
+    expect(places(other)).toBe(1);
+    expect(places(saved)).toBe(1);
+    expect(inMenu(otherId)).toBe(1);
+  });
+
+  it('does not keep a deleted snowflake from being brought back', async () => {
+    db.stores.flakes.set(otherId, flake);
+    await openPage();
+    await s().openFlake(otherId);
+    await s().deleteFlake();
+    expect(shelf()).toEqual([]);
+    refusePictures();
+    await s().undoDelete();
+    expect(shelf()).toEqual([{ ...flake, name: expect.any(String), thumb: null }]);
+    expect(s().deleted).toBeNull();
+  });
+
+  it('does not keep a new snowflake from being saved', async () => {
+    await openPage();
+    cut(0.45);
+    refusePictures();
+    await s().keepOnShelf(s().history.doc, withPicture.thumb);
+    expect(shelf()).toMatchObject([{ id: otherId, ordinal: 1, thumb: null }]);
+  });
+});

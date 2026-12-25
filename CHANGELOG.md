@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In Safari and Firefox, Undo after Delete brings the snowflake back; it did nothing for one saved with a picture. In the same browsers a folded paper that was taken back to the table and then replaced, with nothing cut on it, is no longer lost. Where a browser refuses to keep a picture, the snowflake is saved without it.
 - Two tabs no longer save over each other. The second says "Your paper is open in another tab.", and what you cut there is kept with your saved snowflakes, also when you undo it and cut again. Loading the first tab again gives it its own paper back. Make your own on a shared snowflake no longer brings back an older copy of a paper you have since cut in another tab.
 - Screen readers are told the messages at the foot of the page more reliably.
 - Your saved paper is safer. If the browser cannot read it for a moment, nothing is written over it, and once it can be read it is put with your saved snowflakes. A paper that this version cannot open is set aside on your device instead of being replaced.

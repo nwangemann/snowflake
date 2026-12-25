@@ -9,8 +9,8 @@ type Kind = 'open' | 'get' | 'getAll' | 'getAllKeys' | 'put' | 'delete' | 'count
 export interface MemoryDb {
   /** What is stored: by store, then by key. */
   stores: Record<'work' | 'flakes', Entries>;
-  /** Asked for every request; true makes that one fail. */
-  refuses: (kind: Kind, store: string, key: string) => boolean;
+  /** Asked for every request, with what a `put` writes; true makes that one fail. */
+  refuses: (kind: Kind, store: string, key: string, value?: unknown) => boolean;
   /** Steps taken so far: every request answered and every transaction completed is one. */
   steps: number;
   /** The page closes in place of this step; Infinity for never. */
@@ -55,11 +55,16 @@ export function memoryDb(): MemoryDb {
     const waiting: (() => void)[] = [];
     const state = { aborted: false };
     const objectStore = (name: 'work' | 'flakes') => {
-      const ask = (kind: Kind, key: string, act: (entries: Entries) => unknown) => {
+      const ask = (
+        kind: Kind,
+        key: string,
+        act: (entries: Entries) => unknown,
+        written?: unknown,
+      ) => {
         const request = new Request();
         request.transaction = { abort: () => (state.aborted = true) };
         waiting.push(() => {
-          if (db.refuses(kind, name, key)) {
+          if (db.refuses(kind, name, key, written)) {
             request.error = new Error('refused');
             state.aborted = true;
             request.dispatchEvent(new Event('error'));
@@ -78,7 +83,7 @@ export function memoryDb(): MemoryDb {
         put: (value: unknown, given?: string) => {
           const key = given ?? (value as { id: string }).id;
           const copy = structuredClone(value);
-          return ask('put', key, (e) => e.set(key, copy) && key);
+          return ask('put', key, (e) => e.set(key, copy) && key, copy);
         },
         delete: (key: string) => ask('delete', key, (e) => void e.delete(key)),
         count: () => ask('count', '', (e) => e.size),
