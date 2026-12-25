@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits.
+- A screen reader hears what is on the table, each cut, Undo and Redo, a try that cut nothing, and the snowflake's name when it opens.
+- Letters and Undo work while a slider has the focus, and browser shortcuts work during the unfolding. A long press that skips the unfolding no longer presses a button on the card.
+- The holes of a waiting stamp or patch follow an Undo.
+- A number of points your cuts cannot make says so, also when pressed at once.
 - With reduced motion, Keep cutting is a short fade from the open snowflake to the folded paper, with nothing turning or folding.
 - Moving the mouse across the row of dots on the card no longer changes the snowflake; resting it on a dot shows that cut, and the snowflake keeps the turn you gave it.
 - When a paper or a snowflake is not being kept, because storage is full or the browser refuses it, the page says so while there is still time to save a picture, and says when saving works again.

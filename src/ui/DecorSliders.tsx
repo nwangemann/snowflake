@@ -3,7 +3,14 @@ import { DECOR_STYLE } from '../core/decor.ts';
 import { depthSteps } from '../core/document.ts';
 import { useStore } from '../state/store.ts';
 import { Segmented } from './Segmented.tsx';
-import { DECOR_SLIDERS, DECOR_WHERE, DECORATE, decorName, setName } from './tools/constants.ts';
+import {
+  DECOR_SLIDERS,
+  DECOR_WHERE,
+  DECORATE,
+  decorName,
+  percent,
+  setName,
+} from './tools/constants.ts';
 import type { Decorate } from './tools/decorate.ts';
 import { usualDepth } from './tools/decorTile.ts';
 
@@ -34,6 +41,9 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
   const [least, greatest] = style ? depthSteps(style) : [0, 0];
   const name = style ? decorName(style) : set ? setName(set) : '';
   const { width, amountStep, depthStep } = DECORATE.sliders;
+  const amount = style && shelf ? (amounts[shelf] ?? DECOR_STYLE[style].amount) : setAmount;
+  const depth = style && shelf ? (depthNow ?? depths[shelf] ?? usualDepth(style)) : least;
+  const inward = clamp(depth, least, greatest);
   const rest = (): void => decorate?.adjust(true);
   return (
     <>
@@ -63,7 +73,8 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
             min={0}
             max={1}
             step={amountStep}
-            value={style && shelf ? (amounts[shelf] ?? DECOR_STYLE[style].amount) : setAmount}
+            value={amount}
+            aria-valuetext={percent(amount)}
             onChange={(e) => {
               setValue('amount', Number(e.target.value));
               decorate?.adjust(false);
@@ -80,7 +91,8 @@ export function DecorSliders({ decorate }: { decorate: Decorate | null }) {
               min={least}
               max={greatest}
               step={depthStep}
-              value={clamp(depthNow ?? depths[shelf] ?? usualDepth(style), least, greatest)}
+              value={inward}
+              aria-valuetext={percent((inward - least) / (greatest - least))}
               onChange={(e) => {
                 setValue('depth', Number(e.target.value));
                 decorate?.adjust(false);

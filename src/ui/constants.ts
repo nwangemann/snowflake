@@ -274,6 +274,24 @@ export const SCISSORS_MODES = [
 ] as const;
 
 /** The single-letter keys that are not a tool's own. */
+/** The style sheet's own line between the two layouts: controls round the paper, or at its foot. */
+export const WIDE = '(min-width: 900px) and (min-height: 480px), (max-height: 479px)';
+
+/** What the pair of Undo and Redo is called. */
+export const HISTORY_LABEL = 'Undo and redo';
+
+/** What a screen reader is told of the paper: its picture in words, and what was just done. */
+export const SPOKEN = {
+  wedge: (cuts: number): string => `Folded paper wedge, ${counted(cuts, 'cut')}.`,
+  open: (name: string, points: number): string => `Snowflake ${name}, ${points} points, unfolded.`,
+  unfolded: (name: string): string => `Unfolded: ${name}`,
+  snip: 'Cut made',
+  undo: 'Undone',
+  redo: 'Redone',
+  noStroke: 'No cut: the stroke did not go across',
+  nothing: 'Nothing was cut',
+} as const;
+
 export const KEYS = { unfold: 'u', mode: 'e', mute: 'm' } as const;
 
 /**

@@ -1,23 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { hasUserCuts } from '../core/history.ts';
 import { motion } from '../design/tokens.ts';
-import { selectRedoSteps, selectSurpriseReady, selectUndoSteps, useStore } from '../state/store.ts';
-import { step } from './answer.ts';
-import { ARROW_HEAD_FROM, SURPRISE, SURPRISE_MISS, TOOLS, TWINKLE } from './constants.ts';
-import {
-  DecorateIcon,
-  PatternIcon,
-  RedoIcon,
-  ScissorsIcon,
-  StampIcon,
-  SurpriseIcon,
-  UndoIcon,
-} from './icons.tsx';
-import { attachHoldRepeat } from './input/holdRepeat.ts';
-import { PRESS_START } from './input/press.ts';
+import { selectSurpriseReady, useStore } from '../state/store.ts';
+import { SURPRISE, SURPRISE_MISS, TOOLS, TWINKLE } from './constants.ts';
+import { DecorateIcon, PatternIcon, ScissorsIcon, StampIcon, SurpriseIcon } from './icons.tsx';
+import { HistoryPair } from './HistoryPair.tsx';
 import { missFrames } from './missFrames.ts';
 import { reducedMotion } from './reducedMotion.ts';
-import { HISTORY_KEYS, letterKey, tip } from './tips.ts';
+import { letterKey, tip } from './tips.ts';
 import { attachTwinkle } from './twinkle.ts';
 
 const act = () => useStore.getState();
@@ -28,22 +18,6 @@ const TOOL_ICONS = {
   pattern: PatternIcon,
   decor: DecorateIcon,
 } as const;
-
-const HISTORY = {
-  undo: { label: 'Undo', Glyph: UndoIcon, steps: selectUndoSteps },
-  redo: { label: 'Redo', Glyph: RedoIcon, steps: selectRedoSteps },
-} as const;
-
-/** The glyph's arrow is drawn once along its curve, the head appearing as the line reaches it. */
-function sweepArrow(button: HTMLElement): void {
-  const timing = { duration: motion.arrowSweepMs, easing: motion.controlEase };
-  button
-    .querySelector('[data-arrow="curve"]')
-    ?.animate({ strokeDasharray: '1', strokeDashoffset: [1, 0] }, timing);
-  button
-    .querySelector('[data-arrow="head"]')
-    ?.animate({ opacity: [0, 0, 1], offset: [0, ARROW_HEAD_FROM, 1] }, timing);
-}
 
 /** One glint of amber runs round the star's outline. */
 function glint(button: HTMLElement): void {
@@ -56,54 +30,8 @@ function glint(button: HTMLElement): void {
 }
 
 /**
- * Undo or Redo. A tap takes one step, a hold goes on until it is let go, nothing is left, or Undo
- * has brought back the sheet that New replaced (that sheet's own cuts take another press). The
- * label counts the steps there are once there is more than one.
- */
-function HistoryButton({ action }: { action: keyof typeof HISTORY }) {
-  const { label, Glyph, steps } = HISTORY[action];
-  const count = useStore(steps);
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const button = ref.current;
-    if (!button) return;
-    const enabled = () => act().mode === 'cutting' && steps(act()) > 0;
-    const onPress = () => {
-      if (enabled() && !reducedMotion()) sweepArrow(button);
-    };
-    button.addEventListener(PRESS_START, onPress);
-    const stop = attachHoldRepeat(button, {
-      enabled,
-      step: (again) => enabled() && step(action, again) && enabled(),
-      repeating: (on) => act().setStepping(on),
-    });
-    return () => {
-      button.removeEventListener(PRESS_START, onPress);
-      stop();
-    };
-  }, [action, steps]);
-  return (
-    <button
-      ref={ref}
-      type="button"
-      className="control"
-      aria-label={label}
-      aria-description={count > 1 ? `${count} steps` : undefined}
-      aria-disabled={count === 0}
-      {...tip(label, HISTORY_KEYS[action])}
-    >
-      <Glyph />
-      <span className="label" aria-hidden="true">
-        {label}
-        {count > 1 && <span className="step-count">{count}</span>}
-      </span>
-    </button>
-  );
-}
-
-/**
  * The tools and Undo / Redo. A bottom bar on a phone, a left rail on a wide screen or a phone on
- * its side (the style sheet moves it; Undo and Redo then sit at the top left beside the menu).
+ * its side (the style sheet moves it; Undo and Redo are then not in it but beside the menu).
  * A control with nothing to do dims to 40% but stays focusable, and says so with `aria-disabled`.
  * Surprise with nothing more to cut looks the same (`data-resting`), but a tap still shakes it, so
  * it is not called disabled: its description says why. Patterns have no entry of their own: they
@@ -175,10 +103,7 @@ export function Bar() {
           </span>
         </button>
       </div>
-      <div className="history">
-        <HistoryButton action="undo" />
-        <HistoryButton action="redo" />
-      </div>
+      <HistoryPair at="bar" />
     </nav>
   );
 }

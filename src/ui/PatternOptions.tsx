@@ -3,7 +3,7 @@ import { MOTIFS } from '../core/patterns.ts';
 import { useStore } from '../state/store.ts';
 import { Segmented } from './Segmented.tsx';
 import { tip } from './tips.ts';
-import { PATTERNS } from './tools/constants.ts';
+import { PATTERNS, percent } from './tools/constants.ts';
 import { swatchPath } from './tools/patternSwatch.ts';
 
 const SHAPES = [
@@ -127,6 +127,7 @@ export function PatternOptions() {
           max={1}
           step={PATTERNS.density.step}
           value={density}
+          aria-valuetext={percent(density)}
           style={{ width: PATTERNS.density.width }}
           onChange={(e) => set({ patternDensity: Number(e.target.value) })}
         />

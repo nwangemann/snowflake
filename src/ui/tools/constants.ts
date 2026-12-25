@@ -55,7 +55,7 @@ export const STAMPS = {
   icon: { size: 28, stroke: 1.75, view: 24, unit: 20 },
 } as const;
 
-/** What a stamp's tooltip calls it, where its id is not a word. */
+/** What a stamp is called, where its id is not a word. */
 export const STAMP_NAMES: Partial<Record<StampId, string>> = {
   star5: 'Five-pointed star',
   star6: 'Six-pointed star',
@@ -85,6 +85,9 @@ export const PATTERNS = {
   /** The confirm and discard buttons, as for a stamp. */
   actions: STAMPS.actions,
 } as const;
+
+/** A slider from none to all, in words. */
+export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 /** Decorate (S18.5): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const DECORATE = {

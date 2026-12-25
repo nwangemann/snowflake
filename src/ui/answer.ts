@@ -1,18 +1,21 @@
 // What a change to the sheet sounds and feels like. Every cut, Undo, Redo and Unfold goes through
 // here, whether it came from a button, a key, a finger tap or a tool, so each is answered once and
 // alike: a voice and, on a device that vibrates, a light tick (`sound.ts`; one switch turns both
-// off). A change that leaves the sheet as it was is not answered.
+// off), and a line for a screen reader (`spoken.ts`). A change that leaves the sheet as it was is not answered.
 
 import { useStore } from '../state/store.ts';
+import { SPOKEN } from './constants.ts';
 import { sound } from './sound.ts';
+import { speak } from './spoken.ts';
 
-/** Runs `change`; if it changed the sheet, answers with `voice` and a tick. */
+/** Runs `change`; if it changed the sheet, answers with `voice`, a tick and a spoken line. */
 export function answered(voice: 'snip' | 'undo' | 'redo', change: () => void): void {
   const before = useStore.getState().history;
   change();
   if (useStore.getState().history === before) return;
   sound[voice]();
   sound.tick();
+  speak(SPOKEN[voice]);
 }
 
 /**

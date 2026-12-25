@@ -4,6 +4,7 @@
 // patches stay pending, drawn as the holes `patternRegion` would cut (recomputed at most once per
 // frame) with dashed amber outlines. Confirming (the check button, Enter, another tool, Unfold)
 // is one cut; a patch that makes no holes shakes and is dropped. Esc and the cross discard all.
+// By keys: a swatch lays a patch in the middle, the arrows move it and `+` `-` resize it.
 
 import type { CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
@@ -19,9 +20,12 @@ import {
 import type { Vec2 } from '../../core/symmetry.ts';
 import { paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { ScreenPoint } from '../input/pointerInput.ts';
+import { isTextField, takesArrows } from '../input/textField.ts';
 import { actionsAt } from './actions.ts';
-import { PATTERNS } from './constants.ts';
+import { PATTERNS, STAMPS } from './constants.ts';
 import { patchOutline, type PatternOverlay } from './patternOverlay.ts';
+import { createPendingFocus } from './pendingFocus.ts';
+import { ARROWS, nudged, SCALES, visibleCentre } from './placing.ts';
 import type { OverlayPort, Tool } from './tool.ts';
 
 /** The pattern options the options row edits: density 0 to 1, the lattice angle in degrees. */
@@ -40,6 +44,8 @@ export interface PatternDeps {
   history: () => History;
   commit: (source: CutSource, tried?: TriedCut) => void;
   options: () => PatternOptions;
+  /** True while this is the tool in hand and the paper is being cut. */
+  active: () => boolean;
   reducedMotion: () => boolean;
   /** Patches that made no holes (they shook and were let go). */
   onMiss?: () => void;
@@ -94,6 +100,8 @@ export function createPattern(deps: PatternDeps): Tool {
   /** Where the pointer is while a patch is dragged: what the loupe shows. */
   let dragAt: ScreenPoint | null = null;
   let frameRequest = 0;
+  /** The paper the holes on show were worked out on. */
+  let drawnOn: Region | null = null;
   let dropTimer: ReturnType<typeof setTimeout> | undefined;
 
   const actions = document.createElement('div');
@@ -104,6 +112,7 @@ export function createPattern(deps: PatternDeps): Tool {
     makeButton('Discard the pattern', '✕', () => clear()),
   );
   host.append(actions);
+  const focus = createPendingFocus(actions);
 
   const toPaper = (p: { x: number; y: number }): Vec2 | null => {
     const frame = port.getFrame();
@@ -137,7 +146,7 @@ export function createPattern(deps: PatternDeps): Tool {
     const frame = port.getFrame();
     const view = port.getView();
     if (patches.length === 0 || !frame || !view) {
-      actions.hidden = true;
+      focus.hide();
       return;
     }
     let bottom = -Infinity;
@@ -162,9 +171,8 @@ export function createPattern(deps: PatternDeps): Tool {
   /** The holes for the patches, computed once per frame however many edits came in. */
   const recompute = (): void => {
     frameRequest = 0;
-    const h = deps.history();
-    const region: Region =
-      patches.length > 0 ? patternRegion(currentPaper(h), specOf(patches)) : [];
+    drawnOn = currentPaper(deps.history());
+    const region: Region = patches.length > 0 ? patternRegion(drawnOn, specOf(patches)) : [];
     overlay.set(patches, region);
     place();
   };
@@ -230,17 +238,43 @@ export function createPattern(deps: PatternDeps): Tool {
     else shakeAndDrop(empty);
   };
 
+  /** A key changes the last patch laid: an arrow moves it, `+` and `-` resize it. */
+  const shape = (event: KeyboardEvent): void => {
+    const last = patches.at(-1);
+    if (!last || dropTimer !== undefined) return;
+    let next: Patch;
+    if (event.key in SCALES) {
+      next = { ...last, size: clampSize(last.size * STAMPS.keys.scale ** SCALES[event.key]!) };
+    } else if (event.key in ARROWS && !takesArrows(event.target)) {
+      const [x, y] = keepInReach(nudged(port, [last.x, last.y], event));
+      next = { ...last, x, y };
+    } else return;
+    event.preventDefault();
+    patches = [...patches.slice(0, -1), next];
+    requestPreview();
+  };
+
   const onKey = (event: KeyboardEvent): void => {
-    if (patches.length === 0 || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (patches.length === 0) {
+      // A swatch pressed by a key lays a patch in the middle of the paper: there is no pointer to
+      // say where. The press still chooses the swatch.
+      const pressed = !event.repeat && (event.key === 'Enter' || event.key === ' ');
+      const swatch = event.target instanceof Element && event.target.closest('.swatch');
+      if (pressed && swatch && deps.active())
+        drop(visibleCentre(port, deps.history()), PATTERN.defaultPatch);
+      return;
+    }
     if (document.querySelector('dialog[open]')) return;
-    if (event.target instanceof HTMLInputElement) return;
+    if (isTextField(event.target)) return;
     if (event.key === 'Enter') {
+      if (!focus.confirms(event)) return;
       event.preventDefault();
       confirm(false);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       clear();
-    }
+    } else shape(event);
   };
   window.addEventListener('keydown', onKey);
 
@@ -261,6 +295,7 @@ export function createPattern(deps: PatternDeps): Tool {
   const drop = (at: Vec2, size: number): void => {
     const [x, y] = keepInReach(at);
     patches = [...patches, { shape: deps.options().shape, x, y, size }];
+    focus.asked();
     requestPreview();
   };
 
@@ -309,6 +344,7 @@ export function createPattern(deps: PatternDeps): Tool {
       strokeCancel: () => {
         drag = null;
       },
+      holding: () => patches.length > 0,
     },
     focus: () => {
       const patch = drag ? patches[drag.index] : undefined;
@@ -316,9 +352,13 @@ export function createPattern(deps: PatternDeps): Tool {
         ? { at: { x: dragAt.x, y: dragAt.y }, line: patchOutline(patch), closed: true, hole: false }
         : null;
     },
-    /** The view or the options changed: a new option recomputes the holes, a new view only redraws. */
+    /**
+     * The view, the options or the paper changed: a new option or another paper recomputes the
+     * holes, a new view only redraws.
+     */
     refresh: () => {
-      if (restyled() && patches.length > 0) {
+      const moved = drawnOn !== null && drawnOn !== currentPaper(deps.history());
+      if ((restyled() || moved) && patches.length > 0 && dropTimer === undefined) {
         requestPreview();
         return;
       }

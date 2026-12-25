@@ -221,8 +221,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
     if (follow && !shownOpen && state.history !== prev.history) showChange(state, prev);
     if (state.history !== prev.history) {
       deps.loupe.refresh();
-      // A decoration is worked out from the whole paper: one still pending follows it.
-      tools.decor.refresh();
+      // Holes still pending are worked out from the paper: they follow it.
+      for (const tool of all) tool.refresh();
     }
   });
 

@@ -269,7 +269,7 @@ async function makeEverything(context) {
   // at eight points, kept from the dial.
   await me.snip(RIM);
   await me.snip(LOOP);
-  await me.stamp('star5', [']', ']', '.', '-', '-']);
+  await me.stamp('Five-pointed star', [']', ']', '.', '-', '-']);
   await me.unfold();
   await me.press(me.card.locator('.card-more summary'));
   await me.press(me.card.locator('.card-dial').getByRole('button', { name: '8 points' }));

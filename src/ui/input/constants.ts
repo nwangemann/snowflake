@@ -17,8 +17,8 @@ export const INPUT = {
   /** Pixels a wheel "line" is worth. */
   wheelLinePx: 16,
   /**
-   * After a press or a key skips the reveal, the click or key-up that finishes it is swallowed
-   * for this long, so it cannot land on the card that has just appeared.
+   * After a press skips the reveal and lifts, its click is swallowed if it comes within this time,
+   * so it cannot land on the card that has just appeared.
    */
   skipSwallowMs: 1000,
 } as const;

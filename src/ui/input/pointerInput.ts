@@ -9,6 +9,7 @@
 import { isHome, panBy, zoomAt, type View, type ViewFrame } from '../../scene/view.ts';
 import { ZOOM } from '../../scene/layout.ts';
 import { INPUT } from './constants.ts';
+import { isTextField } from './textField.ts';
 
 /** What the handler needs from the stage. */
 export interface ViewPort {
@@ -90,10 +91,6 @@ type Gesture =
   | { kind: 'pinch'; ids: [number, number] };
 
 const onContext = (event: Event): void => event.preventDefault();
-
-const isTextField = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 const track = (p: ScreenPoint, event: PointerEvent): Tracked => ({
   x: p.x,

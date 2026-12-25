@@ -5,6 +5,7 @@
 
 import { KEYS, SURPRISE, TOOLS } from '../constants.ts';
 import type { ToolId } from '../../state/store.ts';
+import { isTextField } from './textField.ts';
 
 export interface ToolKeyActions {
   setTool: (tool: ToolId) => void;
@@ -15,10 +16,6 @@ export interface ToolKeyActions {
   toggleMode: () => void;
   enabled: () => boolean;
 }
-
-const isTextField = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 /** Listens on the window; returns a function that stops. */
 export function attachToolKeys(actions: ToolKeyActions): () => void {

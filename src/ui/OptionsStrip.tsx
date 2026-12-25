@@ -36,9 +36,11 @@ export function OptionsStrip({
   const mode = useStore((s) => s.scissorsMode);
   const setMode = useStore((s) => s.setScissorsMode);
   const stampId = useStore((s) => s.stampId);
+  // Decorate can be chosen before its part has landed: its tiles are then still to come.
+  const waiting = (tool === 'decor' || tool === 'pattern') && !late;
   const hint = TOOLS.find((t) => t.id === tool)?.hint ?? '';
   return (
-    <div className="options" role="group" aria-label="Tool options">
+    <div className="options" role="group" aria-label="Tool options" aria-busy={waiting}>
       <span>{hint}</span>
       {tool === 'stamp' && (
         <div className="stamp-tray" role="group" aria-label="Stamps">
@@ -47,7 +49,7 @@ export function OptionsStrip({
               key={id}
               type="button"
               className="stamp-icon"
-              aria-label={id}
+              aria-label={STAMP_NAMES[id] ?? id}
               aria-pressed={stampId === id}
               {...tip(STAMP_NAMES[id] ?? id)}
               onPointerDown={(e) => {

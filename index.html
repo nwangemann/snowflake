@@ -127,8 +127,9 @@
           } catch (error) {}
         }
 
-        // `other`: a saved or shared snowflake is on show, so the paper on the table is not to blame,
-        // and loading the page again brings that paper back.
+        // `other`: a saved or shared snowflake is on show, so the paper on the table is not to blame.
+        // Loading the page again brings that paper back after a saved one, and shows a shared one
+        // again, whose link is still in the address.
         function show(next, other) {
           if (kind && !PASSING[kind]) return;
           var page = document.getElementById('fault');

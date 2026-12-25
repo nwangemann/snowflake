@@ -60,6 +60,8 @@ import {
   type Suggestion,
 } from './decorSuggest.ts';
 import { styleOrder } from './decorTile.ts';
+import { createPendingFocus } from './pendingFocus.ts';
+import { isTextField, takesArrows } from '../input/textField.ts';
 import type { OverlayPort, Tool } from './tool.ts';
 
 export interface DecorateDeps {
@@ -244,6 +246,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     makeButton('Discard the decoration', '✕', () => clear()),
   );
   host.append(actions);
+  const focus = createPendingFocus(actions);
 
   /** What stands in the dock, in CSS pixels, a slide of the controls left out. */
   let docked: ScreenBox[] = [];
@@ -252,7 +255,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     const frame = port.getFrame();
     const view = port.getView();
     if (!pending || !frame || !view) {
-      actions.hidden = true;
+      focus.hide();
       return;
     }
     const outline = deps.history().plan.wedge.map((p) => paperToScreen(frame, view, p));
@@ -497,9 +500,9 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   const onKey = (event: KeyboardEvent): void => {
     if (!pending || event.metaKey || event.ctrlKey || event.altKey) return;
     if (document.querySelector('dialog[open]')) return;
-    // A slider takes neither key; a field for words takes both.
-    if (event.target instanceof HTMLInputElement && event.target.type !== 'range') return;
+    if (isTextField(event.target)) return;
     if (event.key === 'Enter') {
+      if (!focus.confirms(event)) return;
       event.preventDefault();
       confirm(false);
     } else if (event.key === 'Escape') {
@@ -546,7 +549,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (!deps.active() || document.querySelector('dialog[open]')) return;
-    if (event.target instanceof HTMLInputElement) return;
+    if (event.defaultPrevented || takesArrows(event.target)) return;
     event.preventDefault();
     if (!step(event.key === 'ArrowRight' ? 1 : -1)) deps.onMiss?.();
   };
@@ -604,12 +607,14 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       return pending && dropTimer === undefined && deps.brush() ? brushInput : NO_INPUT;
     },
     pick: (style, at) => {
+      focus.asked();
       if (show(style, at)) return true;
       deps.say(line(style, at));
       deps.onMiss?.();
       return false;
     },
     pickSet: (set) => {
+      focus.asked();
       if (showSet(set)) return true;
       deps.say(DECORATE.lines.nothing);
       deps.onMiss?.();

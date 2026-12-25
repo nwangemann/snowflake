@@ -39,12 +39,17 @@ import {
   STATE_VARS,
   MENU_VARS,
   TILE_VARS,
+  SPOKEN,
 } from './ui/constants.ts';
 import { attachPress } from './ui/input/press.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
 import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
+import { HistoryPair } from './ui/HistoryPair.tsx';
 import { Notices } from './ui/Notices.tsx';
+import { speak } from './ui/spoken.ts';
+import { Spoken } from './ui/Spoken.tsx';
+import { StageCanvas } from './ui/StageCanvas.tsx';
 import { PiecesChip } from './ui/PiecesChip.tsx';
 import { connectGuides } from './ui/guides.ts';
 import { GuideOverlay } from './ui/tools/guideOverlay.ts';
@@ -98,7 +103,14 @@ function safeInsets(probe: HTMLElement | null): Insets {
     left: px(style.paddingLeft),
   };
 }
-const onMiss = (): void => sound.noCut();
+
+/** A try that cut nothing: heard, and told to a screen reader where no message on screen says it. */
+const missed = (line?: string) => (): void => {
+  sound.noCut();
+  if (line) speak(line);
+};
+const onMiss = missed();
+const onNothing = missed(SPOKEN.nothing);
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
@@ -211,7 +223,7 @@ export function App() {
         commit,
         notify: setNotice,
         reducedMotion,
-        onMiss,
+        onMiss: onNothing,
         stampId: () => store().stampId,
         setStampId: (id) => store().setStampId(id),
         arm: () => store().setTool('stamp'),
@@ -283,8 +295,9 @@ export function App() {
                   angle: s.patternAngle,
                 };
               },
+              active: () => store().tool === 'pattern' && store().mode === 'cutting',
               reducedMotion,
-              onMiss,
+              onMiss: onNothing,
             }),
           };
         },
@@ -311,7 +324,7 @@ export function App() {
           mode: () => store().scissorsMode,
           notify: setNotice,
           reducedMotion,
-          onMiss,
+          onMiss: missed(SPOKEN.noStroke),
         }),
         stamp,
         pattern: late.pattern,
@@ -331,8 +344,10 @@ export function App() {
         reducedMotion,
         held: () => selectSurpriseReady(store()),
         miss: (ready) => {
-          onMiss();
-          if (store().surpriseMissed(ready)) setNotice({ kind: 'ready', history: store().history });
+          if (store().surpriseMissed(ready)) {
+            onMiss();
+            setNotice({ kind: 'ready', history: store().history });
+          } else onNothing();
         },
       });
       let input: InputHandle | null = null;
@@ -501,14 +516,16 @@ export function App() {
     <main className="app" style={APP_VARS} data-tool-names={toolNames}>
       <div ref={safeProbe} className="safe-probe" aria-hidden="true" />
       <canvas ref={backdrop} className="layer backdrop" aria-hidden="true" />
-      <canvas ref={stage} className="layer stage" aria-hidden="true" />
+      <StageCanvas ref={stage} />
       <svg ref={overlay} className="layer overlay" data-cutter={cutter} aria-hidden="true" />
       <div className="layer controls">
         <Tooltip />
         <h1 className="visually-hidden">Snowflake</h1>
+        <Spoken />
         {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
           <Menu table={table} room={room} />
+          <HistoryPair at="menu" />
           <MuteButton />
           <Bar />
           <OptionsStrip

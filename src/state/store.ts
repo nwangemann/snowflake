@@ -405,9 +405,10 @@ export interface AppState {
   prepareOrders: () => Promise<void>;
   /**
    * The points dial: shows the visitor's open flake at order `n` (its own order shows it as it
-   * was cut). Changes nothing that is saved. An order that cannot be offered is not shown.
+   * was cut). Changes nothing that is saved. An order that cannot be offered is not shown, and
+   * the answer is then false, unless another was asked for or the flake was left meanwhile.
    */
-  showOrder: (n: SymmetryOrder) => Promise<void>;
+  showOrder: (n: SymmetryOrder) => Promise<boolean>;
   /** Shows or hides the open flake's twin (the visitor's own open flake only). */
   setTwin: (on: boolean) => void;
   /**
@@ -727,15 +728,17 @@ export const useStore = create<AppState>()((set, get) => ({
     }
   },
   showOrder: async (n) => {
-    if (!dialOpen(get())) return;
+    if (!dialOpen(get())) return true;
     const source = get().history;
     dialRequest += 1;
     const mine = dialRequest;
     const made = n === source.doc.n ? null : await orderOf(source, n);
-    if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return;
+    if (mine !== dialRequest || !dialOpen(get()) || get().history !== source) return true;
     // Another order starts from its finished flake.
     if (n === source.doc.n) set({ variant: null, step: null, tried: null });
     else if (made) set({ variant: made, step: null, tried: null });
+    else return false;
+    return true;
   },
   setTwin: (on) => {
     if (dialOpen(get())) set({ twin: on });

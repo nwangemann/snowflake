@@ -302,9 +302,9 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     if (!(await deleteFlake())) setMessage({ text: SHELF.removeFailed });
   };
 
-  const dial = (n: SymmetryOrder) => {
-    if (orders?.[n] === null) setMessage({ text: DIAL.refused(n) });
-    else void showOrder(n);
+  const dial = async (n: SymmetryOrder) => {
+    // An order pressed before it was worked out can still turn out to be one the cuts cannot make.
+    if (orders?.[n] === null || !(await showOrder(n))) setMessage({ text: DIAL.refused(n) });
   };
 
   // Once another order is on show, the dial is in view on a short sheet, and the button that

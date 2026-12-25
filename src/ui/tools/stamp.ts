@@ -4,7 +4,7 @@
 // guide, and the keys nudge, turn, resize and stretch it. Every edit goes through `clampPlacement`.
 // Confirming runs the cut; a stamp that is off the paper shakes and stays pending. After a confirm the same stamp stays armed: a tap on the paper
 // places another. Another tool, the Unfold button, Enter, the check button or a tap outside the
-// stamp confirm it; Esc and the cross discard it.
+// stamp confirm it; Esc and the cross discard it. Enter on another button is that button's.
 
 import type { CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
@@ -12,11 +12,14 @@ import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import { containsPoint, outlineRegion, overlapRegion, type Region } from '../../core/paper.ts';
 import { placeStamp, STAMP_LIMITS, type StampId, type StampPlacement } from '../../core/stamps.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
-import { freeCentre, paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
+import { paperToScreen, screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { FingerPair, ScreenPoint } from '../input/pointerInput.ts';
+import { isTextField, takesArrows } from '../input/textField.ts';
 import type { Notice } from '../notice.ts';
 import { actionsAt } from './actions.ts';
 import { STAMPS } from './constants.ts';
+import { createPendingFocus } from './pendingFocus.ts';
+import { ARROWS, nudged, SCALES, visibleCentre } from './placing.ts';
 import type { OverlayPort, Tool } from './tool.ts';
 import {
   axesOf,
@@ -86,14 +89,6 @@ const makeButton = (label: string, glyph: string, onClick: () => void): HTMLButt
   return b;
 };
 
-const ARROWS: Record<string, readonly [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-};
-const SCALES: Record<string, number> = { '+': 1, '=': 1, '-': -1, _: -1 };
-
 export function createStamp(deps: StampDeps): Stamp {
   const { port, overlay, host } = deps;
   let pending: StampPlacement | null = null;
@@ -113,6 +108,7 @@ export function createStamp(deps: StampDeps): Stamp {
   const confirmButton = makeButton('Cut the stamp', '✓', () => confirm(false));
   const discardButton = makeButton('Discard the stamp', '✕', () => discard());
   actions.append(confirmButton, discardButton);
+  const focus = createPendingFocus(actions);
 
   const handleEls = new Map<HandleId, HTMLElement>();
   const handleLayer = document.createElement('div');
@@ -137,21 +133,6 @@ export function createStamp(deps: StampDeps): Stamp {
     const frame = port.getFrame();
     const view = port.getView();
     return frame && view ? screenToPaper(frame, view, p.x, p.y) : null;
-  };
-
-  /** The centre of the visible paper: the middle of the free area if that is on the paper, else the wedge's middle. */
-  const visibleCentre = (): Vec2 => {
-    const frame = port.getFrame();
-    const view = port.getView();
-    const h = deps.history();
-    const paper = currentPaper(h);
-    if (frame && view) {
-      const c = freeCentre(frame.width, frame.height, frame.insets);
-      const at = screenToPaper(frame, view, c.x, c.y);
-      if (containsPoint(paper, at)) return at;
-    }
-    const w = h.plan.wedge;
-    return [w.reduce((s, p) => s + p[0], 0) / w.length, w.reduce((s, p) => s + p[1], 0) / w.length];
   };
 
   const holeOf = (p: StampPlacement): Region =>
@@ -205,6 +186,15 @@ export function createStamp(deps: StampDeps): Stamp {
       stretch: 1,
       rotation: 0,
     });
+    focus.asked();
+    render();
+  };
+
+  /** The pending stamp becomes another shape, as it stands. */
+  const swap = (id: StampId): void => {
+    if (!pending) return;
+    pending = { ...pending, stamp: id };
+    focus.asked();
     render();
   };
 
@@ -221,7 +211,7 @@ export function createStamp(deps: StampDeps): Stamp {
     const view = port.getView();
     if (!pending || !frame || !view) {
       overlay.set(null);
-      actions.hidden = true;
+      focus.hide();
       handleLayer.hidden = true;
       return;
     }
@@ -370,22 +360,13 @@ export function createStamp(deps: StampDeps): Stamp {
     });
   };
 
-  /** A key moves the stamp: arrows by 2 px (Shift 10), `[` `]` turn, `+` `-` resize, `,` `.` stretch. */
-  const nudge = (dx: number, dy: number, big: boolean): void => {
-    const frame = port.getFrame();
-    const view = port.getView();
-    if (!pending || !frame || !view) return;
-    const step = big ? STAMPS.keys.nudgeShiftPx : STAMPS.keys.nudgePx;
-    const here = paperToScreen(frame, view, [pending.x, pending.y]);
-    const there = screenToPaper(frame, view, here[0] + dx * step, here[1] + dy * step);
-    heldLine = null;
-    edit({ ...pending, x: there[0], y: there[1] });
-  };
-
+  /** Arrows move the stamp by 2 px (Shift 10), `[` `]` turn, `+` `-` resize, `,` `.` stretch it. */
   const onKey = (event: KeyboardEvent): void => {
     if (!pending || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || isTextField(event.target)) return;
     if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Enter') {
+      if (!focus.confirms(event)) return;
       event.preventDefault();
       confirm(false);
     } else if (event.key === '[' || event.key === ']') {
@@ -393,10 +374,11 @@ export function createStamp(deps: StampDeps): Stamp {
       const turn = ((event.key === ']' ? 1 : -1) * STAMPS.rotateKeyDeg * Math.PI) / 180;
       heldRotation = false;
       edit({ ...pending, rotation: pending.rotation + turn });
-    } else if (event.key in ARROWS) {
+    } else if (event.key in ARROWS && !takesArrows(event.target)) {
       event.preventDefault();
-      const [dx, dy] = ARROWS[event.key]!;
-      nudge(dx, dy, event.shiftKey);
+      heldLine = null;
+      const [x, y] = nudged(port, [pending.x, pending.y], event);
+      edit({ ...pending, x, y });
     } else if (event.key in SCALES) {
       event.preventDefault();
       const f = STAMPS.keys.scale ** SCALES[event.key]!;
@@ -417,12 +399,8 @@ export function createStamp(deps: StampDeps): Stamp {
   return {
     pick: (id) => {
       deps.setStampId(id);
-      if (pending) {
-        pending = { ...pending, stamp: id };
-        render();
-      } else {
-        place(id, visibleCentre());
-      }
+      if (pending) swap(id);
+      else place(id, visibleCentre(port, deps.history()));
     },
     trayDown: (id, event, tray) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -457,14 +435,9 @@ export function createStamp(deps: StampDeps): Stamp {
         if (!dragging && e.type === 'pointerup') {
           // A tap on the icon (a keyboard press clicks without pointer events).
           deps.arm();
-          if (pending) {
-            pending = { ...pending, stamp: id };
-            deps.setStampId(id);
-            render();
-          } else {
-            deps.setStampId(id);
-            place(id, visibleCentre());
-          }
+          deps.setStampId(id);
+          if (pending) swap(id);
+          else place(id, visibleCentre(port, deps.history()));
         }
       };
       const stop = (): void => {
