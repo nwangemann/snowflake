@@ -63,6 +63,20 @@ const PINNED: Record<string, readonly [id: string, number: number, first: number
     folk8: ['df9fe1b5-cdfcad4f-20', 23279, 1, 2],
     night4: ['375dcd29-ad3b05d7-27', 55551, 1, 7],
     garden12: ['fab2092f-3a316279-27', 24765, 2, 7],
+    ladder3: ['9e88f93e-97277660-17', 71184, 0, 5],
+    picots3: ['12b59913-3526a98d-16', 35139, 1, 6],
+    pinked12: ['5f2ba425-3ea2140f-3b', 19868, 0, 4],
+    pinked8: ['e2ee9d05-edd3d973-5f', 23857, 2, 3],
+    picots6: ['d380628d-6e69313b-2b', 6168, 0, 5],
+    scallops6: ['2ad979ea-21d8464-29', 89223, 1, 1],
+    teardrops6: ['57642284-d3936f16-2b', 90303, 1, 3],
+    eyelets5: ['8c3eadd8-7c9bf26a-1d', 15829, 1, 9],
+    stitches12: ['897c5e01-7d73b787-5b', 56671, 0, 5],
+    moons4: ['4ce32fc7-415a7d91-49', 60390, 0, 0],
+    moons5: ['c6ce91af-adc60cdd-4b', 66944, 2, 6],
+    pinked5: ['7180c8fd-fa04d583-7e', 62750, 1, 4],
+    hexagons6: ['bc463bec-9d345fee-49', 81717, 0, 4],
+    diamonds3: ['37432ace-ca3b8790-4c', 32890, 2, 1],
   };
 
 describe('naming', () => {

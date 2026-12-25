@@ -1,7 +1,9 @@
 // Link fixtures for the tests: share-link texts as the codec wrote them, each beside the
 // document it decodes to. They stand for links already sent and snowflakes already saved, so
 // a fixture is never edited or removed: a new kind of cut gets a new fixture, appended. The
-// first ten were written before decorations existed and hold none; the rest wear them.
+// first ten were written before decorations existed and hold none; the rest wear them. From
+// `ladder3` on, each was chosen because it moves when a number in the engine changes that moves
+// none of the fixtures before it.
 //
 // Every number is written in whole steps of the grid a link stores (a length in 1/16384, an
 // angle in 1/4096 of a turn, a stretch or density in 1/256), spelled out here so the documents
@@ -638,5 +640,276 @@ export const LINK_FIXTURES: readonly LinkFixture[] = [
     },
     raw: 'rAQwEAQCAgAHMGb4UgAIAAwUAgAHsAwADCQGAAewDAAMKAIABswYA',
     deflated: 'zY-RhYWRoaGA8I7lPpIGJgZmVoYHxDTMDMycjhOZiaGDczMYAAA',
+  },
+  {
+    // Order 3, whose sheet is a hexagon: a ladder round a window, its rungs a bridge apart.
+    key: 'ladder3',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 3,
+      cuts: [
+        stamp('chevron', 6561, 8446, 1625, 338, 3041, 0),
+        decor('ladder', 'windows', 102, 492),
+      ],
+    },
+    raw: 'rAQMCAQvCZvyDAbIZ0gLhFwMLAWbsAwA',
+    deflated: 'zY2RmYuQ-lPanmXGT5CWmh-LM3Ixpb5gZAA',
+  },
+  {
+    // Order 3: picots on a rim that turns toward the paper beside a fold, where the unit the first
+    // one meets is its own mirror image.
+    key: 'picots3',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 3,
+      cuts: [stamp('diamond', 7674, 380, 3871, 274, 3711, 0), decor('picots', 'rim', 102, 328)],
+    },
+    raw: 'rAQMCAQH0d_gFvjySAv8cAwYAZsgCAA',
+    deflated: 'zY2RmYmT8Uv6DdZ_NJKb_MsxsDGknmBgA',
+  },
+  {
+    // Order 12: a pinked rim on a narrow paper, where a bite's reach meets other edges; before it, a
+    // stamp that misses the paper and must leave it as it was.
+    key: 'pinked12',
+    shape: 'pointed',
+    document: {
+      version: 1,
+      n: 12,
+      cuts: [
+        scissors(true, 0, [16384, 0, 18022, 0, 16856, 6379, 7619, 2475]),
+        stamp('drop', 11982, 2894, 1702, 274, 3997, 0),
+        scissors(false, 0, [6530, 1190, 5160, 2802, 10027, -1432, 6530, 1190]),
+        decor('pinking', 'rim', 0, 983),
+      ],
+    },
+    raw: 'rAQwECASAgAIAzBkAmxLWY6mQAf88AQecuwGcLcwakgKdHwAEhGbMErMVmBmGTJNC0Tb8KAMEAADXBwA',
+    deflated:
+      'zATsAxP8BDAQIBICAAgDMGQCbEtZjqZAB_zwBB5y7AZwtzBqSAp0fAASEZswSsxWYGYZMk0LRNvwoAwQAANcHAA',
+  },
+  {
+    // Order 8: pinking at its fullest, for the circles a bite is covered with to be tried.
+    key: 'pinked8',
+    shape: 'round',
+    document: {
+      version: 1,
+      n: 8,
+      cuts: [
+        scissors(
+          true,
+          0,
+          [
+            15118, -757, 15135, -260, 15135, 238, 15119, 734, 15087, 1231, 15038, 1725, 14973, 2218,
+            14892, 2709, 14795, 3196, 14683, 3681, 14554, 4161, 14409, 4637, 14249, 5107, 14074,
+            5572, 13883, 6032, 13678, 6484, 16285, 7720, 18000, -901,
+          ],
+        ),
+        stamp('heart', 11002, 3948, 2222, 221, 2159, 0),
+        decor('pinking', 'rim', 256, 656),
+      ],
+    },
+    raw: 'rAQgDCBKc7AHpCyLiBwDkBx_gBz_iB2HcB4EB2gehAdYHwQHOB98BygeBAsAHoQK4B78CrAfdAqIH_QKYB5kDiAfeKKgT5hrZhgEBBvSrAdg93CLdAe8QAwQAgAKQBQA',
+    deflated:
+      'zAV8AoP8BCAMIEpzsAekLIuIHAOQHH-AHP-IHYdwHgQHaB6EB1gfBAc4H3wHKB4ECwAehArgHvwKsB90Cogf9ApgHmQOIB94oqBPmGtmGAQEG9KsB2D3cIt0B7xADBACAApAFAA',
+  },
+  {
+    // Order 6: picots at their fullest, on a rim that turns toward the paper: some are left out.
+    key: 'picots6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        stamp('triangle', 11007, 1981, 3099, 308, 2347, 0),
+        scissors(false, 0, [13313, 5606, 9481, 5778, 8735, 7605, 13313, 5606]),
+        decor('picots', 'rim', 256, 328),
+      ],
+    },
+    raw: 'rAQYDAQL-qwH6HrYwtAKrEgAEgtABzFfvO9gC0wvGHMRHnR8DBgCAAsgCAA',
+    deflated: 'zASsA1P8BBgMBAv6rAfoetjC0AqsSAASC0AHMV-872ALTC8YcxEedHwMGAIACyAIA',
+  },
+  {
+    // Order 6: scallops at their fullest, held clear of their own mirror images at a fold.
+    key: 'scallops6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        stamp('tree', 4633, 61, 2286, 269, 1483, 0),
+        scissors(false, 0, [10137, 4132, 7154, 6160, 12011, 1499, 10137, 4132]),
+        decor('scallops', 'rim', 256, 328),
+      ],
+    },
+    raw: 'rAQYDAQqySHrcI40CywsABLKeAchAzS7YH_JL6UijHZIpAwEAgALIAgA',
+    deflated: 'zY2RjZuTa5FF1R7mX6TQ3A8umeYwnHM7q3ZD_5P3SY7HsJE1mRoYGphNMDAA',
+  },
+  {
+    // Order 6: teardrops round the windows at their fullest, so at their least gap.
+    key: 'teardrops6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        stamp('drop', 9233, 2421, 3312, 167, 1875, 0),
+        scissors(false, 0, [10459, 599, 7673, 748, 12644, 5413, 10459, 599]),
+        decor('teardrops', 'windows', 256, 492),
+      ],
+    },
+    raw: 'rAQYDAQeikAHqJeAzpwHTDgAEtqMBrgnDK6oC1k3ySJEim0sDCQGAAuwDAA',
+    deflated: 'zASsA1P8BBgMBB6KQAeol4DOnAdMOAAS2owGuCcMrqgLWTfJIkSKbSwMJAYAC7AMA',
+  },
+  {
+    // Order 5: eyelets round every edge at their least amount, so at their greatest gap.
+    key: 'eyelets5',
+    shape: 'pointed',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        scissors(true, 0, [16384, 0, 18022, 0, 13450, 11996, 5140, 4595]),
+        decor('eyelets', 'all', 0, 1474),
+      ],
+    },
+    raw: 'rAQUCCASAgAIAzBkAt0e4uwHrgQHRcwMHAgDCCwA',
+    deflated: 'zY2Rl4mBpaGBiOCPJsN19x27G142MF4uZ2ZkYDnEzAAA',
+  },
+  {
+    // Order 12: a pattern, stitches near their fullest, a graded fill, and a stamp across them all.
+    key: 'stitches12',
+    shape: 'pointed',
+    document: {
+      version: 1,
+      n: 12,
+      cuts: [
+        scissors(true, 0, [16384, 0, 18022, 0, 16856, 6379, 7619, 2475]),
+        scissors(false, 0, [7043, 867, 11911, 4105, 9977, 3597, 7043, 867]),
+        pattern('stars', 217, 231, [
+          ['circle', 8561, 2202, 1686],
+          ['square', 12006, 2269, 2592],
+        ]),
+        decor('stitches', 'all', 172, 571),
+        decor('graded', 'open', 191, 0, [], 'honeycomb'),
+        stamp('leaf', 10244, 232, 3018, 185, 2896, 0),
+      ],
+    },
+    raw: 'rAQwGCASAgAIAzBkAmxLWY6mQAf88AASGbsYNiEzMMpse9wfrLdMqAgXZAecBAgDihQG0IqwaAcy7AbojwCgDCAKsAbsEAAMDA78BAAAAAQmIoAHQA5QvuQHQFg',
+    deflated:
+      'zAVsApP8BDAYIBICAAgDMGQCbEtZjqZAB_zwABIZuxg2ITMwymx73B-st0yoCBdkB5wECAOKFAbQirBoBzLsBuiPAKAMIAqwBuwQAAwMDvwEAAAABCYigAdADlC-5AdAW',
+  },
+  {
+    // Dense, order 4: rows of moons inside the rim and round the windows, then two rows of beads round
+    // the windows there are by then.
+    key: 'moons4',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 4,
+      cuts: [
+        stamp('chevron', 13298, 1035, 3770, 352, 3281, 0),
+        stamp('tree', 8990, 7881, 3215, 285, 1674, 0),
+        stamp('tree', 5548, 1498, 3998, 236, 2101, 0),
+        decor('stamps', 'rim', 118, 1112, [], undefined, 'moon'),
+        decor('stamps', 'windows', 159, 933, [], undefined, 'moon'),
+        decor('beads', 'windows', 151, 677),
+        decor('beads', 'windows', 27, 807),
+      ],
+    },
+    raw: 'rAQQHAQvkzwGWEPQ64ALRGQEKvIwBknueMp0Cig0BCthWtBe8PuwBtRADDAB22AgIAAMMAZ8BpQcIAAMAAZcBpQUAAwABG6cGAA',
+    deflated:
+      'zY2RhZ-R-cp5xmsAXqwdMFyUZufb0ME6qnmc0l6mLl5HrRtgW8T12bxi3CjDzMJTd4OBgYOZhnM-4lJ2DgZmBcTrjUlYQLb2cjQEA',
+  },
+  {
+    // Dense, order 5: rows of moons at all three places, then an echo round the windows there are by
+    // then.
+    key: 'moons5',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        stamp('drop', 5281, 1123, 3150, 156, 630, 0),
+        stamp('diamond', 12813, 3771, 4069, 216, 1027, 0),
+        stamp('heart', 6533, 540, 3800, 356, 3484, 0),
+        decor('stamps', 'rim', 134, 730, [], undefined, 'moon'),
+        decor('stamps', 'windows', 216, 800, [], undefined, 'moon'),
+        decor('stamps', 'all', 214, 1435, [], undefined, 'moon'),
+        decor('echo', 'windows', 189, 1313),
+      ],
+    },
+    raw: 'rAQUHAQfCUsYRnDGcAfYEAQGayAH2Oso_2AGDCAEGima4CLA75AKcGwMMAIYB2gUIAAMMAdgBoAYIAAMMAtYBmwsIAAMCAb0BoQoA',
+    deflated:
+      'zY2RlZ2Q_FHRMcI7hHMZvLIyMs04wfrM6ZX-DsZmDka0rbQfHBusnTHOkmXkY2hhvsXIwMPMw3mBcwAZiMF1jnM3NwcDMxLiXcSEXAwA',
+  },
+  {
+    // Order 5, cut free of both folds, so the sheet opens into ten loose pieces: a pinked rim, whose
+    // line closes on itself.
+    key: 'pinked5',
+    shape: 'round',
+    document: {
+      version: 1,
+      n: 5,
+      cuts: [
+        scissors(
+          true,
+          0,
+          [
+            13238, -662, 13253, -203, 13252, 257, 13236, 716, 13203, 1175, 13154, 1632, 13090, 2087,
+            13009, 2539, 12914, 2989, 12802, 3435, 12675, 3877, 12533, 4314, 12376, 4746, 12204,
+            5172, 12017, 5592, 11816, 6006, 11601, 6412, 11372, 6810, 11129, 7200, 10872, 7582,
+            10603, 7954, 10321, 8317, 14033, 11309, 18000, -901,
+          ],
+        ),
+        scissors(false, 1, [-1638, 890, 19661, 890]),
+        scissors(false, 0, [-803, -1683, 16429, 10837]),
+        decor('pinking', 'rim', 105, 719),
+      ],
+    },
+    raw: 'rAQUECBjszgGrCh6WBwGYBx-WB0GWB2GSB3-OB6EBiAe9AYQH3wH8Bv0B9AabAuoGuQLgBtcC1Ab1AsgGkQO8Bq0DrAbJA5wG5QOMBoEE_AWZBOgFswTWBYA64C7-PeO-AQQCyxn0DebMAgAAAsUMpRqgjQLQwwEDBABpzwUA',
+    deflated:
+      'zAX4Agf8BBQQIGOzOAasKHpYHAZgHH5YHQZYHYZIHf44HoQGIB70BhAffAfwG_QH0BpsC6ga5AuAG1wLUBvUCyAaRA7wGrQOsBskDnAblA4wGgQT8BZkE6AWzBNYFgDrgLv49474BBALLGfQN5swCAAACxQylGqCNAtDDAQMEAGnPBQA',
+  },
+  {
+    // Order 6: a row of a stamp at its least amount on a paper with so many edges that it takes too
+    // much even so, and is thinned.
+    key: 'hexagons6',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 6,
+      cuts: [
+        stamp('moon', 3398, 29, 1245, 161, 2956, 0),
+        stamp('triangle', 14213, 3127, 1401, 304, 1439, 0),
+        stamp('triangle', 5911, 1364, 955, 311, 221, 0),
+        stamp('triangle', 10435, 2773, 1177, 387, 2569, 0),
+        stamp('triangle', 9991, 358, 1010, 302, 1086, 0),
+        decor('stamps', 'all', 0, 688, [], undefined, 'hexagon'),
+      ],
+    },
+    raw: 'rAQYGAQiMNTq6E6EBjBcBAoreAe4w8hWwAp8LAQKuXKgV9g63At0BAQKGowGqK7ISgwOJFAECjpwBzAXkD64CvggDDAIAsAUDAA',
+    deflated:
+      'zAUkAtv8BBgYBCIw1OroToQGMFwECit4B7jDyFbACnwsBAq5cqBX2DrcC3QEBAoajAaorshKDA4kUAQKOnAHMBeQPrgK-CAMMAgCwBQMA',
+  },
+  {
+    // Order 3: a row of a stamp round windows that stand high in the widest wedge there is.
+    key: 'diamonds3',
+    shape: 'plain',
+    document: {
+      version: 1,
+      n: 3,
+      cuts: [
+        stamp('triangle', 9104, 10168, 1420, 231, 2117, 0),
+        stamp('hexagon', 7537, 4290, 1182, 316, 3028, 0),
+        stamp('tree', 10799, 2441, 1329, 182, 629, 0),
+        stamp('hexagon', 9711, 1051, 1855, 252, 1592, 0),
+        stamp('circle', 11318, 7584, 1664, 354, 3739, 0),
+        decor('stamps', 'windows', 26, 608, [], undefined, 'diamond'),
+      ],
+    },
+    raw: 'rAQMGAQKgjgHwngGYFucBxRABA-J1hEO8ErwC1BcBCt6oAZIm4hS2AfUEAQPelwG2EP4c_AG4DAEA7LABwHaAGuICmx0DDAEa4AQBAA',
+    deflated:
+      'zAUwAs_8BAwYBAqCOAfCeAZgW5wHFEAED4nWEQ7wSvALUFwEK3qgBkibiFLYB9QQBA96XAbYQ_hz8AbgMAQDssAHAdoAa4gKbHQMMARrgBAEA',
   },
 ];

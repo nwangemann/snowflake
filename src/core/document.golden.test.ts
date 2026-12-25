@@ -10,9 +10,12 @@
 import { describe, expect, it } from 'vitest';
 import { LINK_FIXTURES } from './codec.fixtures.ts';
 import { decode } from './codec.ts';
-import { replayDocument } from './document.ts';
+import { replayDocument, validateDocument, type CutSource } from './document.ts';
+import { currentPaper, newHistory } from './history.ts';
 import { documentId, nameOf } from './naming.ts';
 import { regionArea, type GridPoint, type Region } from './paper.ts';
+import { STARTING_SHAPES, type StartingShape } from './shapes.ts';
+import { OFFERED_ORDERS } from './symmetry.ts';
 
 interface Golden {
   /** The paper's area as a share of the uncut sheet. */
@@ -254,6 +257,166 @@ const GOLDEN: Record<string, Golden> = {
     name: 'Shawled Chimney',
     number: 24765,
   },
+  ladder3: {
+    area: 0.98671293868,
+    rings: 19,
+    points: 77,
+    hash: 'cb24d5fd',
+    id: '9e88f93e-97277660-17',
+    name: 'Little Snowfall',
+    number: 71184,
+  },
+  picots3: {
+    area: 0.942161134905,
+    rings: 1,
+    points: 232,
+    hash: '145982fb',
+    id: '12b59913-3526a98d-16',
+    name: 'Unadorned Secret',
+    number: 35139,
+  },
+  pinked12: {
+    area: 0.291514398844,
+    rings: 1,
+    points: 13,
+    hash: 'aa00bb82',
+    id: '5f2ba425-3ea2140f-3b',
+    name: 'Pleated Mitten',
+    number: 19868,
+  },
+  pinked8: {
+    area: 0.881036295543,
+    rings: 1,
+    points: 65,
+    hash: '55275e72',
+    id: 'e2ee9d05-edd3d973-5f',
+    name: 'Sweet Parcel',
+    number: 23857,
+  },
+  picots6: {
+    area: 0.847948867431,
+    rings: 2,
+    points: 201,
+    hash: 'd8009b0f',
+    id: 'd380628d-6e69313b-2b',
+    name: 'Bannered Northwind',
+    number: 6168,
+  },
+  scallops6: {
+    area: 0.91974689283,
+    rings: 1,
+    points: 151,
+    hash: 'aad99b47',
+    id: '2ad979ea-21d8464-29',
+    name: 'Fireside Wisp',
+    number: 89223,
+  },
+  teardrops6: {
+    area: 0.796778907779,
+    rings: 26,
+    points: 469,
+    hash: '02ce1709',
+    id: '57642284-d3936f16-2b',
+    name: 'Modest Vesper',
+    number: 90303,
+  },
+  eyelets5: {
+    area: 0.544509841391,
+    rings: 12,
+    points: 158,
+    hash: '39a4573b',
+    id: '8c3eadd8-7c9bf26a-1d',
+    name: 'Homeward Swan',
+    number: 15829,
+  },
+  stitches12: {
+    area: 0.466716335736,
+    rings: 15,
+    points: 217,
+    hash: 'c7e4ebb5',
+    id: '897c5e01-7d73b787-5b',
+    name: 'Blithe Brook',
+    number: 56671,
+  },
+  moons4: {
+    area: 0.794536721388,
+    rings: 56,
+    points: 2544,
+    hash: '92c2d45f',
+    id: '4ce32fc7-415a7d91-49',
+    name: 'Forest Quadrille',
+    number: 60390,
+  },
+  moons5: {
+    area: 0.758554230653,
+    rings: 41,
+    points: 2625,
+    hash: '33923a1e',
+    id: 'c6ce91af-adc60cdd-4b',
+    name: 'Firelit Campion',
+    number: 66944,
+  },
+  pinked5: {
+    area: 0.490927742758,
+    rings: 1,
+    points: 49,
+    hash: '0b8ff527',
+    id: '7180c8fd-fa04d583-7e',
+    name: 'Pillowy Breeze',
+    number: 62750,
+  },
+  hexagons6: {
+    area: 0.923496105729,
+    rings: 27,
+    points: 192,
+    hash: '568e7a90',
+    id: 'bc463bec-9d345fee-49',
+    name: 'Velvet Banner',
+    number: 81717,
+  },
+  diamonds3: {
+    area: 0.926427428609,
+    rings: 40,
+    points: 208,
+    hash: '19dd765c',
+    id: '37432ace-ca3b8790-4c',
+    name: 'Snug Hare',
+    number: 32890,
+  },
+};
+
+/**
+ * Every sheet a snowflake can begin as: the id of its document, how many points its outline has as
+ * a cut (none for the plain sheet, which has no cut) and the `paperHash` of its paper. A sheet is
+ * known as round or pointed only by that outline, so one that moves turns every round or pointed
+ * sheet already saved into a plain one with a cut in it.
+ */
+const SHEETS: Record<number, Record<StartingShape, readonly [string, number, string]>> = {
+  4: {
+    plain: ['73c05ac8-793ba222-3', 0, '6bea6b07'],
+    round: ['9cb8bf36-ed1cc488-75', 29, 'e7e92a3f'],
+    pointed: ['97adda34-c8411cca-16', 4, '5e2315bc'],
+  },
+  5: {
+    plain: ['99c2d531-9f3e1c8b-3', 0, 'deb05f1e'],
+    round: ['65c081fc-91c7569e-61', 24, 'dc0d950a'],
+    pointed: ['c5721f8-c556e38e-16', 4, '4dbc55d9'],
+  },
+  6: {
+    plain: ['bfc54f9a-2d36ad50-3', 0, '1daee6e1'],
+    round: ['5c0c4c93-406ccc19-56', 21, '418e807f'],
+    pointed: ['66dd3c2d-c6c16663-16', 4, '4e5f8881'],
+  },
+  8: {
+    plain: ['dbb67124-41595f0e-3', 0, '649acdc2'],
+    round: ['c9a8787a-8d506f20-4a', 18, '3dc1100f'],
+    pointed: ['e02a574b-d415eb1-16', 4, '761af7ee'],
+  },
+  12: {
+    plain: ['43ac8780-a94f756a-3', 0, 'ce2f75ab'],
+    round: ['6d2dc874-18561d9a-39', 14, '9d96c413'],
+    pointed: ['c1acdcef-e188d7d1-15', 4, 'b969bf80'],
+  },
 };
 
 /** How near a replayed area must come to its golden share of the sheet. */
@@ -317,6 +480,7 @@ describe('golden papers', () => {
       expect(paper.reduce((sum, ring) => sum + ring.length, 0)).toBe(golden.points);
       expect(paperHash(paper)).toBe(golden.hash);
     },
+    20_000,
   );
 
   it.each(LINK_FIXTURES.map((f) => [f.key, f] as const))(
@@ -328,6 +492,7 @@ describe('golden papers', () => {
         expect(paperHash(replayDocument(document!).papers.at(-1)!)).toBe(GOLDEN[key]!.hash);
       }
     },
+    20_000,
   );
 
   it.each(LINK_FIXTURES.map((f) => [f.key, f] as const))(
@@ -340,4 +505,35 @@ describe('golden papers', () => {
       expect(named.number).toBe(golden.number);
     },
   );
+
+  it('begins every sheet with the same outline, at every order that is offered', () => {
+    for (const n of OFFERED_ORDERS) {
+      for (const shape of STARTING_SHAPES) {
+        const h = newHistory(n, shape);
+        const [cut] = h.doc.cuts;
+        const points = cut?.tool === 'scissors' ? cut.points.length : 0;
+        expect([documentId(h.doc), points, paperHash(currentPaper(h))], `${n} ${shape}`).toEqual(
+          SHEETS[n]![shape],
+        );
+      }
+    }
+  });
+
+  it('reads a decoration that leaves out its lattice, stamp or patches as it always has', () => {
+    // Saved work may lack them: honeycomb, the first stamp and the whole sheet are meant.
+    let left = 0;
+    for (const { key, document } of LINK_FIXTURES) {
+      const cuts = document.cuts.map((source): CutSource => {
+        if (source.tool !== 'decor') return source;
+        const spec = { ...source.spec };
+        if (spec.lattice === 'honeycomb') delete spec.lattice;
+        if (spec.stamp === 'circle') delete spec.stamp;
+        if (spec.patches?.length === 0) delete spec.patches;
+        left += Object.keys(source.spec).length - Object.keys(spec).length;
+        return { ...source, spec };
+      });
+      expect(validateDocument({ ...document, cuts }), key).toEqual(document);
+    }
+    expect(left).toBeGreaterThan(20);
+  });
 });

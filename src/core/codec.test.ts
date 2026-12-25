@@ -737,7 +737,7 @@ describe('codec', () => {
           expect(papers[i + 1], `${fixture.key} cut ${i}`).not.toBe(papers[i]);
         });
       }
-    });
+    }, 20_000);
 
     it('is refused by a reader that does not know its tool, never opened as something else', async () => {
       // A page cached from before decorations knows three tools. Tool code 3 is the fourth: a
