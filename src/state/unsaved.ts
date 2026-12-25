@@ -9,9 +9,31 @@
 
 import { documentId } from '../core/naming.ts';
 import { userCuts } from '../core/shapes.ts';
-import { UNSAVED_KEY } from './constants.ts';
+import { SHOWN_KEY, UNSAVED_KEY } from './constants.ts';
 import { toFlake, toRecord, type SavedWork, type ShelfFlake, type WorkRecord } from './db.ts';
 import { contains, sameFlake } from './shelf.ts';
+
+/**
+ * Leaves the paper this tab shows for the page that is loaded in its place, and for no other: a tab
+ * that is closed takes it along. Null takes away what an earlier page left.
+ */
+export function leaveShown(paper: WorkRecord | null): void {
+  try {
+    if (paper) sessionStorage.setItem(SHOWN_KEY, JSON.stringify(paper));
+    else sessionStorage.removeItem(SHOWN_KEY);
+  } catch {
+    // Then the page that comes shows what is saved, and no more.
+  }
+}
+
+/** The paper the page before this one showed in this tab, if it left one. */
+export function readShown(): WorkRecord | null {
+  try {
+    return toRecord(JSON.parse(sessionStorage.getItem(SHOWN_KEY) ?? 'null'));
+  } catch {
+    return null;
+  }
+}
 
 /** The paper that was on the table. */
 export interface UnsavedTable extends WorkRecord {

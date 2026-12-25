@@ -16,6 +16,7 @@ import { ShapeThumb } from './ShapeThumb.tsx';
 import { ShelfGrid, ShelfRow, ShelfTitle } from './ShelfGrid.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
+import { useListed } from './listed.ts';
 import { playFan } from './fan.ts';
 import { CloseIcon, MenuIcon } from './icons.tsx';
 import { arrowFocus } from './input/arrowFocus.ts';
@@ -125,7 +126,7 @@ export function Menu({
   /** The press under way began beside the panel: only such a one closes it as it ends there. */
   const pressedOutside = useRef(false);
   const refreshShelf = useStore((s) => s.refreshShelf);
-  const saved = useStore((s) => (s.shelf?.length ?? 0) > 0);
+  const saved = (useListed()?.length ?? 0) > 0;
   const [view, setView] = useState<'home' | 'shelf'>('home');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.

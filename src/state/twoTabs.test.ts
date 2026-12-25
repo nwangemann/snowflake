@@ -772,6 +772,46 @@ it('a paper that is the same in both tabs outlives an undo in the one that saves
   expect(shelf().map((flake) => flake.id)).toContain(paper);
 });
 
+describe('the paper of an earlier visit, undone and replaced in the tab that saves', () => {
+  let first: Tab;
+  let second: Tab;
+  beforeEach(async () => {
+    first = await openTab();
+    second = await openTab();
+    await wait(LONG_MS);
+    first.s().undo();
+  });
+
+  it.each([
+    ['a new sheet', () => void first.s().startNew(6)],
+    ['another cut', () => void first.cut(0.7)],
+  ])('is saved when the other tab, still showing it, is loaded again (%s)', async (_, change) => {
+    change();
+    await wait(LONG_MS);
+    const again = await second.reload();
+    await wait(LONG_MS);
+    expect(await again.menu()).toContain(id(saved.doc));
+    expect(places(saved.doc)).toBe(1);
+  });
+
+  it('is not saved again when the other tab is closed', async () => {
+    first.cut(0.7);
+    await wait(LONG_MS);
+    await second.close();
+    await wait(LONG_MS);
+    expect(await nextVisit()).toEqual(ids(first.s().history.doc));
+  });
+});
+
+it('a paper on the table cannot be deleted from among the saved ones', async () => {
+  const tab = await openTab();
+  const { doc } = tab.s().history;
+  db.stores.flakes.set(id(doc), foldedRecord(saved));
+  expect(await tab.menu()).toEqual([id(doc)]);
+  await tab.s().deleteFolded(id(doc));
+  expect(shelf()).toHaveLength(1);
+});
+
 /** How many mixes are tried. */
 const SEEDS = 12;
 

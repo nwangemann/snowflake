@@ -106,9 +106,11 @@ import {
   forgetFound,
   forgetNote,
   leaveNote,
+  leaveShown,
   noteKey,
   placeOf,
   readNotes,
+  readShown,
   type Found,
 } from './unsaved.ts';
 
@@ -486,7 +488,7 @@ export interface AppState {
   /**
    * Deletes a paper that was put away folded, from among the saved ones; it can be brought back
    * while the toast shows, as a flake can, when a folded paper was really taken away. False when
-   * storage refused, and nothing has changed.
+   * storage refused, and nothing has changed. The paper on the table is left alone.
    */
   deleteFolded: (id: string) => Promise<boolean>;
   /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
@@ -907,6 +909,8 @@ export const useStore = create<AppState>()((set, get) => ({
     return true;
   },
   deleteFolded: async (id) => {
+    // The paper on the table is not one of the saved ones, though another tab may have saved it.
+    if (get().origin === 'work' && documentId(get().history.doc) === id) return true;
     // After the writes under way, so the record read is the one storage holds.
     await shelved();
     const paper = get().shelf?.find((flake) => flake.id === id && flake.folded);
@@ -1518,6 +1522,8 @@ function arrive(own: History | null, more: Partial<AppState> = {}): void {
  * - A tab that gets the lock looks at what is saved before it writes (`look`). It carries on from
  *   what it last read or wrote itself. Anything else is another tab's paper and is put among the
  *   saved ones first, and so is what it knows, if its own paper was cut while the other was open.
+ * - One that is loaded again shows the work, which the other may have undone or replaced meanwhile.
+ *   The paper it showed is then put among the saved ones, unless it is there (`keepShown`).
  * - A page that is hidden lets the lock go once its last save is made, and asks for it again if it
  *   comes back.
  *
@@ -1577,6 +1583,8 @@ export function connectAutosave(): () => void {
   let arriving = false;
   /** True when a look found something new while the page was still opening. */
   let lookAgain = false;
+  /** What the page before this one showed in this tab, until it is known to be kept. */
+  let shown = readShown();
   /** Whether the page is still opening, may be tidied now, or has been. */
   let opened: 'not yet' | 'now' | 'tidied' = 'not yet';
 
@@ -1747,6 +1755,18 @@ export function connectAutosave(): () => void {
     await shelved();
     await useStore.getState().refreshShelf();
     return next;
+  };
+  /** Puts what this tab showed before it was loaded again among the saved ones, unless it is kept. */
+  const keepShown = async (saved: SavedWork) => {
+    const record = shown && putAway(shown, [], Date.now());
+    const isWork = record && saved.is === 'work' && contains(saved.record.doc, record.doc);
+    if (record && !isWork && !(await isKept(record.doc))) {
+      await keepRecords([record]);
+      await shelved();
+      await useStore.getState().refreshShelf();
+    }
+    shown = null;
+    leaveShown(null);
   };
   /** The saved work with the paper of a note in its place, if there is one that can be replayed. */
   const readInto = async (saved: SavedWork): Promise<{ found: OwnWork; note: Found | null }> => {
@@ -2093,6 +2113,7 @@ export function connectAutosave(): () => void {
     if (!away && useStore.getState().origin !== 'shared') lock.ask();
     opened = 'now';
     tidy();
+    if (shown && known) track(keepShown(known.saved));
     if (lookAgain && lock.holds()) startLook();
     if (adopted) settleNoted();
     // The read failed: once more in a moment, for a sheet that is still waiting for its paper.
@@ -2103,9 +2124,14 @@ export function connectAutosave(): () => void {
     if (timer !== undefined) save();
     if (underWay > 0) await saving;
   };
+  const showing = (): WorkRecord | null => {
+    const paper = work();
+    return paper && hasUserCuts(paper) ? { doc: paper.doc, redo: paper.redo } : null;
+  };
   const leave = async () => {
     away = true;
     leaveUnsaved();
+    if (!shown) leaveShown(lock.holds() ? null : showing());
     lock.leaving();
     // With nothing left to write the lock goes at once: a page that holds it may not be kept.
     const last = flush();
@@ -2121,6 +2147,7 @@ export function connectAutosave(): () => void {
   const comeBack = ({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
     away = false;
+    if (!shown) leaveShown(null);
     if (useStore.getState().origin !== 'shared') lock.ask();
     void useStore.getState().refreshShelf();
   };

@@ -55,6 +55,9 @@ export const RELOAD_MS = 2000;
 /** The sessionStorage key set in the tab that saves as its page goes away. */
 export const SAVED_HERE_KEY = 'snowflake.savedHere';
 
+/** The sessionStorage key under which a tab that does not save leaves the paper it shows. */
+export const SHOWN_KEY = 'snowflake.shown';
+
 /** The localStorage key holding the scissors mode, `smooth` or `exact`. */
 export const SCISSORS_MODE_KEY = 'snowflake.scissorsMode';
 

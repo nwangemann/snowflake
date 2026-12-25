@@ -4,6 +4,7 @@ import type { ShelfFlake } from '../state/db.ts';
 import { useStore } from '../state/store.ts';
 import { SHELF } from './constants.ts';
 import { arrowFocus } from './input/arrowFocus.ts';
+import { useListed } from './listed.ts';
 import { dateText } from './shelf.ts';
 import { tip } from './tips.ts';
 
@@ -110,7 +111,7 @@ function NoneSaved() {
  * cut. With none saved, one line says what will be here.
  */
 export function ShelfRow() {
-  const shelf = useStore((s) => s.shelf);
+  const shelf = useListed();
   const openFlake = useStore((s) => s.openFlake);
   if (!shelf || shelf.length === 0) return <NoneSaved />;
   return (
@@ -141,7 +142,7 @@ export function ShelfRow() {
  * first, as a grid of pictures with their names and dates. Pressing one opens it.
  */
 export function ShelfGrid() {
-  const shelf = useStore((s) => s.shelf);
+  const shelf = useListed();
   const openFlake = useStore((s) => s.openFlake);
   const deleteFolded = useStore((s) => s.deleteFolded);
   const deleted = useStore((s) => s.deleted);
