@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { whenPicked } from './app.ts';
 
 // Enter, the focus and what is said while something waits to be cut, in the tools' options.
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -42,13 +41,11 @@ async function reach(page: Page, control: Locator): Promise<void> {
 
 async function openDecorate(page: Page): Promise<void> {
   await button(page, 'Decorate').click();
-  await whenPicked(page);
 }
 
 async function openPatterns(page: Page): Promise<void> {
   await openDecorate(page);
   await button(page, 'Fills').click();
-  await whenPicked(page);
   await button(page, 'Paint a patch').click();
 }
 
@@ -112,7 +109,6 @@ test('Paint a patch by key keeps the focus in the strip @every-engine', async ({
   await open(page);
   await openDecorate(page);
   await button(page, 'Fills').click();
-  await whenPicked(page);
   await reach(page, button(page, 'Paint a patch'));
   await page.keyboard.press('Enter');
   await expect(page.locator('.swatch[aria-pressed="true"]')).toBeFocused();
@@ -157,6 +153,38 @@ for (const end of ['pointerup', 'pointercancel']) {
     await expect.poll(() => pending(page)).toBe(true);
   });
 }
+
+test('the tiles stand still while For this one is picked @every-engine', async ({ page }) => {
+  await open(page);
+  // Where the first tile after the picks stands, at every frame from the row's first.
+  await page.evaluate(`{
+    window.__places = [];
+    const look = () => {
+      const tile = document.querySelector('.decor-tiles > button');
+      if (tile) window.__places.push([
+        tile.getBoundingClientRect().left,
+        document.querySelectorAll('.decor-picks button').length,
+      ]);
+      window.__looking = requestAnimationFrame(look);
+    };
+    look();
+  }`);
+  const places = (): Promise<[number, number][]> => page.evaluate('window.__places');
+  for (const [i, shelf] of ['Edges', 'Borders', 'Fills'].entries()) {
+    await button(page, 'Scissors').click();
+    await page.evaluate(`${store}.getState().setDecorShelf('${shelf.toLowerCase()}')`);
+    // Another paper each time, or what was picked before would be there at once.
+    await page.evaluate(`${store}.getState().commitCut({ tool: 'stamp', keep: 0, placement: {
+      stamp: 'circle', x: ${0.4 + 0.2 * i}, y: 0.12, size: 0.07, rotation: 0, stretch: 1 } })`);
+    await page.evaluate('window.__places = []');
+    await button(page, 'Decorate').click();
+    await expect(picks(page)).toHaveCount(3);
+    const seen = await places();
+    // The row was there before what is picked for it.
+    expect(seen[0]![1], shelf).toBe(0);
+    expect(new Set(seen.map(([left]) => Math.round(left))).size, shelf).toBe(1);
+  }
+});
 
 test('For this one is picked again when the sliders stand elsewhere @every-engine', async ({
   page,

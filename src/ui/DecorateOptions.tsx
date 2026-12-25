@@ -122,7 +122,8 @@ function SuggestionTile({
 
 /**
  * "For this one": the decorations picked for the sheet as it is, before the shelf's own tiles. They are
- * picked again whenever the paper changes, and once more when the sheet's palette has arrived.
+ * picked again whenever the paper changes, and once more when the sheet's palette has arrived. Their
+ * places are kept from the row's first frame, whatever fills them: the tiles after them never move.
  */
 function Suggestions({
   decorate,
@@ -140,9 +141,14 @@ function Suggestions({
     () => decorate?.suggest(setPicks, history, tray, paletteOf),
     [decorate, history, tray, paletteOf],
   );
-  if (picks.length === 0) return null;
+  const spare = Math.max(0, DECORATE.suggest.count - picks.length);
   return (
-    <div className="decor-picks" role="group" aria-label={DECORATE.suggest.label}>
+    <div
+      className="decor-picks"
+      role="group"
+      aria-label={DECORATE.suggest.label}
+      aria-hidden={picks.length === 0 || undefined}
+    >
       {picks.map((pick) => (
         <SuggestionTile
           key={`${pick.style} ${pick.where}`}
@@ -150,6 +156,9 @@ function Suggestions({
           decorate={decorate}
           stillRef={stillRef}
         />
+      ))}
+      {Array.from({ length: spare }, (_, i) => (
+        <span key={`spare ${i}`} className="decor-spare" aria-hidden="true" />
       ))}
     </div>
   );

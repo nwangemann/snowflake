@@ -2295,6 +2295,13 @@ button[data-quiet]:focus-visible {
   color: var(--amber);
 }
 
+/* The place of one not picked yet, or of one the sheet has no room for: a tile's, empty. */
+.decor-spare {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
 /* An upright phone: the switch and the strip give the tiles what room they can. */
 @media (max-width: 899px) and (min-height: 480px) {
   .options:has(> .decor-options) {

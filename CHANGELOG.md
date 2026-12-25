@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The tiles of Decorate stay where they are as it opens, so a quick press lands on the tile it was aimed at.
 - The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits; on an option just chosen, or after a click, it cuts what waits.
 - A screen reader hears what is on the table, each cut, Undo and Redo, a try that cut nothing, and the snowflake's name when it opens.
 - The sliders wear the same focus ring as every other control, and a tile the keyboard reaches scrolls fully into view.
