@@ -20,10 +20,10 @@ const words = (text: string): readonly string[] => text.trim().split(/\s+/);
 /** The main lists: a name with no leaning takes both words here. */
 export const NAME_WORDS = {
   adjectives: words(`
-  Quiet Silver Frosted Midnight Gentle Northern Hollow Drifting Glass Woolen Starlit Early
+  Quiet Silver Frosted Midnight Gentle Northern Tranquil Drifting Glass Woolen Starlit Early
   Hidden Pale Hushed Winter Evening Feathered Lantern Distant Sleeping Crystal Velvet Wandering
-  First Lost Little Bright Still Paper Moonlit Dusky Tender Icy Soft Far
-  Kind Slow Clear Snowy Amber Ember Hearth Candle Mitten Cedar Juniper Sleepy
+  First Newfound Little Bright Still Paper Moonlit Firelit Tender Icy Soft Far
+  Kind Steady Clear Snowy Amber Ember Hearth Candle Mitten Cedar Juniper Sleepy
   Silent Gilded Mellow Dreaming Faraway Twilight Wintry Glowing Sparkly Downy Silken Linen
   Flannel Cozy Snug Merry Blithe Gracious Patient Faithful Lucky Borrowed Secret Whispered
   Dancing Floating Falling Tumbling Waking Dozing Nestled Mended Airy Glacial Arctic Boreal
@@ -36,7 +36,7 @@ export const NAME_WORDS = {
   Garland Comet Mirror Petal Crown Anchor Bell Fern Frost Glow Halo Kite
   Loom Mitten Nest Orbit Pine Quill River Sleigh Thimble Candle Violet Whisper
   Aurora Birch Cloud Dawn Ember Flurry Glacier Hearth Icicle Juniper Kettle Lullaby
-  Snowdrift Valley Hillside Brook Creek Lake Fjord Shore Island Marsh Moor Glen
+  Snowdrift Valley Hillside Brook Creek Lake Fjord Shore Island Marsh Dale Glen
   Dell Orchard Garden Arbor Trellis Gate Lane Path Bridge Cottage Cabin Chimney
   Attic Porch Doorstep Lamp Wick Taper Spark Flicker Glimmer Shimmer Gleam Beacon
   Lighthouse Murmur Sigh Carol Hymn Song Ballad Sonnet Fable Story Rhyme Riddle
@@ -44,7 +44,7 @@ export const NAME_WORDS = {
   Yarn Tassel Trinket Keepsake Token Parcel Letter Postcard Envelope Wren Robin Finch
   Chickadee Dove Swan Heron Fox Hare Fawn Otter Ermine Reindeer Snowbird Acorn
   Chestnut Berry Holly Moss Lichen Willow Aspen Rowan Sled Skate Snowshoe Toboggan
-  Cocoa Cider Teacup Toffee Sugarplum Gingersnap Solstice Zephyr Breeze Snowfall Hoarfrost Rime
+  Cocoa Cider Teacup Toffee Sugarplum Gingersnap Solstice Zephyr Breeze Snowfall Moonbeam Rime
   Twilight Evening Morning Vesper Daybreak Starlight Sunbeam Skylight Horizon Northwind Mistletoe Marzipan
   `),
 } as const;
@@ -67,47 +67,47 @@ export const NAME_POOLS = {
   ),
   diamond: pool(
     'Faceted Jeweled Glinting Harlequin Argyle Prismatic Sparkling Tiled Quilted Checkered Latticed Brilliant',
-    'Facet Jewel Gem Prism Jester Lozenge Lattice Sequin Chandelier Tiara Brooch Mosaic',
+    'Facet Jewel Gem Prism Pendant Lozenge Lattice Sequin Chandelier Tiara Brooch Mosaic',
   ),
   triangle: pool(
-    'Sailing Gabled Pitched Tented Bannered Festooned Seafaring Regatta Rooftop Canvas Festive Nautical',
-    'Sail Pennant Bunting Tent Gable Pyramid Prow Mast Sloop Schooner Banner Awning',
+    'Sailing Gabled Voyaging Tented Bannered Festooned Seafaring Regatta Rooftop Canvas Festive Nautical',
+    'Sail Pennant Bunting Marquee Gable Pyramid Prow Mast Sloop Schooner Banner Awning',
   ),
   comb: pool(
-    'Golden Buzzing Waxen Drowsy Sunlit Beeswax Nectared Summery Pollen Humming Tawny Flaxen',
-    'Hive Clover Bumblebee Apiary Skep Dandelion Mead Thyme Beekeeper Wildflower Linden Nectar',
+    'Saffron Buzzing Candied Drowsy Sunlit Beeswax Nectared Summery Pollen Humming Tawny Flaxen',
+    'Hive Clover Bumblebee Apiary Skep Dandelion Mead Thyme Marjoram Wildflower Linden Nectar',
   ),
   star: pool(
-    'Celestial Twinkling Stellar Cosmic Wishing Sidereal Heavenly Glittering Astral Guiding Polar Milky',
-    'Constellation Galaxy Nova Nebula Zodiac Sextant Orion Vega Polaris Meteor Twinkle Telescope',
+    'Celestial Twinkling Stellar Cosmic Wishing Sidereal Heavenly Glittering Astral Guiding Polar Spangled',
+    'Constellation Galaxy Nova Nebula Zodiac Planet Orion Vega Polaris Meteor Twinkle Telescope',
   ),
   heart: pool(
     'Tender Beloved Fond Darling Dear Cherished Devoted Smitten Adoring Blushing Sweet True',
     'Locket Valentine Embrace Serenade Cupid Devotion Courtship Kiss Posy Bouquet Waltz Vow',
   ),
   drop: pool(
-    'Rainy Misting Dewy Drizzled Trickling Thawing Melting Glistening Brimming Showery Pattering Splashing',
-    'Rain Drizzle Shower Dew Thaw Puddle Trickle Fountain Rainfall Umbrella Rivulet Cascade',
+    'Rainy Misting Dewy Drizzled Cloudy Thawing Rainswept Glistening Brimming Showery Pattering Splashing',
+    'Rain Drizzle Mizzle Dew Thaw Galosh Brooklet Fountain Rainfall Umbrella Rivulet Cascade',
   ),
   moon: pool(
-    'Tidal Lunar Crescent Waxing Waning Gibbous Harvest Eclipsed Nightly Silvered Slumbering Owlish',
-    'Nocturne Tide Eclipse Owl Nightingale Moth Luna Selene Cradle Nightfall Lunette Dreamer',
+    'Tidal Lunar Crescent Luminous Nocturnal Gibbous Harvest Eclipsed Nightly Silvered Slumbering Owlish',
+    'Nocturne Tide Eclipse Owl Nightingale Moth Luna Selene Firefly Nightfall Lunette Eventide',
   ),
   leaf: pool(
-    'Verdant Autumn Rustling Russet Fallen Windblown Budding Fluttering Pressed Dappled Ochre Gathered',
+    'Verdant Autumn Rustling Russet Hazel Windblown Budding Fluttering Pressed Dappled Ochre Gathered',
     'Frond Sprig Laurel Ivy Mint Sage Sorrel Bramble Tendril Bud Rustle Herbarium',
   ),
   tree: pool(
-    'Evergreen Wooded Timbered Forest Sylvan Balsam Woodland Shaded Rooted Mossy Tinsel Towering',
-    'Grove Hollow Copse Thicket Bough Spruce Fir Hemlock Larch Sapling Canopy Pinecone',
+    'Evergreen Wooded Timbered Forest Sylvan Balsam Woodland Shaded Fragrant Mossy Tinsel Towering',
+    'Grove Hollow Copse Thicket Bough Spruce Fir Sequoia Larch Sapling Canopy Pinecone',
   ),
   chevron: pool(
     'Feathery Zigzag Migrating Skyward Arrowed Winging Tweed Rickrack Soaring Darting Flocking Wayfaring',
     'Arrow Flock Skein Gosling Goose Migration Weathervane Fletching Stripe Quiver Wingbeat Flyway',
   ),
   dashes: pool(
-    'Stitched Basted Hemmed Tailored Morse Sewn Needled Darned Seamed Threaded Tacked Telegraph',
-    'Stitch Seam Hem Thread Needle Telegram Sampler Bobbin Pincushion Tailor Selvage Spool',
+    'Stitched Chambray Hemmed Tailored Morse Sewn Velveteen Ribboned Seamed Threaded Denim Telegraph',
+    'Stitch Seam Hem Thread Pinstripe Telegram Sampler Bobbin Pincushion Footpath Selvage Spool',
   ),
   spirals: pool(
     'Curling Coiled Swirling Twirling Whirling Winding Spun Curled Looping Scrolled Eddying Pirouetting',
@@ -115,46 +115,46 @@ export const NAME_POOLS = {
   ),
   ripples: pool(
     'Rippling Lapping Wading Skipping Lakeside Reedy Shoreward Swaying Glassy Riverside Paddling Skimming',
-    'Lagoon Wake Shallows Skipstone Lilypad Reed Rowboat Canoe Wavelet Mere Estuary Ford',
+    'Lagoon Jetty Shallows Skipstone Lilypad Reed Rowboat Canoe Wavelet Mere Estuary Ford',
   ),
   beads: pool(
-    'Pearled Strung Opaline Garlanded Studded Seeded Lustrous Baubled Gleaming Nacreous Trinket Heirloom',
-    'Rosary Dewdrop Pearl Necklace Strand Abacus Bauble Bracelet Charm Oyster Rosehip Currant',
+    'Pearled Opulent Opaline Garlanded Burnished Sequined Lustrous Baubled Gleaming Nacreous Trinket Heirloom',
+    'Bangle Dewdrop Pearl Garnet Strand Abacus Bauble Bracelet Charm Opal Rosehip Currant',
   ),
   scallops: pool(
     'Seashell Lacy Frilled Ruffled Fluted Crimped Petticoat Seaside Tidewater Piecrust Eyelet Fringed',
-    'Cove Shell Cockle Doily Ruffle Frill Valance Parasol Mermaid Conch Tidepool Flounce',
+    'Cove Shell Sandbar Doily Ruffle Frill Valance Parasol Seahorse Conch Tidepool Flounce',
   ),
   echo: pool(
     'Resounding Answering Canyon Ringing Chiming Calling Faint Returning Haloed Ringed Recalled Mirrored',
     'Refrain Chorus Reply Answer Yodel Cavern Grotto Encore Chime Shadow Reflection Canon',
   ),
   graded: pool(
-    'Fading Dwindling Scattered Sifted Dusted Powdered Sugared Misted Ombre Tapering Vanishing Flurried',
-    'Sieve Dusting Powder Stardust Mist Haze Sprinkle Sugar Sifter Dusk Scatter Hourglass',
+    'Gossamer Drifted Scattered Sifted Dusted Powdered Sugared Misted Ombre Tapering Gauzy Flurried',
+    'Sieve Dusting Moondust Stardust Mist Haze Sprinkle Sugar Sifter Dusk Scatter Hourglass',
   ),
   scissors: pool(
-    'Handmade Wayward Freehand Snipped Homespun Whittled Doodled Sketched Rambling Meandering Offhand Carefree',
-    'Sketch Whittle Doodle Snip Scribble Ramble Meander Whim Notion Daydream Jotting Caprice',
+    'Handmade Wayward Freehand Playful Homespun Whittled Doodled Sketched Rambling Meandering Impromptu Carefree',
+    'Sketch Whittle Doodle Fancy Scribble Ramble Meander Whim Notion Daydream Jotting Caprice',
   ),
   few: pool(
-    'Simple Hushed Plain Spare Bare Modest Unadorned Brief Lone Humble Small Unspoken',
-    'Haiku Pebble Hush Pause Breath Crumb Mote Seed Inkling Glimpse Trifle Sip',
+    'Restful Hushed Tidy Calm Weightless Modest Unadorned Pristine Dulcet Humble Small Unspoken',
+    'Haiku Pebble Hush Pause Moment Crumb Mote Wisp Inkling Glimpse Glint Sip',
   ),
   many: pool(
     'Intricate Woven Ornate Lavish Elaborate Filigreed Gothic Baroque Brocade Storied Abundant Bustling',
     'Filigree Cathedral Tapestry Labyrinth Arabesque Symphony Opus Menagerie Kaleidoscope Tracery Cornucopia Fretwork',
   ),
   four: pool(
-    'Cardinal Crossroads Windowed Quartered Mullioned Squared Northerly Easterly Westerly Southerly Paned Charted',
+    'Cardinal Crossroads Windowed Courtly Mullioned Squared Northerly Easterly Westerly Southerly Paned Charted',
     'Windowpane Casement Crossing Quadrille Courtyard Cloister Quilt Tile Windmill Signpost Map Shutter',
   ),
   five: pool(
     'Petaled Blossoming Primrose Flowering Blooming Pentatonic Springtime Periwinkle Briar Maytime Quince Maypole',
-    'Blossom Starfish Pansy Columbine Hellebore Jasmine Quintet Bellflower Cinquefoil Starflower Buttercup Campion',
+    'Blossom Starfish Larkspur Hawthorn Geranium Jasmine Quintet Bellflower Cinquefoil Starflower Buttercup Campion',
   ),
   eight: pool(
-    'Clockwork Wheeling Turning Spoked Octave Carousel Revolving Ticking Spinning Geared Pendulum Waterwheel',
+    'Clockwork Wheeling Turning Spoked Octave Carousel Revolving Whirring Spinning Geared Pendulum Waterwheel',
     'Wheel Spoke Turnstile Cog Windrose Octet Mill Spindle Whirligig Helm Capstan Roundabout',
   ),
   twelve: pool(
@@ -162,32 +162,32 @@ export const NAME_POOLS = {
     'Dial Hour Almanac Rosette Mandala Year Noon Oriel Carillon Daisy Aster Dahlia',
   ),
   round: pool(
-    'Moonlike Plump Full Circling Curved Domed Pillowy Cushioned Smooth Brimful Dumpling Tumbled',
-    'Pond Saucer Globe Dome Platter Coin Medallion Hoop Tambourine Biscuit Crumpet Cameo',
+    'Moonlike Buoyant Full Circling Curved Domed Pillowy Cushioned Smooth Brimful Rolling Tumbled',
+    'Pond Saucer Globe Dome Platter Coin Medallion Hoop Tambourine Biscuit Scone Cameo',
   ),
   pointed: pool(
     'Alpine Peaked Spired Steepled Tapered Lofty Summit Mountain Highland Turreted Craggy Icicled',
-    'Spire Steeple Peak Pinnacle Turret Tower Minaret Obelisk Crest Finial Tor Ridge',
+    'Spire Steeple Peak Pinnacle Turret Castle Parapet Obelisk Crest Finial Tor Ridge',
   ),
   pinked: pool(
-    'Nibbled Notched Crisp Pleated Crinkled Calico Gingham Plaid Paisley Patchwork Serrated Toothsome',
-    'Swatch Shears Nibble Pleat Haberdasher Dressmaker Crinkle Remnant Bolt Muslin Postmark Crocodile',
+    'Nibbled Notched Crisp Pleated Crinkled Calico Gingham Plaid Paisley Patchwork Serrated Folded',
+    'Swatch Shears Nibble Pleat Concertina Ticket Crinkle Remnant Bolt Chiffon Postmark Crocodile',
   ),
   fringed: pool(
-    'Tasseled Swishing Shaggy Swinging Flapper Jazzy Grassy Wispy Shawled Breezy Tousled Swaying',
-    'Carpet Lampshade Curtain Poncho Foxtrot Eyelash Swish Tango Ryegrass Surrey Hammock Pampas',
+    'Tasseled Billowing Trailing Waltzing Flapper Jazzy Grassy Wispy Shawled Breezy Tousled Swaying',
+    'Carpet Lampshade Curtain Poncho Foxtrot Eyelash Fandango Tango Ryegrass Surrey Hammock Pampas',
   ),
   picots: pool(
-    'Knotted Tatted Looped Crocheted Knobbly Bobbled Beribboned Trimmed Tufted Primped Frothy Bowed',
-    'Crochet Knot Loop Bobble Trimming Handkerchief Tuft Bonnet Collar Cuff Tatting Nosegay',
+    'Knotted Tatted Looped Crocheted Dapper Bobbled Beribboned Trimmed Tufted Primped Frothy Bowed',
+    'Crochet Knot Loop Bobble Trimming Handkerchief Tuft Bonnet Collar Bolero Tatting Corsage',
   ),
   eyelets: pool(
-    'Laced Buckled Punched Peeping Pinpricked Pierced Latched Tiptoe Winking Whistling Piccolo Corseted',
-    'Bootlace Keyhole Peephole Buckle Slipper Grommet Buttonhole Ballerina Flute Pianola Colander Whistle',
+    'Cobbled Buckled Openwork Lilting Daylit Slippered Latched Tiptoe Tuneful Whistling Piccolo Ballroom',
+    'Bootlace Keyhole Ocarina Buckle Slipper Grommet Buttonhole Harmonica Flute Pianola Colander Whistle',
   ),
   stitches: pool(
-    'Knitted Purled Cabled Ribbed Crewel Thimbled Corduroy Worsted Merino Cashmere Angora Woolly',
-    'Cardigan Pullover Purl Sock Bootee Beret Muffler Earmuff Shuttle Yoke Tweed Knitter',
+    'Knitted Purled Cabled Ribbed Mohair Thimbled Corduroy Heathered Merino Cashmere Angora Woolly',
+    'Cardigan Pullover Purl Sock Cushion Beret Muffler Earmuff Shuttle Yoke Tweed Alpaca',
   ),
   ladder: pool(
     'Climbing Rising Ascending Upward Skyward Attic Treetop Leaping Stepped Scaling Reaching Trellised',

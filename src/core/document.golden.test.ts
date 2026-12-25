@@ -44,7 +44,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 117,
     hash: 'a4a39a92',
     id: '216e106d-b6d07c5f-86',
-    name: 'Winter Crumpet',
+    name: 'Winter Scone',
     number: 47311,
   },
   pattern: {
