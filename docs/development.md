@@ -10,6 +10,7 @@ Requires Node 24 or newer and npm.
   - They run in Chromium. `E2E_ENGINES` adds the other engines Playwright has installed: a comma-separated list of `chromium`, `webkit` and `firefox`, or `all` (`E2E_ENGINES=all npm run test:e2e`; `npx playwright install webkit firefox` fetches them). The core loop is skipped outside Chromium, because its finger is driven through the DevTools protocol.
   - `e2e/menu.spec.ts` checks where the focus goes as the menu opens and closes, and that it wears its ring only after a key. It matters most in WebKit, which does not focus a clicked button.
   - `e2e/engines.spec.ts` checks that a paper is the same in the browser as in Node. It bundles `e2e/engines/probe.ts` with the core, runs it in both, and compares one value for each thing an engine's arithmetic could change: every link fixture's paper, id, name, link text, open snowflake, traits and its paper at each other number of points; each starting shape at each order; every stamp at many turns, sizes and stretches; every pattern at many angles and densities; a fill on every starting shape at every order, on both lattices, at fifteen odd amounts; every other decoration style at every place over its range of amounts and depths; ninety papers of many cuts; the same ninety each wearing four decorations one inside the other, replayed whole; and the ninety again wearing two of the other edge treatments, one cut into the other. A new step on the path from a document to its paper gets a case there.
+  - `e2e/stored.spec.ts` checks that what an earlier release left on a visitor's device still opens. See "Stored devices" below.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
 - `npm run format`: format everything with Prettier.
 
@@ -27,6 +28,19 @@ The script waits for the stage on `window.__snow` (the script handle, on in the 
 
 In the dev server, `?fixture=<n>` (n one of 4, 5, 6, 8, 12) opens a sheet folded to n arms with six cuts already made through the core (a rim notch, a round notch on a fold edge, a straight scissors line across a corner, two stamps and a patch of dots), for looking at the stage before cutting by hand. `window.__snow.stage` is set once it shows. With the fixture, the `U` key plays the reveal (the first of the session, then the quicker later one) and, pressed again, folds the flake back.
 
+## Stored devices
+
+Each JSON file in `e2e/stored` is everything one release had stored in a browser after real use: the database with its version, stores and index, the settings in localStorage, and the pictures as text. `papers` holds a fingerprint of each paper as that release made it. `e2e/stored.spec.ts` puts each file into a new browser profile and opens the page. It checks the paper on the table, each saved snowflake's name, number and place, that opening changes nothing stored (a folded paper without a picture gains one), and that opening, taking up, deleting with Undo and saving a new one work. A failure there means a release that would lose somebody's snowflakes: mend the app, never the file.
+
+**A file is never made again once its release is public.** A later release adds its own beside it, and the test then runs on both. Until the first release is public, `first-release.json` is replaced whenever what is stored changes.
+
+`npm run build`, then `node scripts/stored-device.mjs --out e2e/stored/<release>.json [--shots <dir>]` makes one. It serves the build and uses it in Chromium with the mouse for about two minutes, and it refuses to write over a file that is there. When the app stores something new, give the script a step that brings it about. What the file holds:
+
+- `work`: `current` with undone cuts, `highest` above the number of every snowflake that is left (one was deleted), and `rescue`.
+- `flakes`: snowflakes cut by hand, by Surprise, with a pattern and with decorations; an order kept from the dial (`variantOf`); one with `redo`; folded papers with and without undone cuts, and one with `draft`; with a picture and without. Most snowflakes there have none, to keep the file small.
+
+What it does not hold: `rescue-2` and `rescue-3` (the same value under another key), `variantOf: null` (written only when a snowflake has no number, which no release leaves), `snowflake.protectAsked` (Firefox alone keeps it, while its question is unanswered), and anything of a snowflake opened from a link, because none of it is stored (the script opens one and checks that). Two things are arranged, since no visitor can bring them about at will: the saved work of a newer release, which the app then sets aside as `rescue`, and a browser that will not draw a picture.
+
 ## Performance readout
 
 `?perf` (in the dev server and the built app) shows a few small lines under the top row at the right: frames a second over the last second, the average and worst (after ≤) time between frames, the average and worst work of a frame (stepping the animations and the render call), the last frame's draw calls and triangles, the app's version, and, in Chromium, the main thread's long tasks (over 50 ms) in the last second. It reads the stage's frame record (`Stage.stats`) twice a second and does nothing per frame itself. "still" means the stage drew nothing in the last second, as it should when nothing moves.
@@ -36,7 +50,7 @@ The budget (60 frames a second on a mid-range phone while cutting and through th
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.
-- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests: the check, every browser test in Chromium, and `e2e/engines.spec.ts` in WebKit and Firefox (`E2E_ENGINES=webkit,firefox npm run test:e2e -- e2e/engines.spec.ts`), each as a job of its own.
+- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests: the check, every browser test in Chromium, and `e2e/engines.spec.ts` and `e2e/stored.spec.ts` in WebKit and Firefox (`E2E_ENGINES=webkit,firefox npm run test:e2e -- e2e/engines.spec.ts e2e/stored.spec.ts`), each as a job of its own.
 
 ## Docs
 

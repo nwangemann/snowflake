@@ -60,7 +60,8 @@ jobs:
             test-results/
           retention-days: 14
 
-  # The same paper in every engine: the e2e job above runs this spec in Chromium.
+  # The same paper, and what earlier releases stored, in every engine: the e2e job above runs these
+  # specs in Chromium.
   engines:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,6 +76,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit firefox
-      - run: npm run test:e2e -- e2e/engines.spec.ts
+      - run: npm run test:e2e -- e2e/engines.spec.ts e2e/stored.spec.ts
         env:
           E2E_ENGINES: webkit,firefox
