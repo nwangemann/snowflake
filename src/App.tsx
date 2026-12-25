@@ -5,6 +5,7 @@ import { currentPaper, hasUserCuts, type TriedCut } from './core/history.ts';
 import { pickOf } from './core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
+import { showTrouble } from './fault.ts';
 import { MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { createBackdropDriver } from './scene/backdropDriver.ts';
 import { Stage } from './scene/Stage.ts';
@@ -35,7 +36,6 @@ import {
   ARRIVAL_LINE,
   BAR_VARS,
   NAME_VARS,
-  NO_WEBGL_LINE,
   STATE_VARS,
   MENU_VARS,
   TILE_VARS,
@@ -85,19 +85,9 @@ const store = () => useStore.getState();
 /** True for the two tools of Decorate's late part. */
 const decorates = (tool: ToolId): boolean => tool === 'decor' || tool === 'pattern';
 
-/** The device's safe areas, read from an element padded by `env(safe-area-inset-*)`. */
-/** True when the browser can make a WebGL context for the stage. */
-function hasWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
 const px = (value: string): number => Number.parseFloat(value) || 0;
 
+/** The device's safe areas, read from an element padded by `env(safe-area-inset-*)`. */
 function safeInsets(probe: HTMLElement | null): Insets {
   if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
   const style = getComputedStyle(probe);
@@ -136,7 +126,6 @@ export function App() {
   }, []);
   // The open menu's box, so the wedge on the table can stand aside of it.
   const room = useCallback((panel: Area | null) => roomHandle.current?.set(panel), []);
-  const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
   // Decorate's late part and the tool made from it, once they are here.
   const [decorating, setDecorating] = useState<{ part: LatePart; tool: Decorate } | null>(null);
@@ -152,7 +141,7 @@ export function App() {
   useEffect(() => {
     const canvas = stage.current;
     if (!canvas) return;
-    const view = new Stage(canvas, { reducedMotion });
+    const view = new Stage(canvas, { reducedMotion, onTrouble: showTrouble });
     const menuRoom = createMenuRoom({
       getFrame: () => view.getFrame(),
       getView: () => view.getView(),
@@ -507,15 +496,6 @@ export function App() {
       view.dispose();
     };
   }, [snapshot]);
-
-  // No WebGL: one plain line instead of a blank page.
-  if (!webGL)
-    return (
-      <main className="app no-webgl">
-        <h1 className="visually-hidden">Snowflake</h1>
-        <p>{NO_WEBGL_LINE}</p>
-      </main>
-    );
 
   return (
     <main className="app" style={APP_VARS} data-tool-names={toolNames}>

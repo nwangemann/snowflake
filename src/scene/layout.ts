@@ -6,6 +6,12 @@ export const THICKNESS = 0.0015;
 /** Largest device pixel ratio the canvases use. */
 export const MAX_PIXEL_RATIO = 2;
 
+/**
+ * When the stage says it cannot draw: after `tries` frames in a row that threw, or once a lost
+ * WebGL context has stayed away for `lostMs` with the page in view (most are back at once).
+ */
+export const TROUBLE = { tries: 3, lostMs: 3000 } as const;
+
 /** Control bar sizes in CSS pixels. */
 export const BARS = {
   bottom: 64,

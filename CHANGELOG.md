@@ -4,6 +4,7 @@
 
 - When a paper or a snowflake is not being kept, because storage is full or the browser refuses it, the page says so while there is still time to save a picture, and says when saving works again.
 - A snowflake is saved the moment it lies open, not half a second later, and a paper that could not be put away is never saved over.
+- When the page cannot run (no WebGL, no JavaScript, an old browser, a script that did not load, an error it cannot carry on from), it says so in one short line, with a Reload button where that can help, and says that your saved snowflakes are still here when they are. It used to stay blank.
 - A snowflake someone sent you is still there after a reload, until you press Make your own. Your own paper waits untouched meanwhile.
 - A cut is no longer lost when the page is reloaded, closed or left straight after it. The same goes for a paper that a new sheet has just replaced.
 - Nothing you cut while the page is still opening is lost. The sheet waits for your saved paper, two seconds at most; one that comes later goes to your saved snowflakes, with an Undo.

@@ -6,7 +6,12 @@
 - Move the paper with a two-finger drag, or hold Space (or use the middle button) and drag with the mouse. The paper can never be pushed off the screen entirely.
 - Double tap, double click or press `0` to return to the whole wedge. When the whole wedge is already showing, a second tap is an ordinary tap for the tool (a stamp placed twice, say).
 - On phones with a notch, rounded corners or a home bar, the controls and the paper keep inside the screen's safe area, upright and on its side. The smallest screen laid out for is 320 × 480.
-- A browser without WebGL shows one plain line saying so instead of a blank page.
+
+## When the page cannot run
+
+- There is never a blank page. A browser without WebGL or without JavaScript, one that is too old, a page that did not load all the way, a device that stops drawing, an error the app cannot carry on from: each shows one short line saying what is wrong and, where loading the page again can help, a Reload button. After twelve seconds of loading it says that it is still opening.
+- When there are saved snowflakes, or a paper with cuts, on the device, it says that they are still here.
+- Where the app can carry on, it does: a single frame that fails is drawn again, and a drawing that the device takes away and gives back within three seconds goes unnoticed. If it comes back later, the page goes away by itself.
 
 ## Cutting
 

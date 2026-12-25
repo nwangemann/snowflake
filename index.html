@@ -10,9 +10,264 @@
     />
     <meta name="theme-color" content="#15111A" />
     <title>Snowflake</title>
+    <!-- The fault page: "When the page cannot run" in docs/architecture.md. It stands alone, in
+         words an old browser reads too. Colors as in src/design/tokens.ts. -->
+    <style>
+      html {
+        background: #15111a;
+      }
+      .fault {
+        display: none;
+        position: fixed;
+        z-index: 9999;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        overflow: auto;
+        padding: 24px;
+        background: #15111a;
+        color: #f3eee8;
+        font:
+          1.0625rem/1.5 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      .fault[data-kind] {
+        display: flex;
+      }
+      .fault div {
+        max-width: 21rem;
+        margin: auto;
+      }
+      .fault svg {
+        width: 56px;
+        height: 56px;
+        margin-bottom: 12px;
+      }
+      .fault p {
+        margin: 0 0 8px;
+      }
+      .fault .kept {
+        color: #b9afa8;
+        font-size: 0.95rem;
+      }
+      .fault button {
+        min-height: 44px;
+        margin-top: 12px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 999px;
+        background: #f2a541;
+        color: #1b1206;
+        font: inherit;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .fault button:focus-visible {
+        outline: 2px solid #f2a541;
+        outline-offset: 2px;
+      }
+      .fault [hidden] {
+        display: none;
+      }
+    </style>
+    <noscript>
+      <style>
+        .fault {
+          display: flex;
+        }
+      </style>
+    </noscript>
+    <script>
+      (function () {
+        var SLOW_MS = 12000;
+        var LINES = {
+          broken: 'Something went wrong.',
+          load: 'Snowflake did not load all the way.',
+          slow: 'Still opening. This is taking a while.',
+          webgl: 'Snowflake needs WebGL, which this browser has turned off or does not have.',
+          lost: 'This device stopped drawing the paper.',
+          old: 'Snowflake needs a newer browser than this one.',
+        };
+        // These two go away again when the page carries on.
+        var PASSING = { slow: true, lost: true };
+        var kind = null;
+        var started = false;
+        var focused = null;
+        var slow = setTimeout(function () {
+          show('slow');
+        }, SLOW_MS);
+
+        function show(next) {
+          if (kind && !PASSING[kind]) return;
+          var page = document.getElementById('fault');
+          if (!page) {
+            setTimeout(show, 50, next);
+            return;
+          }
+          clearTimeout(slow);
+          kind = next;
+          var button = page.querySelector('button');
+          page.querySelector('.line').textContent = LINES[next];
+          page.querySelector('.kept').hidden = true;
+          button.hidden = next === 'old';
+          button.onclick = function () {
+            location.reload();
+          };
+          focused = focused || document.activeElement;
+          // An open dialog would lie over the page and hold the focus.
+          var dialogs = document.querySelectorAll('dialog[open]');
+          for (var i = 0; i < dialogs.length; i++) dialogs[i].close();
+          document.getElementById('root').inert = true;
+          page.setAttribute('data-kind', next);
+          if (next === 'slow') return;
+          button.focus();
+          findKept(function (line) {
+            if (kind !== next) return;
+            var kept = page.querySelector('.kept');
+            kept.textContent = line;
+            kept.hidden = false;
+          });
+        }
+
+        function clear() {
+          clearTimeout(slow);
+          if (!PASSING[kind]) return;
+          kind = null;
+          document.getElementById('root').inert = false;
+          document.getElementById('fault').removeAttribute('data-kind');
+          if (focused && focused.focus) focused.focus();
+          focused = null;
+        }
+
+        // Looks at what is stored, writes nothing, and answers only when there is something.
+        function findKept(say) {
+          var paper = false;
+          var found = function (flakes) {
+            if (flakes) say('Your saved snowflakes are still here.');
+            else if (paper) say('Your paper is still here.');
+          };
+          var hasCuts = function (record) {
+            return !!(record && record.doc && record.doc.cuts && record.doc.cuts.length);
+          };
+          try {
+            for (var i = 0; i < localStorage.length; i++) {
+              var key = localStorage.key(i);
+              if (key.indexOf('snowflake.unsaved.') === 0)
+                paper = paper || hasCuts(JSON.parse(localStorage.getItem(key)).table);
+            }
+          } catch (error) {}
+          try {
+            var open = indexedDB.open('snowflake');
+            // There is no database: leave it so.
+            open.onupgradeneeded = function () {
+              open.transaction.abort();
+            };
+            open.onerror = function (event) {
+              event.preventDefault();
+              found(0);
+            };
+            open.onsuccess = function () {
+              var db = open.result;
+              try {
+                var read = db.transaction(['flakes', 'work']);
+                var count = read.objectStore('flakes').count();
+                var work = read.objectStore('work').get('current');
+                read.oncomplete = function () {
+                  paper = paper || hasCuts(work.result);
+                  found(count.result);
+                };
+              } catch (error) {
+                found(0);
+              }
+              db.close();
+            };
+          } catch (error) {
+            found(0);
+          }
+        }
+
+        function isOld() {
+          return !Array.prototype.toSorted || !window.CompressionStream;
+        }
+        function report(what) {
+          show(what === 'broken' && isOld() ? 'old' : what);
+        }
+
+        // The dev server puts module scripts of its own before the app's.
+        function appScript() {
+          var all = document.querySelectorAll('script[type=module]');
+          return all[all.length - 1];
+        }
+
+        // The app calls `started` at the end of its script; a script that has loaded without that
+        // could not be read, or stopped on an error.
+        document.addEventListener(
+          'load',
+          function (event) {
+            if (!started && event.target === appScript()) report('broken');
+          },
+          true,
+        );
+        document.addEventListener(
+          'error',
+          function (event) {
+            var from = event.target;
+            if (!started && (from === appScript() || from.rel === 'stylesheet')) report('load');
+          },
+          true,
+        );
+        // WebKit says nothing of the script itself when it cannot be read.
+        window.addEventListener('error', function (event) {
+          var app = appScript();
+          if (!started && app && event.filename === app.src) report('broken');
+        });
+        if (!('noModule' in document.createElement('script'))) show('old');
+
+        // The app's own keys wait while the page is covered; the button's still work.
+        window.addEventListener(
+          'keydown',
+          function (event) {
+            if (kind && kind !== 'slow') event.stopImmediatePropagation();
+          },
+          true,
+        );
+
+        window.snowFault = {
+          started: function () {
+            started = true;
+            clear();
+          },
+          show: report,
+          clear: clear,
+        };
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <div id="fault" class="fault" role="alert" aria-atomic="false">
+      <div>
+        <svg
+          viewBox="4 2 24 28"
+          fill="none"
+          stroke="#f6f4ef"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path stroke-width="1.5" d="M16 4v24M5.6 10l20.8 12M5.6 22l20.8-12" />
+          <path stroke-width="1.5" d="M13 6.5l3 2.5 3-2.5M13 25.5l3-2.5 3 2.5" />
+        </svg>
+        <p class="line">
+          Snowflake needs JavaScript, which is turned off here. Turn it on, then load this page
+          again.
+        </p>
+        <p class="kept" hidden></p>
+        <button type="button" hidden>Reload</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

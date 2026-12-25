@@ -61,6 +61,7 @@ import {
   LIGHTS,
   MAX_PIXEL_RATIO,
   PRESENT,
+  TROUBLE,
   REVEAL_FADE,
   REVEAL_LOOK,
   SHADOW,
@@ -168,6 +169,9 @@ export interface StagePose {
   lampRadius: number;
 }
 
+/** Why nothing can be drawn: the WebGL context is gone, or every frame throws. */
+export type Trouble = 'lost' | 'broken';
+
 export class Stage {
   /** Frames drawn since the stage was made: idle should leave it still. */
   framesDrawn = 0;
@@ -190,6 +194,10 @@ export class Stage {
   private readonly scraps = new Scraps();
   private readonly burst = new Burst();
   private readonly reducedMotion: () => boolean;
+  private readonly onTrouble: (trouble: Trouble | null) => void;
+  /** Frames in a row that threw. */
+  private failedFrames = 0;
+  private lostTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly shadowMap = shadowTexture();
   private readonly shadow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly rim: DirectionalLight;
@@ -253,9 +261,16 @@ export class Stage {
   private readonly revealOut: RevealFrame = restingRevealFrame();
   private readonly foldBackOut: FoldBackFrame = restingFoldBackFrame();
 
-  /** `reducedMotion` says whether motion should be kept to a minimum (no snow burst). */
-  constructor(canvas: HTMLCanvasElement, options: { reducedMotion?: () => boolean } = {}) {
+  /**
+   * `reducedMotion` says whether motion should be kept to a minimum (no snow burst). `onTrouble`
+   * hears that nothing can be drawn, and `null` when a lost context is back after that.
+   */
+  constructor(
+    canvas: HTMLCanvasElement,
+    options: { reducedMotion?: () => boolean; onTrouble?: (trouble: Trouble | null) => void } = {},
+  ) {
     this.canvas = canvas;
+    this.onTrouble = options.onTrouble ?? (() => {});
     this.reducedMotion = options.reducedMotion ?? (() => false);
     this.renderer = new WebGLRenderer({
       canvas,
@@ -319,6 +334,7 @@ export class Stage {
 
     document.addEventListener('visibilitychange', this.onVisibility);
     // three.js keeps the scene through a lost context; once it is back, draw it again.
+    canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.resize();
     // Build every shader now, off the first cut's frame: the falling pieces' shader took a
@@ -326,7 +342,20 @@ export class Stage {
     void this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
   }
 
-  private readonly onRestored = (): void => this.invalidate();
+  private readonly onRestored = (): void => {
+    clearTimeout(this.lostTimer);
+    this.onTrouble(null);
+    this.invalidate();
+  };
+
+  /** A phone may take the context of a page out of view, and gives it back when it is shown. */
+  private readonly onLost = (): void => {
+    clearTimeout(this.lostTimer);
+    if (document.hidden) return;
+    this.lostTimer = setTimeout(() => {
+      if (!document.hidden) this.onTrouble('lost');
+    }, TROUBLE.lostMs);
+  };
 
   /**
    * The device's safe areas, in CSS pixels: the cutting view fits the wedge inside them, as
@@ -387,6 +416,7 @@ export class Stage {
   /** The idle turn draws nothing while the page is hidden, and carries on when it is shown. */
   private readonly onVisibility = (): void => {
     if (!document.hidden && this.present?.moving) this.invalidate();
+    if (this.renderer.getContext().isContextLost()) this.onLost();
   };
 
   /** Follows the canvas's CSS size and the device pixel ratio; the view returns home. */
@@ -1110,7 +1140,9 @@ export class Stage {
     this.settle();
     this.endPresent();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
+    clearTimeout(this.lostTimer);
     clearTimeout(this.pathTimer);
     if (this.request !== 0) cancelAnimationFrame(this.request);
     this.request = 0;
@@ -1143,8 +1175,22 @@ export class Stage {
     playing?.resolve();
   }
 
+  /** A frame that throws is tried again: one bad frame is not seen, and only a run of them ends it. */
   private readonly draw = (now: number): void => {
     this.request = 0;
+    try {
+      this.drawFrame(now);
+      this.failedFrames = 0;
+    } catch (error) {
+      this.stepping = false;
+      this.failedFrames += 1;
+      if (this.failedFrames < TROUBLE.tries) this.invalidate();
+      else if (this.failedFrames === TROUBLE.tries) this.onTrouble('broken');
+      throw error;
+    }
+  };
+
+  private drawFrame(now: number): void {
     // The idle turn alone draws at PRESENT.idleFps, not at the display's rate.
     if (
       !this.animation &&
@@ -1184,7 +1230,7 @@ export class Stage {
     this.framesDrawn += 1;
     const { calls, triangles } = this.renderer.info.render;
     this.stats.record(now, performance.now() - started, calls, triangles);
-  };
+  }
 
   /** Recomputes the frame for the screen and the plan, and sends the view home. */
   private refit(): void {

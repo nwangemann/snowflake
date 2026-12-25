@@ -568,7 +568,3 @@ export const PICTURE = {
 
 /** The arrival words (S8.4), shown under the paper until the first cut. */
 export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
-
-/** Shown alone when the browser cannot draw the paper (no WebGL). */
-export const NO_WEBGL_LINE =
-  'Snowflake needs WebGL, which this browser has turned off or does not have.';

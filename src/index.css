@@ -51,15 +51,6 @@ body,
   pointer-events: none;
 }
 
-/* Without WebGL: one plain line in the middle. */
-.no-webgl {
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  color: var(--ink);
-  text-align: center;
-}
-
 .layer {
   position: absolute;
   inset: 0;
