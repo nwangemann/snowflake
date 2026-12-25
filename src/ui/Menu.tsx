@@ -84,6 +84,8 @@ function NewSheet({
               now={n === order}
               action={NEW_SHEET.action}
               onPress={(tile) => {
+                // The saved work may still take the table: nothing starts, so nothing flies there.
+                if (!useStore.getState().ready) return;
                 const land = liftPicture(tile);
                 startNew(n, shape);
                 done();

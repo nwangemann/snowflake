@@ -165,7 +165,7 @@ async function transact<T>(
 }
 
 /** A stored value as a work record, checked field by field; null when anything is off. */
-function toRecord(value: unknown): WorkRecord | null {
+export function toRecord(value: unknown): WorkRecord | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   try {
@@ -458,28 +458,25 @@ async function keepRecord(
 /**
  * Keeps the paper being cut in a tab that does not save the working document, as the draft of the
  * tab `draft`, in place of the records it came from (`from`, ids, by the rule of `supersede`).
- * Nothing is written for a paper that is there already, on the shelf or as the working document.
- * False when storage fails.
+ * Nothing is written for a paper that is on the shelf already. One that is the working document gets
+ * its record all the same: the tab that saves may undo it there the next moment. False when storage
+ * fails.
  */
 export async function keepAside(
   paper: ShelfFlake,
   from: readonly string[],
   draft: string,
 ): Promise<boolean> {
-  const done = await transact<unknown>([FLAKES, WORK], 'readwrite', (tx) => {
-    const flakes = tx.objectStore(FLAKES);
+  const done = await run<unknown>(FLAKES, 'readwrite', (flakes) => {
     const same = flakes.get(paper.id);
-    next<unknown>(same, (there) =>
-      next<unknown>(tx.objectStore(WORK).get(CURRENT), (value) => {
-        const work = toRecord(value);
-        const isWork = work !== null && documentId(work.doc) === paper.id;
-        if (there === undefined && !isWork) flakes.put({ ...paper, draft });
-        // The same paper cut in two tabs in line: neither may write over it from now on.
-        const known = toFlake(there);
-        if (known?.draft !== undefined && known.draft !== draft) flakes.put(settled(known));
-        supersede(flakes, paper.doc, from, { draft });
-      }),
-    );
+    next<unknown>(same, (there) => {
+      if (there === undefined) flakes.put({ ...paper, draft });
+      // The same paper cut in two tabs in line: neither may write over it from now on.
+      const known = toFlake(there);
+      if (known?.draft !== undefined && known.draft !== draft) flakes.put(settled(known));
+      const others = from.filter((id) => id !== paper.id);
+      supersede(flakes, paper.doc, others, { draft });
+    });
     return same;
   });
   return done !== null;

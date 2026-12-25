@@ -128,6 +128,20 @@ export function memoryDb(): MemoryDb {
   return db;
 }
 
+/** A localStorage on `kept`, which outlives the pages: its keys are its own properties. */
+export function memoryStorage(kept: Map<string, string>): Storage {
+  const methods = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  };
+  return new Proxy(methods as unknown as Storage, {
+    ownKeys: () => [...kept.keys()],
+    getOwnPropertyDescriptor: (_, key) =>
+      kept.has(String(key)) ? { enumerable: true, configurable: true } : undefined,
+  });
+}
+
 /** Channels in memory: what one tab posts reaches the others, in turn. */
 export function memoryChannels(): new () => EventTarget {
   const open = new Set<EventTarget>();

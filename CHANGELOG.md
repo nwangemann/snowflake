@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A cut is no longer lost when the page is reloaded, closed or left straight after it. The same goes for a paper that a new sheet has just replaced.
+- Nothing you cut while the page is still opening is lost. The sheet waits for your saved paper, two seconds at most; one that comes later goes to your saved snowflakes, with an Undo.
+- With the same paper open in two tabs, undoing it in one no longer costs the other its paper.
+- A folded paper that was deleted and brought back while it was on the table no longer shows in the menu as well.
 - In Safari and Firefox, Undo after Delete brings the snowflake back; it did nothing for one saved with a picture. In the same browsers a folded paper that was taken back to the table and then replaced, with nothing cut on it, is no longer lost. Where a browser refuses to keep a picture, the snowflake is saved without it.
 - Two tabs no longer save over each other. The second says "Your paper is open in another tab.", and what you cut there is kept with your saved snowflakes, also when you undo it and cut again. Loading the first tab again gives it its own paper back. Make your own on a shared snowflake no longer brings back an older copy of a paper you have since cut in another tab.
 - Screen readers are told the messages at the foot of the page more reliably.

@@ -4,6 +4,21 @@ import type { StrokeMode } from '../core/stroke.ts';
 export const AUTOSAVE_MS = 300;
 
 /**
+ * Milliseconds the sheet waits, as the page opens, for the saved work to come back. After that it
+ * can be cut, and work that comes later is put with the saved snowflakes if it has been.
+ */
+export const START_WAIT_MS = 2000;
+
+/** The start of the localStorage keys under which a page leaves what it had not saved (`unsaved.ts`). */
+export const UNSAVED_KEY = 'snowflake.unsaved.';
+
+/**
+ * The longest note, in characters, that is written again at every change. A longer one costs more
+ * than a cut should wait for, and is written only as the page is hidden or closed.
+ */
+export const NOTE_NOW_CHARS = 200_000;
+
+/**
  * Milliseconds before a change is tried again when it could not be saved because the work an
  * earlier visit left could not be read, or not be put aside. After the last of them the next change
  * tries again.

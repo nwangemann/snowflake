@@ -138,7 +138,7 @@ export function createConductor(deps: ConductorDeps): Conductor {
       startingShape(state.history.doc) !== startingShape(prev.history.doc);
     const replaced =
       state.origin !== prev.origin ||
-      (state.history.papers[0] !== prev.history.papers[0] && (prev.restored || reshaped));
+      (state.history.papers[0] !== prev.history.papers[0] && (prev.ready || reshaped));
     if (replaced && state.mode === 'cutting') {
       if (!deps.reducedMotion()) stage.crossfade(POINTS_FADE_MS);
     }
@@ -211,6 +211,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
       if (prev.mode === 'cutting') cancelAll();
       if (follow) play(state.mode, prev.revealedThisSession);
     }
+    // Saved work has come late: a stroke begun on the blank sheet is not for that paper.
+    if (state.arrivals !== prev.arrivals && prev.ready) cancelAll();
     if (patternOptionsChanged(state, prev)) tools.pattern.refresh();
     if (follow && !shownOpen && state.history !== prev.history) showChange(state, prev);
     if (state.history !== prev.history) {
@@ -229,8 +231,8 @@ export function createConductor(deps: ConductorDeps): Conductor {
 
   return {
     armed: () => {
-      const { tool, mode } = useStore.getState();
-      return follow && mode === 'cutting' ? tools[tool].input : NO_INPUT;
+      const { tool, mode, ready } = useStore.getState();
+      return follow && ready && mode === 'cutting' ? tools[tool].input : NO_INPUT;
     },
     focus: () => {
       if (!follow || useStore.getState().mode !== 'cutting') return null;

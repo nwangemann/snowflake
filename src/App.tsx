@@ -334,6 +334,7 @@ export function App() {
         enabled: () =>
           fixture === null &&
           store().mode === 'cutting' &&
+          store().ready &&
           !view.isPlaying() &&
           view.getUnfold() === 0,
         settle: () => store().settle(),

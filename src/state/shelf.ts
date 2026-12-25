@@ -4,8 +4,9 @@
 // are in `db.ts`.
 
 import type { FlakeDocument } from '../core/document.ts';
-import { hasUserCuts, type History } from '../core/history.ts';
+import type { History } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
+import { userCuts } from '../core/shapes.ts';
 import type { ShelfFlake } from './db.ts';
 
 /** True when `later` is `earlier` with more cuts made on it. */
@@ -89,11 +90,11 @@ export function numbering(
  * cut, or with undone cuts only, is not saved.
  */
 export function putAway(
-  before: History,
+  before: Pick<History, 'doc' | 'redo'>,
   shelf: readonly ShelfFlake[],
   now: number,
 ): ShelfFlake | null {
-  if (!hasUserCuts(before)) return null;
+  if (userCuts(before.doc) === 0) return null;
   const id = documentId(before.doc);
   if (shelf.some((flake) => flake.id === id)) return null;
   const { name, number } = nameOf(before.doc);

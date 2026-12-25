@@ -39,6 +39,7 @@ export const REPLACED = {
   new: () => 'Started a new one.',
   shelf: () => 'Your other paper was put away.',
   kept: (n: number) => `Now cutting the ${n}-point one.`,
+  late: () => 'Your earlier paper was put away.',
 } as const;
 
 /** What the page says when a shared link or a shelf flake did not open. */

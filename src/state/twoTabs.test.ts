@@ -7,6 +7,7 @@ import {
   memoryChannels,
   memoryDb,
   memoryLocks,
+  memoryStorage,
   type MemoryDb,
   type MemoryLocks,
 } from './db.fixtures.ts';
@@ -73,8 +74,10 @@ interface Tab {
   show: () => void;
   close: () => Promise<void>;
   crash: () => void;
+  /** Goes as `close` does, with nothing that it writes to the database from then on landing. */
+  cutOff: () => Promise<void>;
   /** Loads the page again: the old one goes, and the new one comes `ms` later. */
-  reload: (ms?: number) => Promise<Tab>;
+  reload: (ms?: number, how?: 'close' | 'cutOff') => Promise<Tab>;
 }
 
 /** True when the first paper is the second, or was cut further from it. */
@@ -101,15 +104,13 @@ async function openTab({
   session = memorySession(),
 } = {}): Promise<Tab> {
   const page = new EventTarget();
-  vi.stubGlobal(
-    'window',
-    Object.assign(page, { location: { hash, pathname: '/', search: '' }, history: {} }),
-  );
+  Object.assign(page, { location: { hash, pathname: '/', search: '' }, history: {} });
   const { navigator, crash } = locks.tab();
   /** The page in front, as far as the module can tell. */
   const front = () => {
     vi.stubGlobal('navigator', withLocks ? navigator : {});
     vi.stubGlobal('sessionStorage', session);
+    vi.stubGlobal('window', page);
   };
   front();
   vi.resetModules();
@@ -144,11 +145,18 @@ async function openTab({
       crash();
     },
     crash: () => {
+      front();
       stop();
       crash();
     },
-    reload: async (ms = 300) => {
+    cutOff: async () => {
+      const { refuses } = db;
+      db.refuses = () => true;
       await tab.close();
+      db.refuses = refuses;
+    },
+    reload: async (ms = 300, how = 'close') => {
+      await tab[how]();
       await wait(ms);
       return openTab({ session });
     },
@@ -747,6 +755,23 @@ it('a browser that closes at any moment of the handover loses no paper', async (
   expect(steps).toBeGreaterThan(3);
 });
 
+it('a paper that is the same in both tabs outlives an undo in the one that saves', async () => {
+  const first = await openTab();
+  first.cut(0.3);
+  await wait(LONG_MS);
+  const second = await openTab();
+  await wait(LONG_MS);
+  second.cut(0.6);
+  await wait(LONG_MS);
+  second.s().undo();
+  await wait(LONG_MS);
+  first.s().undo();
+  first.cut(0.7);
+  await wait(LONG_MS);
+  const paper = id(second.s().history.doc);
+  expect(shelf().map((flake) => flake.id)).toContain(paper);
+});
+
 /** How many mixes are tried. */
 const SEEDS = 12;
 
@@ -759,7 +784,10 @@ function dice(seed: number): (sides: number) => number {
   };
 }
 
-it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', async () => {
+it.each([
+  ['any mix of cuts, new sheets, papers taken up, and tabs coming and going', false],
+  ['the same mix, with pages that go before their last change is stored', true],
+])('%s', async (_, sudden) => {
   for (let seed = 1; seed <= SEEDS; seed++) {
     const roll = dice(seed * 7919);
     db = memoryDb();
@@ -767,6 +795,20 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
     tabs = [];
     vi.stubGlobal('indexedDB', db.indexedDB);
     vi.stubGlobal('BroadcastChannel', memoryChannels());
+    const local = new Map<string, string>();
+    vi.stubGlobal('localStorage', memoryStorage(local));
+    /** Every paper that is stored, and those in the notes that no page has read yet. */
+    const everywhere = (): FlakeDocument[] => {
+      const notes = [...local]
+        .filter(([key]) => key.startsWith('snowflake.unsaved.'))
+        .map(([, text]) => JSON.parse(text) as { table: ShelfFlake | null; aside: ShelfFlake[] });
+      const noted = notes.flatMap(({ table: paper, aside }) => [paper, ...aside]);
+      return [
+        table(),
+        ...shelf().map((flake) => flake.doc),
+        ...noted.map((one) => one?.doc),
+      ].filter((doc) => doc !== undefined);
+    };
     /** Papers that left a table and were not taken up since. */
     const away = new Map<string, string>();
     /** Papers that left a table and may have been cut further in another tab that had them too. */
@@ -775,6 +817,46 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
     const cutIn = new Set<Tab>();
     let open = [await openTab()];
     const story: string[] = [];
+    const look = (when = '') => {
+      const tale = `seed ${seed}: ${story.join(' ')}${when}`;
+      const there = everywhere();
+      for (const paper of away.keys())
+        expect(
+          there.some((doc) => id(doc) === paper),
+          `${tale}, put away at ${away.get(paper)}`,
+        ).toBe(true);
+      for (const doc of goingOn)
+        if (doc.cuts.length > 0)
+          expect(
+            there.some((one) => extendsOrIs(one, doc)),
+            tale,
+          ).toBe(true);
+    };
+    /** With `sudden`, one more change and the page is gone at once; otherwise all is stored first. */
+    const lastly = async (tab: Tab): Promise<'close' | 'cutOff'> => {
+      if (!sudden) {
+        await wait(SAVED_MS);
+        return 'close';
+      }
+      await wait(LONG_MS);
+      const change = roll(4);
+      if (change === 0) {
+        leaves(tab);
+        tab.s().startNew(6);
+        cutIn.delete(tab);
+      }
+      if (change < 3) {
+        const was = id(tab.s().history.doc);
+        const taken = tab.s().takenUp.some((flake) => flake.id === was);
+        tab.cut(0.2 + roll(60) / 100);
+        if (id(tab.s().history.doc) !== was) {
+          cutIn.add(tab);
+          if (taken) away.delete(was);
+          away.delete(id(tab.s().history.doc));
+        }
+      }
+      return 'cutOff';
+    };
     const leaves = (tab: Tab) => {
       const { doc } = tab.s().history;
       if (doc.cuts.length === 0) return;
@@ -817,9 +899,9 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
         }
       } else if (what === 8 && open.length < 3) open.push(opens(await openTab()));
       else if (what === 9 && open.length > 1) {
-        await wait(SAVED_MS);
+        const how = await lastly(tab);
         if (cutIn.has(tab)) goingOn.push(tab.s().history.doc);
-        if (roll(2) === 0) await tab.close();
+        if (sudden || roll(2) === 0) await tab[how]();
         else tab.crash();
         open = open.filter((one) => one !== tab);
         cutIn.delete(tab);
@@ -838,25 +920,24 @@ it('any mix of cuts, new sheets, papers taken up, and tabs coming and going', as
         goingOn = goingOn.filter((doc) => !undone(doc));
         for (const one of open) if (undone(one.s().history.doc)) cutIn.delete(one);
       } else if (what === 14) {
-        await wait(SAVED_MS);
+        const how = await lastly(tab);
         const { doc } = tab.s().history;
         if (cutIn.has(tab)) goingOn.push(doc);
-        const again = opens(await tab.reload(roll(3000)));
+        const again = opens(await tab.reload(roll(3000), how));
         open = open.map((one) => (one === tab ? again : one));
         cutIn.delete(tab);
       }
       await wait([0, 10, AUTOSAVE_MS, 3000][roll(4)]!);
       if (roll(3) > 0) continue;
       await wait(LONG_MS);
-      const tale = `seed ${seed}: ${story.join(' ')}`;
-      for (const paper of away.keys())
-        expect(
-          shelf().some((flake) => flake.id === paper) || id(table()!) === paper,
-          `${tale}, put away at ${away.get(paper)}`,
-        ).toBe(true);
-      for (const doc of [...goingOn, ...[...cutIn].map((one) => one.s().history.doc)])
-        if (doc.cuts.length > 0) expect(goesOn(doc), tale).toBe(true);
+      const held = goingOn;
+      goingOn = [...held, ...[...cutIn].map((one) => one.s().history.doc)];
+      look();
+      goingOn = held;
     }
     await nextVisit();
+    await wait(LONG_MS);
+    look(', next visit');
+    expect([...local.keys()].filter((key) => key.startsWith('snowflake.unsaved.'))).toEqual([]);
   }
 });

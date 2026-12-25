@@ -69,9 +69,11 @@ import {
   INTRO_SEEN_KEY,
   UNFOLDED_KEY,
   LINK_KEY,
+  NOTE_NOW_CHARS,
   OPEN_REPLAY,
   SAVE_AGAIN_MS,
   SCISSORS_MODE_KEY,
+  START_WAIT_MS,
 } from './constants.ts';
 import {
   holdPicture,
@@ -98,6 +100,15 @@ import { atOrder } from './dial.ts';
 import { paperLock } from './paperLock.ts';
 import { historyInSlices } from './replay.ts';
 import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
+import {
+  forgetFound,
+  forgetNote,
+  leaveNote,
+  noteKey,
+  placeOf,
+  readNotes,
+  type Found,
+} from './unsaved.ts';
 
 /** `opening`: a shared link or a shelf flake is being read; nothing can be cut until it shows or fails. */
 export type Mode = 'opening' | 'cutting' | 'revealing' | 'present' | 'folding';
@@ -168,12 +179,17 @@ function mark(key: string): void {
 /** The order the first sheet is folded to. */
 export const DEFAULT_ORDER: SymmetryOrder = 6;
 
+/** The sheet a page opens with, and Make your own ends on where nothing was saved: nobody chose it. */
+export const BLANK: History = newHistory(DEFAULT_ORDER);
+
 /**
  * The work that "Start a new one", Keep cutting on a shelf flake, or an order kept from the dial
- * replaced; kept so the toast's Undo, or the Undo button and its keys, can bring it back.
+ * replaced; kept so the toast's Undo, or the Undo button and its keys, can bring it back. `late` is
+ * saved work that was read only after the paper on the table had been cut: only the toast brings that
+ * back, since the Undo button is for the visitor's own last cut.
  */
 export interface Discarded {
-  by: 'new' | 'shelf' | 'kept';
+  by: 'new' | 'shelf' | 'kept' | 'late';
   before: History;
   /** The history it was replaced with; Undo applies only while this is still current. */
   after: History;
@@ -310,6 +326,13 @@ export interface AppState {
   /** True once the saved work has been looked for, so nothing is saved over it too early. */
   restored: boolean;
   /**
+   * False while the page has just opened and the saved work may still take the table: the sheet can
+   * then not be cut, replaced or unfolded. True again when `restored` is, or after `START_WAIT_MS`.
+   */
+  ready: boolean;
+  /** How often saved work has come to the page: a stroke begun before is not for that paper. */
+  arrivals: number;
+  /**
    * Adds a cut. `tried`, when given and tried on the history as it is now, is committed as it
    * is, so the cut is not worked out again.
    */
@@ -371,7 +394,7 @@ export interface AppState {
   foldedBack: () => void;
   /**
    * Make your own: from a shared flake, folds it back and brings the visitor's own work (or an
-   * uncut sheet) to be cut. Waits for nothing: does nothing until the saved work is restored.
+   * uncut sheet) to be cut. Waits for nothing: does nothing until the sheet is `ready`.
    */
   makeYourOwn: () => void;
   /** Reads the shelf and the highest number given again (another tab may have changed them). */
@@ -573,7 +596,7 @@ export const useStore = create<AppState>()((set, get) => ({
   surpriseHeld: null,
   surpriseSaid: null,
   surpriseMisses: 0,
-  history: newHistory(DEFAULT_ORDER),
+  history: BLANK,
   variant: null,
   step: null,
   tried: null,
@@ -594,13 +617,16 @@ export const useStore = create<AppState>()((set, get) => ({
   stepping: false,
   revealedThisSession: false,
   restored: false,
+  ready: true,
+  arrivals: 0,
   commitCut: (source, tried) => {
-    if (get().mode !== 'cutting') return;
+    if (get().mode !== 'cutting' || !get().ready) return;
     const h = get().history;
     get().commitTried(tried?.from === h ? tried : tryCut(h, source));
   },
   commitTried: (tried) => {
-    if (get().mode !== 'cutting' || tried.from !== get().history) return;
+    const { mode, ready, history } = get();
+    if (mode !== 'cutting' || !ready || tried.from !== history) return;
     set({ history: tried.history });
     if (!get().introSeen) {
       set({ introSeen: true });
@@ -608,7 +634,7 @@ export const useStore = create<AppState>()((set, get) => ({
     }
   },
   unfold: () => {
-    if (get().mode !== 'cutting') return;
+    if (get().mode !== 'cutting' || !get().ready) return;
     settleWork();
     if (get().mode !== 'cutting') return;
     mark(UNFOLDED_KEY);
@@ -623,7 +649,7 @@ export const useStore = create<AppState>()((set, get) => ({
     });
   },
   keepCutting: () => {
-    if (get().mode === 'present')
+    if (get().mode === 'present' && get().ready)
       set({ ...dialOff(), mode: 'folding', keepOpened: get().origin === 'shelf' });
   },
   prepareOrders: async () => {
@@ -699,8 +725,8 @@ export const useStore = create<AppState>()((set, get) => ({
       shelve(state.own, state.history, state.discarded);
   },
   makeYourOwn: () => {
-    const { mode, origin, restored } = get();
-    if (mode !== 'present' || origin !== 'shared' || !restored) return;
+    const { mode, origin, ready } = get();
+    if (mode !== 'present' || origin !== 'shared' || !ready) return;
     set({ mode: 'folding' });
   },
   refreshShelf: async () => {
@@ -836,10 +862,17 @@ export const useStore = create<AppState>()((set, get) => ({
   undoDelete: async () => {
     const { deleted } = get();
     if (!deleted) return;
+    unkept.set(deleted.id, deleted);
+    const back = await restoreFlake(deleted);
+    unkept.delete(deleted.id);
     // Storage that refuses leaves the toast up, so Undo can be pressed again.
-    if (!(await restoreFlake(deleted))) return;
+    if (!back) return;
     if (get().deleted === deleted) set({ deleted: null });
     await get().refreshShelf();
+    // Its paper may be on the table by now, brought back by the Undo of a new sheet.
+    const { origin, history, own } = get();
+    const paper = origin === 'work' ? history : own;
+    if (paper && deleted.folded && documentId(paper.doc) === deleted.id) shelve(paper, paper, null);
   },
   dismissDelete: () => set({ deleted: null }),
   clearLinkProblem: () => set({ linkProblem: null }),
@@ -864,8 +897,8 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ history: commit(undo(h), { ...last, keep: 1 }) });
   },
   startNew: (n, shape) => {
-    const { mode, origin } = get();
-    if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work') return;
+    const { mode, origin, ready } = get();
+    if ((mode !== 'cutting' && mode !== 'present') || origin !== 'work' || !ready) return;
     if (mode === 'cutting') settleWork();
     const before = get().history;
     const offer = get().discarded;
@@ -965,6 +998,12 @@ let shelving: Promise<void> = Promise.resolve();
 let shelvingLeft = 0;
 let shelfRead: ShelfFlake[] = [];
 
+/**
+ * Records on their way to the saved ones that storage has not taken yet, by id: a page that goes away
+ * meanwhile leaves them in its note (`unsaved.ts`).
+ */
+const unkept = new Map<string, ShelfFlake>();
+
 /** This tab's name on the drafts it writes (`setAside`). */
 const DRAFT = `${Date.now()}-${Math.random()}`;
 
@@ -1020,8 +1059,9 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
     .filter(({ id }) => id !== back)
     .toSorted((a, b) => b.createdAt - a.createdAt);
   useStore.setState({ takenUp: before === after ? [...waiting, ...taken] : taken });
+  if (left) unkept.set(left.id, record ?? left);
   queueWrite(stored, next, async () => {
-    if (left) await keepFlake(record ?? left, null);
+    if (left && (await keepFlake(record ?? left, null)) !== null) unkept.delete(left.id);
     // Taken up from another tab's draft: from now on that tab may not write over it.
     for (const flake of taken) if (flake.draft !== undefined) await keepFlake(flake, null);
     // No save may follow for a paper that was there already: its record goes now if it is saved.
@@ -1035,17 +1075,21 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
  * Keeps the paper on the table of a tab that does not save the work, folded, as this tab's draft: in
  * place of the draft before it, and of the folded records it was cut from. Its record is held in
  * `takenUp` as theirs were: out of this tab's menu, back in it if the paper leaves the table, and
- * gone once this tab saves the paper as the work.
+ * gone once this tab saves the paper as the work. `kept` is called once storage holds it, or at once
+ * when there is nothing on it to keep.
  */
-function setAside(paper: History): void {
+function setAside(paper: History, kept: () => void): void {
   const { shelf, takenUp } = useStore.getState();
-  const record = shelf && putAway(paper, [], Date.now());
-  if (!record) return;
+  const record = putAway(paper, [], Date.now());
+  if (!record) kept();
+  if (!record || !shelf) return;
   const from = takenUp.filter(({ id }) => id !== record.id);
   if (from.length === takenUp.length) useStore.setState({ takenUp: [...takenUp, record] });
   const ids = from.map(({ id }) => id);
   queueWrite(shelf, shelf, async () => {
-    if (await keepAside(record, ids, DRAFT)) letGo(from);
+    if (!(await keepAside(record, ids, DRAFT))) return;
+    letGo(from);
+    kept();
   });
 }
 
@@ -1088,7 +1132,8 @@ function replacing(
  * Straight after a new sheet or a shelf flake has taken the paper's place, with nothing changed
  * since, Undo brings that paper back (the new sheet has no cut of the visitor's own to take off).
  */
-const undoBringsBack = (s: AppState): boolean => s.discarded?.after === s.history;
+const undoBringsBack = (s: AppState): boolean =>
+  s.discarded?.after === s.history && s.discarded.by !== 'late';
 
 /**
  * The open flake as it is named, linked, saved and copied into the snow: the dialed order if
@@ -1207,7 +1252,7 @@ async function replayed(saved: SavedWork, live: () => boolean): Promise<OwnWork>
  * by the rule for a paper that is replaced (`putAway`). True once storage holds it, or when there
  * is nothing in it to keep.
  */
-async function keepFound(found: History): Promise<boolean> {
+async function keepFound(found: WorkRecord): Promise<boolean> {
   const record = putAway(found, [], Date.now());
   if (!record) return true;
   await shelved();
@@ -1217,13 +1262,33 @@ async function keepFound(found: History): Promise<boolean> {
   return true;
 }
 
+/** True when the saved ones hold a paper, or one it was cut further into; a tab's draft may go again. */
+async function isKept(paper: FlakeDocument): Promise<boolean> {
+  const there = await loadFlakes();
+  return there?.some(({ doc, draft }) => draft === undefined && contains(doc, paper)) ?? false;
+}
+/** Puts the paper of a note among the saved ones, unless one there holds it. False when refused. */
+async function keepNoted({ table, tab, at }: Found): Promise<boolean> {
+  const record = table && putAway(table, [], at);
+  if (!record) return true;
+  if (await isKept(record.doc)) return true;
+  const there = await loadFlakes();
+  // Only that page's own draft makes way: another tab may have put the others away since.
+  const drafts = there?.filter((flake) => flake.draft === tab).map((flake) => flake.id) ?? [];
+  return keepAside(
+    record,
+    table.from.filter((id) => drafts.includes(id)),
+    tab,
+  );
+}
+
 /**
  * What takes the open flake's place once it has folded back, when it is not the visitor's own
  * work. After Keep cutting on a shelf flake, that flake is the work; the work it displaces goes
  * to the toast's Undo, unless it is the same flake. Otherwise the visitor's work comes back.
  */
 function afterFolding(state: AppState): Partial<AppState> {
-  const own = state.own ?? newHistory(DEFAULT_ORDER);
+  const own = state.own ?? BLANK;
   const back = {
     own: null,
     opened: null,
@@ -1251,7 +1316,8 @@ function afterFolding(state: AppState): Partial<AppState> {
  * may (told from the document, before any replay) or that takes too long to rebuild. Either way the
  * link leaves the address once it has been read. A link that a newer release made (`newer`) stays
  * there: the page is an old copy, and loading it again brings the release that opens the link.
- * `readOwn` reads the saved work: null when there is none to use.
+ * `readOwn` reads the saved work: null when there is none to use, or when the sheet has been touched
+ * meanwhile (it is live after `START_WAIT_MS`).
  */
 async function openPage(
   live: () => boolean,
@@ -1259,9 +1325,8 @@ async function openPage(
 ): Promise<void> {
   const text = linkText();
   if (text === null) {
-    const history = await readOwn();
-    if (!live()) return;
-    useStore.setState(history ? { history, restored: true } : { restored: true });
+    const own = await readOwn();
+    if (live()) arrive(own);
     return;
   }
   // A link that holds too much work is turned away here, before a cut is replayed; one that
@@ -1282,17 +1347,24 @@ async function openPage(
     useStore.setState({ history: shared, origin: 'shared' });
     useStore.setState({ mode: 'revealing', revealedThisSession: true });
     const own = await readOwn();
-    if (live()) useStore.setState({ own, restored: true });
+    if (live()) arrive(own);
     return;
   }
   const own = await readOwn();
-  if (!live()) return;
-  useStore.setState({
-    ...(own ? { history: own } : {}),
-    mode: 'cutting',
-    restored: true,
-    linkProblem: problem,
-  });
+  if (live()) arrive(own, { mode: 'cutting', linkProblem: problem });
+}
+
+/** True once the visitor has done anything to the sheet the page opened with. */
+const isTouched = (): boolean => {
+  const { origin, history } = useStore.getState();
+  return origin === 'work' && history !== BLANK;
+};
+
+/** The saved work comes back: to the table, or held aside while a shared flake is on show. */
+function arrive(own: History | null, more: Partial<AppState> = {}): void {
+  const { origin, arrivals } = useStore.getState();
+  const place = origin !== 'work' ? { own } : own ? { history: own, arrivals: arrivals + 1 } : {};
+  useStore.setState({ ...place, ...more, restored: true, ready: true });
 }
 
 /**
@@ -1310,6 +1382,16 @@ async function openPage(
  *   reads again, and once more after each wait of `SAVE_AGAIN_MS`. Good work found then is put
  *   among the saved ones before the paper on the table is saved (`keepFound`); a sheet with nothing
  *   on it is not saved, so the work stays where it is and the next visit opens it.
+ *
+ * - Work that is read only after the sheet has been cut is put among the saved ones in the same way,
+ *   and the toast says so and offers it back (`by: 'late'`). A sheet nobody has touched gives way to
+ *   it, however late it comes.
+ *
+ * A page that goes away cannot count on the database (`unsaved.ts`). As it is hidden or closed it
+ * leaves a note of what is not saved yet (`leave`), besides beginning the save. The page that comes
+ * next puts everything in it where that page would have (`takeNotes`): the paper goes on the table if
+ * the saved work is still what it was cut from, and among the saved ones if not. A note goes only
+ * once the database holds what is in it.
  *
  * Only the tab that holds the lock (`paperLock.ts`) saves the work:
  * - The others keep what is cut in them among the saved ones (`setAside`) and say once that the
@@ -1356,6 +1438,23 @@ export function connectAutosave(): () => void {
   let away = false;
   /** True once another tab has been spoken of. */
   let said = false;
+  /** Changes made to the paper so far, and whether the last of them is still to be stored. */
+  let changes = 0;
+  let unsaved = false;
+  /** The work being written, not answered yet. */
+  const flying = new Set<WorkRecord>();
+  /** The note this page's paper came from, until that paper is stored. */
+  let adopted: Found | null = null;
+  /** The note whose paper opened this page, until that is saved as the work or the work is kept. */
+  let overWork: Found | null = null;
+  /** How long this page's last note was, in characters. */
+  let noteSize = 0;
+  /** True while this page has a note of its own. */
+  let noted = false;
+  /** True while the saved work takes its place, which is no change to it. */
+  let arriving = false;
+  /** True when a look found something new while the page was still opening. */
+  let lookAgain = false;
   /** Whether the page is still opening, may be tidied now, or has been. */
   let opened: 'not yet' | 'now' | 'tidied' = 'not yet';
 
@@ -1369,7 +1468,7 @@ export function connectAutosave(): () => void {
       // The visitor may have deleted this tab's draft in the other one. The paper is still on the
       // table here, so it is stored again now: this tab may close before it saves.
       const paper = work();
-      if (parted && paper && hasWork(paper)) setAside(paper);
+      if (parted && paper && hasWork(paper)) setAside(paper, stored(changes));
     },
     elsewhere: () => {
       if (!said) useStore.setState({ otherTab: true });
@@ -1392,17 +1491,130 @@ export function connectAutosave(): () => void {
     underWay += 1;
     saving = work.finally(() => (underWay -= 1));
   };
+  /** Takes this page's notes away once there is nothing left in them that is not stored. */
+  const clearNotes = () => {
+    if (unsaved) return;
+    if (adopted) forgetFound(adopted);
+    adopted = null;
+    if (!noted || unkept.size > 0) return;
+    forgetNote(noteKey(DRAFT));
+    noted = false;
+  };
+  /** What to call once the paper as it was after `change` changes is stored. */
+  const stored = (change: number) => () => {
+    if (change === changes) unsaved = false;
+    clearNotes();
+  };
+  /** Leaves a note of what is not stored yet: at once, since the page may be gone the next moment. */
+  const leaveUnsaved = () => {
+    const paper = unsaved ? work() : null;
+    if (!paper && unkept.size === 0) return;
+    const bases = [...(known?.saved.is === 'work' ? [known.saved.record] : []), ...flying].map(
+      ({ doc }) => documentId(doc),
+    );
+    const { deleted } = useStore.getState();
+    const wrote = leaveNote({
+      tab: DRAFT,
+      at: Date.now(),
+      table: paper && {
+        doc: paper.doc,
+        redo: paper.redo,
+        saves: lock.holds() || !lock.elsewhere(),
+        bases: [...bases, ...(adopted?.table?.bases ?? [])],
+        over: typeof before === 'object' || known?.allows instanceof Object,
+        from: useStore.getState().takenUp.map(({ id }) => id),
+        gone: deleted ? [deleted.id] : [],
+      },
+      aside: [...unkept.values()].map((flake) => ({ ...flake, thumb: null })),
+    });
+    noted ||= wrote > 0;
+    noteSize = wrote;
+    // Only now, so that the paper is in one of the two whenever the page ends.
+    if (wrote > 0 && paper && adopted) forgetFound(adopted);
+  };
+  /** The notes of other pages, but for the one on the table here. */
+  const otherNotes = () => readNotes([noteKey(DRAFT)]).filter(({ text }) => text !== adopted?.text);
+  /**
+   * The note at every change, since a page that is busy as it is closed may never hear of it. One
+   * that is too long to write between two cuts waits for the page to be hidden.
+   */
+  const noteNow = () => {
+    if (noteSize <= NOTE_NOW_CHARS) leaveUnsaved();
+  };
+  /** Stores the records of a note; those that storage refuses are this page's to keep from now on. */
+  const keepRecords = async (records: readonly ShelfFlake[]) => {
+    for (const record of records) {
+      unkept.set(record.id, record);
+      const there = record.folded ? [] : await loadFlakes();
+      const done = record.folded
+        ? (await keepFlake(record, null)) !== null
+        : there !== null &&
+          (there.some(({ id }) => id === record.id) || (await restoreFlake(record)));
+      if (done) unkept.delete(record.id);
+      else leaveUnsaved();
+    }
+  };
+  /**
+   * What pages that have gone could not save, put where it belongs. With `adopt`, the newest paper
+   * that goes on from `saved` is not stored but answered: it is what that page would have saved.
+   */
+  const takeNotes = async (saved: SavedWork, adopt: boolean): Promise<Found | null> => {
+    const notes = otherNotes();
+    if (notes.length === 0) return null;
+    let next: Found | null = null;
+    await shelved();
+    for (const note of notes) {
+      const place = placeOf(note, saved);
+      await keepRecords(note.aside);
+      if (place === 'table' && adopt && !next) next = note;
+      else if (place === 'held' || (await keepNoted(note))) forgetFound(note);
+    }
+    await shelved();
+    await useStore.getState().refreshShelf();
+    return next;
+  };
+  /** The saved work with the paper of a note in its place, if there is one that can be replayed. */
+  const readInto = async (saved: SavedWork): Promise<{ found: OwnWork; note: Found | null }> => {
+    const note = await takeNotes(saved, true);
+    if (note?.table) {
+      const { doc, redo: undone } = note.table;
+      const found = await replayed({ is: 'work', record: { doc, redo: undone } }, () => live);
+      if (found.is !== 'unreadable') return { found, note };
+    }
+    return { found: await replayed(saved, () => live), note: null };
+  };
+  /** Whether a save may take the place of `saved`, over which the paper of `note` goes. */
+  const allowsOver = async (
+    saved: SavedWork,
+    note: Found | null,
+    found: OwnWork,
+  ): Promise<'clear' | Unreadable> => {
+    if (saved.is === 'unreadable') return saved;
+    const was = note?.table?.over ? await replayed(saved, () => live) : found;
+    return was.is === 'unreadable' ? was : 'clear';
+  };
   const readOwn = async (): Promise<History | null> => {
     const turn = lock.holds() ? turns : 0;
     const saved = await loadWork();
-    const found = await replayed(saved, () => live);
-    if (found.is !== 'failed') {
-      known = { saved, allows: found.is === 'unreadable' ? found : 'clear' };
+    // Cut already, without waiting any longer: `look` sees to what was saved.
+    if (!live || isTouched()) return null;
+    const { found, note } = await readInto(saved);
+    const allows = await allowsOver(saved, note, found);
+    if (!live || isTouched()) return null;
+    if (found.is !== 'failed' && saved.is !== 'failed') {
+      known = { saved, allows };
       if (turn > 0 && turn === turns) before = known.allows;
       // The lock came after the read had begun: another page may have saved in between.
       else if (lock.holds()) startLook();
     }
-    return found.is === 'work' ? found.history : null;
+    if (found.is !== 'work') return null;
+    if (note) {
+      adopted = note;
+      overWork = note;
+      unsaved = true;
+      changes += 1;
+    }
+    return found.history;
   };
   /** The visitor's own work, on the table or held aside; null while a shared flake shows. */
   const work = (): History | null => {
@@ -1416,7 +1628,7 @@ export function connectAutosave(): () => void {
     if (!paper) return;
     if (!lock.holds()) {
       owed = true;
-      setAside(paper);
+      setAside(paper, stored(changes));
       return;
     }
     if (before === 'unknown') {
@@ -1443,6 +1655,8 @@ export function connectAutosave(): () => void {
   const write = async (record: WorkRecord, over?: Unreadable): Promise<boolean> => {
     begun += 1;
     const mine = begun;
+    const isStored = stored(changes);
+    flying.add(record);
     const { takenUp } = useStore.getState();
     const ids = takenUp.map(({ id }) => id);
     let done = await saveWork(record, { over, takenUp: ids, draft: DRAFT });
@@ -1454,7 +1668,12 @@ export function connectAutosave(): () => void {
     }
     // Records that cannot be taken away do not keep the work from being saved.
     else if (ids.length > 0 && mine === begun) done = await saveWork(record, { over });
-    if (done) known = { saved: { is: 'work', record }, allows: 'clear' };
+    flying.delete(record);
+    if (done) {
+      known = { saved: { is: 'work', record }, allows: 'clear' };
+      overWork = null;
+      isStored();
+    }
     return done;
   };
   /** A save that did not take place is tried again, unless a newer change is waiting already. */
@@ -1479,6 +1698,11 @@ export function connectAutosave(): () => void {
     });
     track(looking);
   };
+  /** True while the page has only just opened: nothing has been done, and no other tab heard of. */
+  const isFresh = () => {
+    const { mode, origin, discarded } = useStore.getState();
+    return changes === 0 && !said && mode === 'cutting' && origin === 'work' && !discarded;
+  };
   /**
    * Reads what is there, sees that it is kept, and only then lets this tab save there. A change that
    * waits is then saved, as the paper is by now.
@@ -1488,56 +1712,182 @@ export function connectAutosave(): () => void {
     const mayGoOn = () => live && turn === turns && lock.holds();
     const saved = await loadWork();
     if (!mayGoOn()) return;
-    const paper = work();
-    if (known && !parted && sameWork(saved, known.saved)) {
-      before = known.allows;
-      tidy();
-    } else {
-      // A sheet with nothing on it is not worth a save where good work may be.
-      if (!owed || !paper || !hasWork(paper)) return;
-      const found = await replayed(saved, () => live);
+    // The work could not be read as the page opened, but its paper came from a note that knew it.
+    if (!known && adopted && saved.is !== 'failed' && placeOf(adopted, saved) === 'table') {
+      const allows = await allowsOver(saved, adopted, { is: 'none' });
       if (!mayGoOn()) return;
-      const other = found.is === 'work' && !sameFlake(found.history.doc, paper.doc);
-      if (found.is === 'failed' || (other && !(await keepFound(found.history)))) {
+      known = { saved, allows };
+    }
+    // The page this one took the place of was still saving as this one read.
+    if (known && (!sameWork(saved, known.saved) || otherNotes().length > 0)) {
+      if (opened === 'not yet') lookAgain = true;
+      else if (isFresh()) {
+        const { found, note } = await readInto(saved);
+        const allows = await allowsOver(saved, note, found);
+        if (!mayGoOn()) return;
+        const isNew = note !== null || !sameWork(saved, known.saved);
+        if (found.is === 'work' && isNew && isFresh()) {
+          known = { saved, allows };
+          before = allows;
+          takeTable(found.history, note);
+          tidy();
+          return;
+        }
+      }
+    }
+    if (known && !parted && sameWork(saved, known.saved)) {
+      if (opened !== 'not yet') await takeNotes(saved, false);
+      if (!mayGoOn()) return;
+      if (!(await keepReplaced(saved))) {
         saveAgain();
         return;
       }
-      if (found.is === 'work' && !other && parted) {
+      overWork = null;
+      if (!mayGoOn()) return;
+      before = known.allows;
+      tidy();
+    } else {
+      // The work could not be read until now, and nobody has touched the sheet.
+      const wanted = opened !== 'not yet' && !known && !isTouched();
+      const paper = work();
+      // Another sheet with nothing on it is not worth a save where good work may be.
+      if (!wanted && (!owed || !paper || !hasWork(paper))) return;
+      const { found, note } = await readInto(saved);
+      const allows = await allowsOver(saved, note, found);
+      if (!mayGoOn()) return;
+      if (found.is === 'failed') {
+        saveAgain();
+        return;
+      }
+      if (wanted && !isTouched()) {
+        if (saved.is !== 'failed') known = { saved, allows };
+        before = known ? allows : 'unknown';
+        owed = false;
+        if (found.is === 'work') takeTable(found.history, note);
+        return;
+      }
+      const onTable = work();
+      const change = changes;
+      if (!onTable || !hasWork(onTable)) return;
+      const other = found.is === 'work' && !sameFlake(found.history.doc, onTable.doc);
+      if (other && !(await keepFound(found.history))) {
+        saveAgain();
+        return;
+      }
+      if (note && other) forgetFound(note);
+      else if (note) adopted = note;
+      else if (found.is === 'work' && !other && parted) {
         // Both tabs have the same paper: it is saved. The next change is another paper, and this
         // one is then put away as any other tab's is.
         owed = false;
+        stored(change)();
         return;
       }
       if (!mayGoOn()) return;
-      before = found.is === 'unreadable' ? found : 'clear';
+      if (other && !known) offerLate(found.history);
+      before = allows;
       parted = false;
     }
     if (!owed) return;
     save();
     await saving;
   };
+  /**
+   * The paper of a note goes over the saved work it names. But that page may not have gone: it may
+   * have put the work away, brought it back with Undo and saved it once more, and then this is the
+   * only place it is in. So it is put among the saved ones, unless the table holds it or the
+   * visitor has deleted it.
+   */
+  const keepReplaced = async (saved: SavedWork): Promise<boolean> => {
+    const paper = work();
+    if (!overWork || !paper || saved.is !== 'work') return true;
+    const { doc, redo: undone } = saved.record;
+    const all = { ...paper.doc, cuts: [...paper.doc.cuts, ...paper.redo.toReversed()] };
+    if (contains(all, doc) || overWork.table?.gone.includes(documentId(doc))) return true;
+    if (await isKept(doc)) return true;
+    return keepFound({ doc, redo: undone });
+  };
+  /** Says that saved work which came late was put away, and offers it back while nothing changes. */
+  const offerLate = (found: History) => {
+    const { history, origin, discarded } = useStore.getState();
+    if (origin !== 'work' || !hasWork(history)) return;
+    const earlier = discarded?.after === history ? discarded : null;
+    useStore.setState({ discarded: { by: 'late', before: found, after: history, earlier } });
+  };
+  /** Saved work that was read late takes a table nobody has touched. */
+  const takeTable = (history: History, note: Found | null) => {
+    arriving = true;
+    arrive(history);
+    arriving = false;
+    if (note) takeOver(note);
+  };
+  /** The paper of a note is on the table: from here on it is this page's to save. */
+  const takeOver = (note: Found) => {
+    adopted = note;
+    unsaved = true;
+    changes += 1;
+    settleNoted();
+  };
+  /** Goes on where the page that left the note was: its folded records, and its save. */
+  const settleNoted = () => {
+    const { shelf, takenUp } = useStore.getState();
+    const from = adopted?.table?.from ?? [];
+    const at = adopted?.at ?? 0;
+    const came = (shelf ?? []).filter(
+      ({ id, folded, createdAt }) => folded && createdAt <= at && from.includes(id),
+    );
+    if (shelf && came.length > 0)
+      useStore.setState({
+        takenUp: [...takenUp, ...came],
+        shelf: shelf.filter((flake) => !came.includes(flake)),
+      });
+    if (work()) saveSoon();
+  };
+  const saveSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, AUTOSAVE_MS);
+  };
   const unsubscribe = useStore.subscribe((state, prev) => {
+    if (state.shelf !== prev.shelf) {
+      clearNotes();
+      // A paper was put away, and storage does not have it yet.
+      if (unkept.size > 0) noteNow();
+      // One that the note names may be stored by now, or deleted, and must not come back.
+      else if (noted) leaveUnsaved();
+    }
     // The saved work arriving is no change to it.
-    if (!prev.restored || state.origin !== 'work') return;
+    if (arriving || !prev.ready || state.origin !== 'work') return;
     // A shelf flake that has become the work is saved as a change is.
     if (state.history === prev.history && state.origin === prev.origin) return;
     // A tab that has shown a shared flake is one more place for the paper from here on.
     lock.ask();
     if (state.origin !== prev.origin) {
       const { own } = prev;
-      if (own ? state.history === own : !hasWork(state.history)) return;
+      const same = own ? state.history === own : !hasWork(state.history);
+      if (same && unsaved) saveSoon();
+      if (same) return;
     }
     if (!lock.holds()) parted = true;
-    clearTimeout(timer);
+    unsaved = true;
+    changes += 1;
     tries = 0;
-    timer = setTimeout(save, AUTOSAVE_MS);
+    // Another sheet is another length.
+    if (state.history.papers[0] !== prev.history.papers[0]) noteSize = 0;
+    noteNow();
+    saveSoon();
   });
+  useStore.setState({ ready: false });
+  const waited = setTimeout(() => useStore.setState({ ready: true }), START_WAIT_MS);
   if (linkText() === null) lock.ask();
   void Promise.all([openPage(() => live, readOwn), openShelf()]).then(() => {
     if (!live) return;
     if (!away && useStore.getState().origin !== 'shared') lock.ask();
     opened = 'now';
     tidy();
+    if (lookAgain && lock.holds()) startLook();
+    if (adopted) settleNoted();
+    // The read failed: once more in a moment, for a sheet that is still waiting for its paper.
+    else if (!known && !isTouched()) saveAgain();
   });
   // A change made just before the page goes away is saved at once; a save already begun is waited for.
   const flush = async () => {
@@ -1546,11 +1896,18 @@ export function connectAutosave(): () => void {
   };
   const leave = async () => {
     away = true;
+    leaveUnsaved();
     lock.leaving();
     // With nothing left to write the lock goes at once: a page that holds it may not be kept.
     const last = flush();
     if (underWay > 0) await last;
     if (away) lock.letGo();
+  };
+  // A phone may freeze or end a hidden page without another word.
+  const hidden = () => {
+    if (document.visibilityState !== 'hidden') return;
+    leaveUnsaved();
+    void flush();
   };
   const comeBack = ({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
@@ -1575,6 +1932,7 @@ export function connectAutosave(): () => void {
     await shelved();
     window.location.reload();
   };
+  window.addEventListener('visibilitychange', hidden);
   window.addEventListener('pagehide', leave);
   window.addEventListener('pageshow', comeBack);
   window.addEventListener('hashchange', openLink);
@@ -1582,6 +1940,8 @@ export function connectAutosave(): () => void {
     live = false;
     clearTimeout(timer);
     lock.letGo();
+    clearTimeout(waited);
+    window.removeEventListener('visibilitychange', hidden);
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('pageshow', comeBack);
     window.removeEventListener('hashchange', openLink);

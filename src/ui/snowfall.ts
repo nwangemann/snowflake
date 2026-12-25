@@ -80,10 +80,10 @@ export function connectSnowfall(driver: BackdropDriver, burst: BurstPort): () =>
   };
 
   const follow = () => {
-    const { mode, restored, origin, history, shelf } = useStore.getState();
-    if (restored && origin === 'work') arrived ??= history;
+    const { mode, ready, origin, history, shelf } = useStore.getState();
+    if (ready && origin === 'work') arrived ??= history;
     const untouched = history === arrived || !hasWork(history);
-    driver.setArrival(restored && mode === 'cutting' && untouched);
+    driver.setArrival(ready && mode === 'cutting' && untouched);
     showPictures(shelf);
   };
 
