@@ -405,6 +405,8 @@ export const CARD = {
   slopPx: 6,
   /** The release speed is read over the last this many milliseconds of the drag. */
   velocityWindowMs: 80,
+  /** Opened, the group stays where it is when at least this many pixels of it show there. */
+  groupShowsPx: 160,
 } as const;
 
 /**

@@ -7,6 +7,7 @@ import { countOf, madeAt, selectNamed, useStore } from '../state/store.ts';
 import { attachSwipe } from './cardSwipe.ts';
 import { CardLabel } from './CardLabel.tsx';
 import {
+  CARD,
   DIAL,
   DRAWING_LABEL,
   GLYPHS,
@@ -283,14 +284,18 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const savePictureNow = () => void save('square');
 
   // Opened, the group comes to the top of the scrolling part, so what it holds is in view on a
-  // sheet too short to show it under the actions.
+  // sheet too short to show it under the actions. Where it shows as it is, its title stays under
+  // the pointer: a second press there closes it.
   const togglePlay = (group: HTMLDetailsElement) => {
     setPlaying(group.open);
     const scroller = body.current;
     if (!group.open || !scroller) return;
-    const edge =
-      scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop);
-    scroller.scrollTop += group.getBoundingClientRect().top - edge;
+    const { top, bottom } = scroller.getBoundingClientRect();
+    const at = group.getBoundingClientRect().top;
+    if (bottom - at >= CARD.groupShowsPx) return;
+    scroller.scrollTop += at - top - parseFloat(getComputedStyle(scroller).paddingTop);
+    // With very large words the card itself scrolls too.
+    scroller.scrollIntoView({ block: 'nearest' });
   };
 
   const printTemplate = () => {

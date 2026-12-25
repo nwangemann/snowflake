@@ -232,8 +232,8 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 }
 
 /* A slider draws the same ring as an outline, since WebKit gives a native one no shadow. It lies
-   inside the slider's box, which is taller than its track, so it crosses neither the word above
-   the slider nor the edge of a row that scrolls. */
+   inside the slider's box, a finger high, which holds the word above the track where there is one,
+   so it is not cut off at the edge of a row that scrolls. */
 input[type='range'] {
   height: 24px;
   border-radius: 6px;
@@ -922,11 +922,14 @@ button[data-quiet]:focus-visible {
   right: 8px;
 }
 
-.menu-item {
-  width: 100%;
+/* The way back from the view of them all, across from Close. */
+.menu-back {
+  align-self: flex-start;
+  flex: none;
   flex-direction: row;
-  justify-content: flex-start;
-  padding: 0 16px;
+  gap: 8px;
+  margin: -3px 0 0 -3px;
+  padding: 0 16px 0 10px;
   border-radius: 10px;
   font-size: 1rem;
 }
@@ -1116,6 +1119,8 @@ button[data-quiet]:focus-visible {
   flex-direction: column;
   gap: var(--card-gap);
   max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 var(--card-pad) var(--card-pad);
   border: 1px solid var(--hairline);
   border-radius: 14px;
@@ -1171,6 +1176,17 @@ button[data-quiet]:focus-visible {
   border-radius: 999px;
   background: transparent;
   cursor: grab;
+}
+
+/* The handle's lower edge is a finger's height down, over the words, where a drag moves the card too. */
+.card-handle {
+  position: relative;
+}
+
+.card-handle::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -16px;
 }
 
 .card-handle-bar {
@@ -1295,7 +1311,7 @@ button[data-quiet]:focus-visible {
 .card-sound::after {
   content: '';
   position: absolute;
-  inset: -4px -4px -8px -8px;
+  inset: -4px -5px -10px -9px;
 }
 
 .card-sound .icon {
@@ -1309,18 +1325,23 @@ button[data-quiet]:focus-visible {
   margin-top: 8px;
 }
 
-/* Everything under the name: the only part of the card that scrolls. Its edges lie a little
-   outside its place, so a focus ring at its side is not cut off, and it runs on to the card's
-   lower edge: the card's space there is inside it, and scrolls. */
+/* Everything under the name: the part of the card that scrolls. Its edges lie a little outside its
+   place, so a focus ring at its side is not cut off, and it runs on to the card's lower edge: the
+   card's space there is inside it, and scrolls. It always shows the height of a row of buttons,
+   and of a tile with its number where the group is open: words so large that the card has no such
+   room under them make the whole card scroll, and what is in it can still be reached. */
 .card-body {
-  min-height: 0;
+  min-height: 3.5rem;
   display: flex;
   flex-direction: column;
   gap: var(--card-gap);
   margin: -6px -6px calc(-1 * var(--card-pad));
   padding: 6px 6px var(--card-pad);
   overflow-y: auto;
-  overscroll-behavior: contain;
+}
+
+.card-body:has(> .card-more[open]) {
+  min-height: 5.5rem;
 }
 
 .card-body > * {
@@ -1758,6 +1779,15 @@ button[data-quiet]:focus-visible {
   }
 }
 
+/* A wide screen: the card hangs from its top edge, so it grows downward as its group opens, and the
+   group's title stays under the pointer that pressed it. */
+@media (min-width: 900px) and (min-height: 480px) {
+  .card {
+    top: calc(var(--safe-top) + 16px);
+    bottom: auto;
+  }
+}
+
 /* Swiped down, the card leaves downward at every size. */
 .card[data-hidden='true'] {
   transform: translateY(calc(100% + 32px));
@@ -1919,6 +1949,11 @@ button[data-quiet]:focus-visible {
 
   .card-line {
     margin-top: 2px;
+  }
+
+  /* The line gives its room to the group while that is open. */
+  .card:has(.card-more[open]) .card-line {
+    display: none;
   }
 
   .card-actions {
@@ -2167,6 +2202,7 @@ button[data-quiet]:focus-visible {
   border-radius: 999px;
   background: var(--night);
   border: 2px solid var(--amber);
+  translate: var(--disc-at, 0 0);
 }
 
 .stamp-handle[data-handle='rotate']::after {
@@ -2192,7 +2228,9 @@ button[data-quiet]:focus-visible {
   visibility: hidden;
 }
 
+/* A pinch that starts on them does not zoom the page. */
 .stamp-action {
+  touch-action: none;
   background: var(--panel);
   border: 1px solid var(--hairline);
   backdrop-filter: blur(14px);
@@ -2202,7 +2240,6 @@ button[data-quiet]:focus-visible {
 /* The pattern options: swatches, patch shape, angle knob and density, in one row that scrolls
    sideways where it does not fit. Its controls take the pointer from the layer under them. */
 .pattern-options {
-  translate: var(--disc-at, 0 0);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2228,9 +2265,7 @@ button[data-quiet]:focus-visible {
   border-radius: 999px;
   background: transparent;
   color: var(--amber);
-/* A pinch that starts on them does not zoom the page. */
   cursor: grab;
-  touch-action: none;
   touch-action: none;
 }
 
@@ -2242,6 +2277,7 @@ button[data-quiet]:focus-visible {
 }
 
 .density input {
+  height: 44px;
   accent-color: var(--amber);
   touch-action: none;
   cursor: pointer;
@@ -2361,15 +2397,25 @@ button[data-quiet]:focus-visible {
   display: inline-flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 44px;
+  --word: 16px;
+
+  height: 44px;
   color: var(--ink-soft);
   font-size: 0.6875rem;
-  line-height: 1.2;
+  line-height: var(--word);
 }
 
+/* Clear of the focus ring, which goes round the word and the slider. */
+.decor-slider span {
+  padding-left: 5px;
+}
+
+/* The slider reaches up over its word, to a finger's height. */
 .decor-slider input {
   width: var(--decor-slider);
-  margin: 0;
+  height: 44px;
+  margin: calc(-1 * var(--word)) 0 0;
+  padding: var(--word) 0 0;
   accent-color: var(--amber);
   touch-action: none;
   cursor: pointer;
@@ -2378,10 +2424,18 @@ button[data-quiet]:focus-visible {
 /* "Just here": the switch that turns a drag on the paper into a brush. */
 .decor-brush {
   flex: none;
+  position: relative;
   min-height: 32px;
   padding: 0 10px;
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+/* A finger's height, of the pill it stands in. */
+.decor-brush::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
 /* On an upright phone no tooltip names a style, so the dock does, and the row spans the dock. */
@@ -2423,7 +2477,7 @@ button[data-quiet]:focus-visible {
   }
 }
 
-/* Every saved snowflake: a wider panel; the grid scrolls inside it, between its heading and Back. */
+/* Every saved snowflake: a wider panel; the grid scrolls inside it, under Back and its heading. */
 .menu[data-view='shelf'] {
   width: min(560px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
 }
