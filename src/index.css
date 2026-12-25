@@ -621,6 +621,16 @@ button[data-quiet]:focus-visible {
   padding: 0 16px;
 }
 
+/* It asks for something to be done, so it is whole on a phone too, on two lines. */
+.toast.save-notice {
+  height: auto;
+  min-height: var(--dock-line);
+  padding-block: 6px;
+  border-radius: calc(var(--dock-line) / 2);
+  line-height: 1.3;
+  white-space: normal;
+}
+
 /* As tall as any target, but only the part inside its line is seen: the rest is clear border. */
 .toast-action {
   --reach: calc((44px - var(--dock-line)) / 2 + 1px);

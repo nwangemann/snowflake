@@ -85,20 +85,32 @@ async function pictureFolded(paper: ShelfFlake, known: History | null): Promise<
 }
 
 /**
- * Keeps each flake once its reveal has ended. A sheet with nothing cut but its starting shape, a flake opened from a link or from
- * the shelf, and one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs
- * after the reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
+ * Keeps each flake as its reveal ends, without a picture, so a page closed a moment later has it. A
+ * sheet with nothing cut but its starting shape, a flake opened from a link or from the shelf, and
+ * one already on the shelf are left alone. The picture is drawn SHELF.pictureDelayMs after the
+ * reveal ends, so it costs the reveal's last frame nothing; it is drawn at once instead
  * when the stage is about to show another paper (another order dialed, an earlier step of the
  * flake, a decoration tried, a new sheet), which is why this listens to the store before the
  * conductor does. A decoration kept on the open flake (Keep it) makes it a flake with one more
  * cut, which is kept in the same way, after the flake it carries on from.
+ *
+ * Handing over the picture offers the flake to storage a second time if it refused the first. When it
+ * refuses that too, or has not answered SHELF.answerMs after the reveal, the store is told
+ * (`noteFlake`).
  *
  * Each paper put away folded that has no picture gets one, SHELF.pictureDelayMs after it is seen
  * on the shelf, so the drawing shares no frame with the new sheet's arrival. Each record is tried
  * once. Returns the stop function.
  */
 export function connectShelf(snapshot: Snapshot): () => void {
-  let waiting: { history: History; timer: ReturnType<typeof setTimeout> } | null = null;
+  interface Waiting {
+    history: History;
+    /** To its picture. */
+    timer: ReturnType<typeof setTimeout>;
+    /** Notes whether storage has the flake; called once for each time it was offered. */
+    answered: (kept: boolean) => void;
+  }
+  let waiting: Waiting | null = null;
   /** Each folded record tried, by its id and the time it was put away. */
   const tried = new Set<string>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -117,14 +129,18 @@ export function connectShelf(snapshot: Snapshot): () => void {
   };
   /** The saves begun, one after another: a flake that carries on finds the one before it saved. */
   let saving = Promise.resolve();
+  const queue = (save: () => Promise<void>): void => {
+    saving = saving.then(save, save);
+  };
   const keep = (): void => {
     if (!waiting) return;
-    const { history, timer } = waiting;
+    const { history, timer, answered } = waiting;
     clearTimeout(timer);
     waiting = null;
     const drawn = thumbnail(snapshot).catch(() => null);
-    const save = async () => useStore.getState().keepOnShelf(history.doc, await drawn);
-    saving = saving.then(save, save);
+    queue(async () => {
+      answered(await useStore.getState().keepOnShelf(history.doc, await drawn));
+    });
   };
   drawFolded(useStore.getState().shelf, null);
   const unsubscribe = useStore.subscribe((state, prev) => {
@@ -139,7 +155,23 @@ export function connectShelf(snapshot: Snapshot): () => void {
     const id = documentId(history.doc);
     // A folded record of this paper, left behind, is not the flake: its picture is of the wedge.
     if (state.shelf?.some((flake) => flake.id === id && flake.thumb && !flake.folded)) return;
-    waiting = { history, timer: setTimeout(keep, SHELF.pictureDelayMs) };
+    const answer = setTimeout(() => {
+      timers.delete(answer);
+      useStore.getState().noteFlake(id, false);
+    }, SHELF.answerMs);
+    timers.add(answer);
+    let offers = 0;
+    let has = false;
+    const answered = (kept: boolean): void => {
+      offers += 1;
+      has ||= kept;
+      if (!has && offers < 2) return;
+      clearTimeout(answer);
+      timers.delete(answer);
+      useStore.getState().noteFlake(id, has);
+    };
+    waiting = { history, timer: setTimeout(keep, SHELF.pictureDelayMs), answered };
+    queue(async () => answered(await useStore.getState().keepOnShelf(history.doc, null)));
   });
   return () => {
     unsubscribe();

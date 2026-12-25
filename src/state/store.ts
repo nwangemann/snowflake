@@ -98,6 +98,7 @@ import {
   type WorkRecord,
 } from './db.ts';
 import { atOrder } from './dial.ts';
+import { keepWatch } from './keeping.ts';
 import { paperLock } from './paperLock.ts';
 import { historyInSlices } from './replay.ts';
 import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
@@ -120,6 +121,16 @@ export type Origin = 'work' | 'shared' | 'shelf';
  * newer release (the app opened normally instead); or a shelf flake that could not be replayed.
  */
 export type LinkProblem = 'bad' | 'heavy' | 'newer' | 'shelf';
+
+/**
+ * What there is to say about saving: `paper`, that what the visitor made is not being kept anywhere;
+ * `flake`, that the open flake could not be put with the saved ones; `again`, that everything is
+ * kept once more. `seen` once it has been on screen.
+ */
+export interface SaveNews {
+  what: 'paper' | 'flake' | 'again';
+  seen: boolean;
+}
 
 /** The encoded document in the page's address (`#f=…`), or null when there is none. */
 function linkText(): string | null {
@@ -339,6 +350,12 @@ export interface AppState {
   linkProblem: LinkProblem | null;
   /** Set once a visit when another tab turns out to save the paper; the interface says so and clears it. */
   otherTab: boolean;
+  /** What is to be said about saving, until it has been; the interface says it and clears it. */
+  saveNews: SaveNews | null;
+  /** True from the visitor being told that what they make is not kept until it is again. */
+  notKept: boolean;
+  /** The id of the flake last unfolded that storage would not take; null once it has. */
+  refusedFlake: string | null;
   discarded: Discarded | null;
   /**
    * The starting shape last picked for new sheets, and the sheet (its uncut paper) on the table
@@ -427,9 +444,15 @@ export interface AppState {
   refreshShelf: () => Promise<void>;
   /**
    * Keeps an unfolded flake on the shelf, once per document. One that carries on, with more cuts,
-   * from a flake first unfolded in this session takes its place.
+   * from a flake first unfolded in this session takes its place. One that is there already only
+   * gains the picture it lacks. False when storage refused.
    */
-  keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<void>;
+  keepOnShelf: (doc: FlakeDocument, thumb: Blob | null) => Promise<boolean>;
+  /**
+   * Notes whether the flake `id` was put with the saved ones. That one was not is said once a visit,
+   * and not to a visitor who has been told already that nothing is kept.
+   */
+  noteFlake: (id: string, kept: boolean) => void;
   /**
    * Keeps a flake on the shelf beside the others, once per document: it takes no entry's place,
    * and no later flake takes its own. For an order kept from the dial: it is given no number, and
@@ -473,6 +496,9 @@ export interface AppState {
   dismissDelete: () => void;
   clearLinkProblem: () => void;
   clearOtherTab: () => void;
+  /** The news about saving is on screen. */
+  sawSaveNews: () => void;
+  clearSaveNews: () => void;
   /**
    * Replaces the document with a fresh sheet; work on the old one can be brought back. The order
    * and the starting shape are the old sheet's unless given. As for Unfold, what a tool still holds
@@ -545,6 +571,9 @@ const keptFrom = new Map<string, number | null>();
 
 /** True once the browser has been asked, since the page opened, to keep what is saved. */
 let protectAsked = false;
+
+/** True once the visitor has been told that a flake could not be put with the saved ones. */
+let flakeSaid = false;
 
 /** Orders being worked out for the flake `of`; and the count of dial requests, the last one wins. */
 let making: { of: History; by: Map<SymmetryOrder, Promise<History | null>> } | null = null;
@@ -638,6 +667,9 @@ export const useStore = create<AppState>()((set, get) => ({
   deleted: null,
   linkProblem: null,
   otherTab: false,
+  saveNews: null,
+  notKept: false,
+  refusedFlake: null,
   discarded: null,
   shapeChoice: null,
   stepping: false,
@@ -764,10 +796,7 @@ export const useStore = create<AppState>()((set, get) => ({
   keepOnShelf: async (doc, thumb) => {
     const id = documentId(doc);
     // An order made the paper and unfolded again as it is: still an order, with no number.
-    if (keptFrom.has(id)) {
-      await get().keepBeside(doc, thumb, keptFrom.get(id));
-      return;
-    }
+    if (keptFrom.has(id)) return get().keepBeside(doc, thumb, keptFrom.get(id));
     const { name, number } = nameOf(doc);
     const replaces = carriesOn(doc, session);
     const flake = { id, doc, name, number, createdAt: Date.now(), thumb };
@@ -781,6 +810,17 @@ export const useStore = create<AppState>()((set, get) => ({
       protectAsked = true;
     }
     await get().refreshShelf();
+    return outcome !== null;
+  },
+  noteFlake: (id, kept) => {
+    const { refusedFlake, saveNews, notKept } = get();
+    if (kept) {
+      if (refusedFlake === id) set({ refusedFlake: null });
+      if (saveNews?.what === 'flake' && !saveNews.seen) set({ saveNews: null });
+      return;
+    }
+    set({ refusedFlake: id });
+    if (!flakeSaid && !saveNews && !notKept) set({ saveNews: { what: 'flake', seen: false } });
   },
   keepBeside: async (doc, thumb, variantOf = selectKeptMark(get())) => {
     const saved = await keepFlake(keptOrder(doc, thumb, variantOf), null);
@@ -891,10 +931,14 @@ export const useStore = create<AppState>()((set, get) => ({
     const { deleted } = get();
     if (!deleted) return;
     unkept.set(deleted.id, deleted);
-    const back = await restoreFlake(deleted);
+    // Storage that refuses leaves the toast up, so Undo can be pressed again. The record waits for
+    // the next save, or the next visit, in any case.
+    if (!(await restoreFlake(deleted))) {
+      unkeptWatch.waiting();
+      return;
+    }
     unkept.delete(deleted.id);
-    // Storage that refuses leaves the toast up, so Undo can be pressed again.
-    if (!back) return;
+    unkeptWatch.stored();
     if (get().deleted === deleted) set({ deleted: null });
     await get().refreshShelf();
     // Its paper may be on the table by now, brought back by the Undo of a new sheet.
@@ -905,6 +949,13 @@ export const useStore = create<AppState>()((set, get) => ({
   dismissDelete: () => set({ deleted: null }),
   clearLinkProblem: () => set({ linkProblem: null }),
   clearOtherTab: () => set({ otherTab: false }),
+  sawSaveNews: () => {
+    const { saveNews } = get();
+    if (!saveNews || saveNews.seen) return;
+    if (saveNews.what === 'flake') flakeSaid = true;
+    set({ saveNews: { ...saveNews, seen: true } });
+  },
+  clearSaveNews: () => set({ saveNews: null }),
   undo: () => {
     if (get().mode !== 'cutting') return;
     if (undoBringsBack(get())) get().undoNew();
@@ -1032,6 +1083,13 @@ let shelfRead: ShelfFlake[] = [];
  */
 const unkept = new Map<string, ShelfFlake>();
 
+/** The papers put away that storage has not taken, but for those that `paper` holds. */
+const leftOut = (paper: FlakeDocument): ShelfFlake[] =>
+  [...unkept.values()].filter(({ doc, folded }) => !folded || !contains(paper, doc));
+
+/** Told of each paper that is put in `unkept`, and of one that is out of it (`connectAutosave` sets it). */
+let unkeptWatch = { waiting: () => {}, stored: () => {} };
+
 /** This tab's name on the drafts it writes (`setAside`). */
 const DRAFT = `${Date.now()}-${Math.random()}`;
 
@@ -1065,16 +1123,20 @@ function letGo(gone: readonly ShelfFlake[]): void {
  *
  * `shelf` changes at once, so the next replacement reads it right; the writes follow one after
  * another without being waited for, and the shelf is read again when the last is made, which
- * shows what storage really holds if it refused (`queueWrite`). A browser that keeps nothing is
- * left alone.
+ * shows what storage really holds if it refused (`queueWrite`). Where the saved ones could not even
+ * be read, nothing is written now: the paper waits in `unkept`, for this page's note and its next save.
  *
  * Storage is asked to keep the paper that left even when `shelf` has it already, since another tab
  * may have taken it away; where it is there still, nothing is written.
  */
 function shelve(before: History, after: History, offer: Discarded | null): void {
   const { shelf, takenUp: waiting } = useStore.getState();
-  if (!shelf) return;
   const left = before === after ? null : putAway(before, [], Date.now());
+  if (left) unkept.set(left.id, left);
+  if (!shelf) {
+    if (left) unkeptWatch.waiting();
+    return;
+  }
   const made = shelf.some(({ id }) => id === left?.id) ? null : left;
   const was = offer?.after === before && offer.from?.id === made?.id ? offer.from : undefined;
   const record = made && (was ?? made);
@@ -1087,9 +1149,15 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
     .filter(({ id }) => id !== back)
     .toSorted((a, b) => b.createdAt - a.createdAt);
   useStore.setState({ takenUp: before === after ? [...waiting, ...taken] : taken });
-  if (left) unkept.set(left.id, record ?? left);
+  if (left) {
+    unkept.set(left.id, record ?? left);
+    unkeptWatch.waiting();
+  }
   queueWrite(stored, next, async () => {
-    if (left && (await keepFlake(record ?? left, null)) !== null) unkept.delete(left.id);
+    if (left && (await keepFlake(record ?? left, null)) !== null) {
+      unkept.delete(left.id);
+      unkeptWatch.stored();
+    }
     // Taken up from another tab's draft: from now on that tab may not write over it.
     for (const flake of taken) if (flake.draft !== undefined) await keepFlake(flake, null);
     // No save may follow for a paper that was there already: its record goes now if it is saved.
@@ -1104,18 +1172,22 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
  * place of the draft before it, and of the folded records it was cut from. Its record is held in
  * `takenUp` as theirs were: out of this tab's menu, back in it if the paper leaves the table, and
  * gone once this tab saves the paper as the work. `kept` is called once storage holds it, or at once
- * when there is nothing on it to keep.
+ * when there is nothing on it to keep; `refused` when storage would not take it.
  */
-function setAside(paper: History, kept: () => void): void {
+function setAside(paper: History, kept: () => void, refused: () => void): void {
   const { shelf, takenUp } = useStore.getState();
   const record = putAway(paper, [], Date.now());
   if (!record) kept();
+  else if (!shelf) refused();
   if (!record || !shelf) return;
   const from = takenUp.filter(({ id }) => id !== record.id);
   if (from.length === takenUp.length) useStore.setState({ takenUp: [...takenUp, record] });
   const ids = from.map(({ id }) => id);
   queueWrite(shelf, shelf, async () => {
-    if (!(await keepAside(record, ids, DRAFT))) return;
+    if (!(await keepAside(record, ids, DRAFT))) {
+      refused();
+      return;
+    }
     letGo(from);
     kept();
   });
@@ -1433,6 +1505,13 @@ function arrive(own: History | null, more: Partial<AppState> = {}): void {
  * the saved work is still what it was cut from, and among the saved ones if not. A note goes only
  * once the database holds what is in it.
  *
+ * Nor is a paper that has just been put away: until the saved ones hold it, the save that would take
+ * its last place in storage is held (`keepLeft`).
+ *
+ * A save that is refused is tried again after the same waits. When something the visitor made is
+ * neither in the database nor in this page's note for some seconds, they are told, and told again
+ * once it is kept after all (`keeping.ts`, `saveNews`).
+ *
  * Only the tab that holds the lock (`paperLock.ts`) saves the work:
  * - The others keep what is cut in them among the saved ones (`setAside`) and say once that the
  *   paper is open in another tab. One that shows a shared flake is not in line for the lock.
@@ -1492,6 +1571,8 @@ export function connectAutosave(): () => void {
   let noteSize = 0;
   /** True while this page has a note of its own. */
   let noted = false;
+  /** True while that note holds everything that is not stored. */
+  let noteHolds = false;
   /** True while the saved work takes its place, which is no change to it. */
   let arriving = false;
   /** True when a look found something new while the page was still opening. */
@@ -1509,7 +1590,7 @@ export function connectAutosave(): () => void {
       // The visitor may have deleted this tab's draft in the other one. The paper is still on the
       // table here, so it is stored again now: this tab may close before it saves.
       const paper = work();
-      if (parted && paper && hasWork(paper)) setAside(paper, stored(changes));
+      if (parted && paper && hasWork(paper)) setAside(paper, stored(changes), saveAgain);
     },
     elsewhere: () => {
       if (!said) useStore.setState({ otherTab: true });
@@ -1540,11 +1621,13 @@ export function connectAutosave(): () => void {
     if (!noted || unkept.size > 0) return;
     forgetNote(noteKey(DRAFT));
     noted = false;
+    noteHolds = false;
   };
   /** What to call once the paper as it was after `change` changes is stored. */
   const stored = (change: number) => () => {
     if (change === changes) unsaved = false;
     clearNotes();
+    watch.stored();
   };
   /** Leaves a note of what is not stored yet: at once, since the page may be gone the next moment. */
   const leaveUnsaved = () => {
@@ -1570,8 +1653,38 @@ export function connectAutosave(): () => void {
     });
     noted ||= wrote > 0;
     noteSize = wrote;
+    noteHolds = wrote > 0;
     // Only now, so that the paper is in one of the two whenever the page ends.
     if (wrote > 0 && paper && adopted) forgetFound(adopted);
+    if (noteHolds) watch.stored();
+  };
+  const watch = keepWatch({
+    isKept: () => {
+      const paper = unsaved ? work() : null;
+      return noteHolds || (unkept.size === 0 && !(paper && hasWork(paper)));
+    },
+    // A note too long to be written at every change is still better than none.
+    lastTry: () => {
+      leaveUnsaved();
+      return noteHolds;
+    },
+    lost: () => useStore.setState({ notKept: true, saveNews: { what: 'paper', seen: false } }),
+    again: () => {
+      const { saveNews } = useStore.getState();
+      // Nothing to take back when it was not said yet.
+      const silent = saveNews?.what === 'paper' && !saveNews.seen;
+      useStore.setState({
+        notKept: false,
+        saveNews: silent ? null : { what: 'again', seen: false },
+      });
+    },
+  });
+  unkeptWatch = {
+    waiting: () => {
+      noteNow();
+      watch.waiting();
+    },
+    stored: watch.stored,
   };
   /** The notes of other pages, but for the one on the table here. */
   const otherNotes = () => readNotes([noteKey(DRAFT)]).filter(({ text }) => text !== adopted?.text);
@@ -1580,6 +1693,7 @@ export function connectAutosave(): () => void {
    * that is too long to write between two cuts waits for the page to be hidden.
    */
   const noteNow = () => {
+    noteHolds = false;
     if (noteSize <= NOTE_NOW_CHARS) leaveUnsaved();
   };
   /** Stores the records of a note; those that storage refuses are this page's to keep from now on. */
@@ -1591,9 +1705,29 @@ export function connectAutosave(): () => void {
         ? (await keepFlake(record, null)) !== null
         : there !== null &&
           (there.some(({ id }) => id === record.id) || (await restoreFlake(record)));
-      if (done) unkept.delete(record.id);
-      else leaveUnsaved();
+      if (done) {
+        unkept.delete(record.id);
+        watch.stored();
+      } else {
+        watch.waiting();
+        leaveUnsaved();
+      }
     }
+  };
+  /**
+   * Offers the papers that were put away (`leftOut`) to storage again. False when one is refused and the work, as it is stored, is that
+   * paper or part of it: nothing may be saved over it then.
+   */
+  const keepLeft = async (paper: FlakeDocument): Promise<boolean> => {
+    await keepRecords(leftOut(paper));
+    const refused = leftOut(paper);
+    if (shelvingLeft === 0) await useStore.getState().refreshShelf();
+    if (known?.saved.is !== 'work') return true;
+    const { doc: there } = known.saved.record;
+    return (
+      contains(paper, there) ||
+      !refused.some(({ doc }) => contains(doc, there) || contains(there, doc))
+    );
   };
   /**
    * What pages that have gone could not save, put where it belongs. With `adopt`, the newest paper
@@ -1667,9 +1801,13 @@ export function connectAutosave(): () => void {
     timer = undefined;
     const paper = work();
     if (!paper) return;
+    watch.waiting();
     if (!lock.holds()) {
       owed = true;
-      setAside(paper, stored(changes));
+      setAside(paper, stored(changes), () => {
+        if (!useStore.getState().shelf) void useStore.getState().refreshShelf();
+        saveAgain();
+      });
       return;
     }
     if (before === 'unknown') {
@@ -1677,8 +1815,9 @@ export function connectAutosave(): () => void {
       startLook();
       return;
     }
-    if (shelvingLeft > 0 && useStore.getState().takenUp.length > 0) {
-      // The records are written first, so none that this save takes away is written after it.
+    if (shelvingLeft > 0 && (useStore.getState().takenUp.length > 0 || unkept.size > 0)) {
+      // The records are written first, so none that this save takes away is written after it, and
+      // no paper loses its place as the work before it has another.
       track(
         shelved().then(() => {
           saving = Promise.resolve();
@@ -1688,9 +1827,33 @@ export function connectAutosave(): () => void {
       );
       return;
     }
+    if (leftOut(paper.doc).length === 0) {
+      writeWork(paper, before);
+      return;
+    }
+    track(
+      keepLeft(paper.doc).then((mayWrite) => {
+        saving = Promise.resolve();
+        if (!mayWrite) {
+          owed = true;
+          saveAgain();
+          return saving;
+        }
+        const now = work();
+        // Something has changed meanwhile: from the start.
+        if (now !== paper || !lock.holds() || before === 'unknown' || shelvingLeft > 0) save();
+        else writeWork(now, before);
+        return saving;
+      }),
+    );
+  };
+  const writeWork = (paper: History, over: 'clear' | Unreadable) => {
     owed = false;
     const record = { doc: paper.doc, redo: paper.redo };
-    track(before === 'clear' ? write(record) : saveOver(record, before));
+    track(over === 'clear' ? writeOrAgain(record) : saveOver(record, over));
+  };
+  const writeOrAgain = async (record: WorkRecord) => {
+    if (!(await write(record))) saveAgain();
   };
   /** Writes the work, and lets go of the folded records it came from once it is there. */
   const write = async (record: WorkRecord, over?: Unreadable): Promise<boolean> => {
@@ -1705,7 +1868,11 @@ export function connectAutosave(): () => void {
       letGo(takenUp);
       // One that the paper does not hold, as after an Undo, is still saved: the menu shows it.
       const stays = takenUp.some((flake) => !contains(record.doc, flake.doc));
-      if (stays && shelvingLeft === 0) void useStore.getState().refreshShelf();
+      const unread = useStore.getState().shelf === null;
+      if ((stays || unread) && shelvingLeft === 0) void useStore.getState().refreshShelf();
+      // Put away once, and on the table again since.
+      for (const { id, doc, folded } of unkept.values())
+        if (folded && contains(record.doc, doc)) unkept.delete(id);
     }
     // Records that cannot be taken away do not keep the work from being saved.
     else if (ids.length > 0 && mine === begun) done = await saveWork(record, { over });
@@ -1982,6 +2149,7 @@ export function connectAutosave(): () => void {
   return () => {
     live = false;
     clearTimeout(timer);
+    watch.stop();
     lock.letGo();
     clearTimeout(waited);
     window.removeEventListener('visibilitychange', hidden);

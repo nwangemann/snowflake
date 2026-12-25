@@ -15,6 +15,7 @@ import {
   PLAY,
   POINTS_TILE,
   PRINT,
+  SAVE_NEWS,
   SHARE,
   SHARED_CARD,
   SHELF,
@@ -38,6 +39,7 @@ import { attachMoreBelow } from './moreBelow.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PointsTile } from './PointsTile.tsx';
 import { PrintTemplate } from './PrintTemplate.tsx';
+import { useSaveNews } from './saveNews.ts';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 import { dateText, keepShown, ofFinished } from './shelf.ts';
 import { SoundToggle } from './SoundToggle.tsx';
@@ -193,10 +195,15 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const id = useMemo(() => documentId(doc), [doc]);
   const shelf = useStore((s) => s.shelf);
   const highest = useStore((s) => s.highest);
-  // The dial only shows another view of the flake that was cut, so its count is the flake's own.
+  // The dial only shows another view of the flake that was cut, so its count is the flake's own. One
+  // that storage would not take has none.
+  const refused = useStore((s) => s.refusedFlake);
   const count = useMemo(
-    () => (shelf && !shared ? countOf(work.doc, shelf, highest) : null),
-    [shelf, shared, work.doc, highest],
+    () =>
+      shelf && !shared && refused !== documentId(work.doc)
+        ? countOf(work.doc, shelf, highest)
+        : null,
+    [shelf, shared, refused, work.doc, highest],
   );
   // As the card leaves it keeps its number, though the flake may just have been deleted.
   const [nth, setNth] = useState(count);
@@ -209,6 +216,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const [link, setLink] = useState<{ doc: typeof doc; value: string | null } | null>(null);
   // The message after a tap on Share; a new object each time, so a repeat starts its time afresh.
   const [message, setMessage] = useState<{ text: string } | null>(null);
+  const news = useSaveNews(open && !empty && !shared && !fromShelf);
+  const said = message?.text ?? (news && SAVE_NEWS[news === 'paper' ? 'card' : news]);
 
   // Each opening starts with the card shown and the group shut (state reset during render, React's
   // pattern for it) and Keep cutting focused.
@@ -500,8 +509,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
       {open && !empty && !shared && (
         <PrintTemplate history={history} name={title.name} label={title.label} />
       )}
-      <p className="share-message" role="status" data-shown={message !== null}>
-        {message?.text}
+      <p className="share-message" role="status" data-shown={said !== null}>
+        {said}
       </p>
       <button
         ref={reopen}

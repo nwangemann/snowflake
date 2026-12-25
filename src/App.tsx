@@ -57,6 +57,7 @@ import { Toast } from './ui/Toast.tsx';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { LinkNotice } from './ui/LinkNotice.tsx';
 import { OtherTabNotice } from './ui/OtherTabNotice.tsx';
+import { SaveNotice } from './ui/SaveNotice.tsx';
 import type { Notice } from './ui/notice.ts';
 import { answered, step, unfold } from './ui/answer.ts';
 import { createScissors } from './ui/tools/scissors.ts';
@@ -547,6 +548,7 @@ export function App() {
               <Toast />
               <LinkNotice />
               <OtherTabNotice />
+              <SaveNotice />
             </Messages>
           </div>
         </div>

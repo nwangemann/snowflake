@@ -90,3 +90,53 @@ describe.each(views)('with %s on show', (_, look) => {
     expect(drawn).toHaveLength(1);
   });
 });
+
+describe('a flake whose reveal has just ended', () => {
+  const offers: (Blob | null)[] = [];
+  /** What storage answers to each offer; none at all when they run out. */
+  let answers: boolean[];
+  const { keepOnShelf } = useStore.getState();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    offers.length = 0;
+    useStore.setState({
+      refusedFlake: null,
+      saveNews: null,
+      keepOnShelf: (_, thumb) => {
+        offers.push(thumb);
+        const answer = answers.shift();
+        return answer === undefined ? new Promise(() => {}) : Promise.resolve(answer);
+      },
+    });
+    open();
+    stops = [connectShelf(snapshot)];
+  });
+  afterEach(() => {
+    for (const stop of stops) stop();
+    vi.useRealTimers();
+    useStore.setState({ keepOnShelf });
+  });
+
+  it('is saved at once, and again with its picture', async () => {
+    answers = [true, true];
+    s().setMode('present');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(offers).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(offers).toHaveLength(2);
+    expect(s().refusedFlake).toBe(null);
+  });
+
+  it.each([
+    ['refuses it twice', [false, false], true],
+    ['takes it the second time', [false, true], false],
+    ['takes it, but not its picture', [true, false], false],
+    ['never answers', [], true],
+  ])('is said not to be saved only if storage has not got it: it %s', async (_, given, said) => {
+    answers = [...given];
+    s().setMode('present');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(s().refusedFlake !== null).toBe(said);
+    expect(s().saveNews?.what).toBe(said ? 'flake' : undefined);
+  });
+});

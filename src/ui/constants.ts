@@ -26,10 +26,23 @@ export const TOAST = {
   linkMs: 5000,
   /** The message that the paper is open in another tab shows this long. */
   otherTabMs: 8000,
+  /** What there is to say about saving shows this long: it asks for something to be done. */
+  saveNewsMs: 10_000,
 } as const;
 
 /** What a tab says, once, when another tab is the one that saves the paper. */
 export const OTHER_TAB_LINE = 'Your paper is open in another tab.';
+
+/**
+ * What the page says, once, when what the visitor made is not being kept, or a flake could not be put
+ * with the saved ones, and once it is kept after all: in the cutting view, and on the card, where
+ * Save picture is.
+ */
+export const SAVE_NEWS = {
+  paper: 'Your paper is not saved. Unfold to save a picture.',
+  card: 'This snowflake is not saved. Save picture keeps it.',
+  again: 'Saving works again.',
+} as const;
 
 /**
  * What the toast says when the paper was replaced: by a new sheet, by a shelf flake, or by an
@@ -111,6 +124,8 @@ export const SHELF = {
    * so the drawing shares no frame with the reveal's last.
    */
   pictureDelayMs: 600,
+  /** A new flake that storage has not taken this long after its reveal is taken not to be saved. */
+  answerMs: 5000,
 } as const;
 
 /** Another sheet takes the place of the one on the table with a cross-fade of this many milliseconds (S6.8). */

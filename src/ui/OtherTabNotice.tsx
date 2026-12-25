@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useStore } from '../state/store.ts';
 import { OTHER_TAB_LINE, TOAST } from './constants.ts';
+import { usePageVisible } from './usePageVisible.ts';
 
 /**
  * The message in a tab that does not save the paper, because another tab does. It is about the
@@ -10,12 +11,7 @@ import { OTHER_TAB_LINE, TOAST } from './constants.ts';
 export function OtherTabNotice() {
   const due = useStore((s) => s.otherTab && s.origin === 'work' && s.mode === 'cutting');
   const clear = useStore((s) => s.clearOtherTab);
-  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
-  useEffect(() => {
-    const look = () => setVisible(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', look);
-    return () => document.removeEventListener('visibilitychange', look);
-  }, []);
+  const visible = usePageVisible();
   useEffect(() => {
     if (!due || !visible) return;
     const timer = setTimeout(clear, TOAST.otherTabMs);

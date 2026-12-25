@@ -26,6 +26,15 @@ export const NOTE_NOW_CHARS = 200_000;
 export const SAVE_AGAIN_MS = [1000, 4000, 15000] as const;
 
 /**
+ * When something the visitor made has been nowhere on the device for this many looks in a row, one
+ * every `everyMs`, they are told (`keeping.ts`): long enough for the first two of `SAVE_AGAIN_MS`.
+ */
+export const NOT_KEPT = {
+  everyMs: 1000,
+  looks: 5,
+} as const;
+
+/**
  * The Web Lock held by the one tab that saves the paper on the table. The name is frozen (ADR 0009):
  * an old and a new page side by side that asked for different ones would both save, and lose a paper.
  */

@@ -98,6 +98,12 @@ export function ShelfTitle({ id }: { id: string }) {
   );
 }
 
+/** The line where there are none: what will be here, unless this browser is seen to keep nothing. */
+function NoneSaved() {
+  const keeps = useStore((s) => s.shelf !== null && !s.notKept && s.refusedFlake === null);
+  return <p className="shelf-empty">{keeps ? SHELF.empty : SHELF.noStorage}</p>;
+}
+
 /**
  * The newest few of the shelf in a row, pictures alone: each button's name, and its tooltip, is the
  * flake's. Pressing one opens it; a folded paper, drawn as its wedge, goes back on the table to be
@@ -106,8 +112,7 @@ export function ShelfTitle({ id }: { id: string }) {
 export function ShelfRow() {
   const shelf = useStore((s) => s.shelf);
   const openFlake = useStore((s) => s.openFlake);
-  if (!shelf || shelf.length === 0)
-    return <p className="shelf-empty">{shelf ? SHELF.empty : SHELF.noStorage}</p>;
+  if (!shelf || shelf.length === 0) return <NoneSaved />;
   return (
     <ul
       className="shelf-row"
@@ -178,7 +183,7 @@ export function ShelfGrid() {
   if (!shelf || shelf.length === 0)
     return (
       <>
-        <p className="shelf-empty">{shelf ? SHELF.empty : SHELF.noStorage}</p>
+        <NoneSaved />
         {note}
       </>
     );
