@@ -8,9 +8,15 @@
 
 import { decorate, DECOR_STYLE, type DecorSpec, type Place } from '../../core/decor.ts';
 import { depthSteps, QUANT, type CutSource } from '../../core/document.ts';
+import type { History } from '../../core/history.ts';
 import { sheetRegion, toRings } from '../../core/paper.ts';
+import { userCuts } from '../../core/shapes.ts';
 import { foldPlan } from '../../core/symmetry.ts';
 import { DECORATE } from './constants.ts';
+
+/** The cuts made on the sheet after its starting shape. */
+export const ownCuts = (h: History): readonly CutSource[] =>
+  h.doc.cuts.slice(h.doc.cuts.length - userCuts(h.doc));
 
 /** How far a row's holes reach from its depth: toward the edge, and away from it. */
 interface Reach {

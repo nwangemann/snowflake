@@ -25,7 +25,8 @@ export class DecorOverlay {
   private shaking: Animation | null = null;
   private readonly port: OverlayPort;
 
-  constructor(svg: SVGSVGElement, port: OverlayPort) {
+  /** Draws in `svg` before `mark`, so that what is drawn later than it stays over this. */
+  constructor(svg: SVGSVGElement, port: OverlayPort, mark: Node) {
     this.port = port;
     this.root = document.createElementNS(NS, 'g');
     this.root.setAttribute('class', 'decor');
@@ -42,7 +43,7 @@ export class DecorOverlay {
     this.outlines.setAttribute('stroke-dasharray', dash);
     this.outlines.setAttribute('stroke-linejoin', 'round');
     this.root.append(this.holes, this.outlines);
-    svg.append(this.root);
+    svg.insertBefore(this.root, mark);
   }
 
   /** Shows these holes (paper coordinates); none clears the drawing. */

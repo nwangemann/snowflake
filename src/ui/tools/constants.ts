@@ -191,6 +191,7 @@ export const DECORATE = {
     nothing: 'There is no room for that on this sheet.',
     harm: 'That would take too much from this sheet.',
     brush: 'Nothing to decorate there. Brush along an edge.',
+    late: 'Decorate did not load. Try it again.',
   },
 } as const;
 
@@ -244,10 +245,10 @@ export const piecesText = (n: number): string => `This will unfold into ${n} pie
 export const SURPRISE_DRAW = { drawMs: 350, width: 2 } as const;
 
 /**
- * Surprise arrives late: its code is fetched when the page is idle, `idleTimeoutMs` after start-up
- * at the latest; where the browser has no idle callback, `fallbackMs` after start-up.
+ * Surprise and Decorate arrive late: their code is fetched when the page is idle, `idleTimeoutMs`
+ * after start-up at the latest; where the browser has no idle callback, `fallbackMs` after start-up.
  */
-export const SURPRISE_LOAD = { idleTimeoutMs: 2000, fallbackMs: 500 } as const;
+export const LATE_LOAD = { idleTimeoutMs: 2000, fallbackMs: 500 } as const;
 
 /** The arrival cue: after `afterMs` of no input a dotted amber arc sweeps across the rim corner once. */
 export const IDLE_CUE = {

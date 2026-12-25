@@ -7,8 +7,7 @@ import { QUANT, type CutSource } from '../core/document.ts';
 import { currentPaper, type History } from '../core/history.ts';
 import type { StampId } from '../core/stamps.ts';
 import { DECORATE } from './tools/constants.ts';
-import { steppedDepth } from './tools/decorStack.ts';
-import { ownCuts } from './tools/decorSuggest.ts';
+import { ownCuts, steppedDepth } from './tools/decorStack.ts';
 import { rowStamp, usualSpec } from './tools/decorTile.ts';
 
 /** The cut that puts `style` on the flake `h`; `tray` is the stamp chosen in the stamps' tray. */

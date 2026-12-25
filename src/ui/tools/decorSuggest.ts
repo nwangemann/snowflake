@@ -12,10 +12,10 @@ import type { CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper } from '../../core/history.ts';
 import { regionArea, sheetRegion } from '../../core/paper.ts';
-import { userCuts } from '../../core/shapes.ts';
 import { STAMP_IDS, type StampId } from '../../core/stamps.ts';
 import type { Palette } from '../../core/surprise/palette.ts';
 import { DECORATE, decorName } from './constants.ts';
+import { ownCuts } from './decorStack.ts';
 import { rowStamp, shelfStyles } from './decorTile.ts';
 
 /** One decoration offered for the sheet: a style, where it goes, and a row's stamp. */
@@ -31,10 +31,6 @@ export const suggestionName = (s: Suggestion): string =>
 
 export const sameSuggestion = (a: Suggestion, b: Suggestion): boolean =>
   a.style === b.style && a.where === b.where && a.stamp === b.stamp;
-
-/** The cuts made on the sheet after its starting shape. */
-export const ownCuts = (h: History): readonly CutSource[] =>
-  h.doc.cuts.slice(h.doc.cuts.length - userCuts(h.doc));
 
 /** How a sheet's palette is drawn from its cuts: Surprise's own way. */
 export type PaletteOf = (cuts: readonly CutSource[], random: () => number) => Palette;

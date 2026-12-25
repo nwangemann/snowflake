@@ -7,7 +7,7 @@
 // counts from the start of the page, and an input before the chunk lands ends the cue as it
 // would have afterwards.
 
-import { SURPRISE_LOAD } from './constants.ts';
+import { whenIdle } from './idle.ts';
 import type { SurpriseControl, SurpriseDeps } from './surprise.ts';
 
 /** The inputs that end the arrival cue, heard while capturing on the window. */
@@ -57,14 +57,7 @@ export function createLateSurprise(
     );
   };
 
-  let cancelIdle: () => void;
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(fetch, { timeout: SURPRISE_LOAD.idleTimeoutMs });
-    cancelIdle = () => window.cancelIdleCallback(id);
-  } else {
-    const id = window.setTimeout(fetch, SURPRISE_LOAD.fallbackMs);
-    cancelIdle = () => window.clearTimeout(id);
-  }
+  const cancelIdle = whenIdle(fetch);
 
   return {
     run: () => {

@@ -49,9 +49,8 @@ import { actionsAt, type ScreenBox } from './actions.ts';
 import { DECORATE, PATTERNS } from './constants.ts';
 import type { DecorOverlay } from './decorOverlay.ts';
 import { dressed } from './decorSet.ts';
-import { steppedDepth } from './decorStack.ts';
+import { ownCuts, steppedDepth } from './decorStack.ts';
 import {
-  ownCuts,
   sameSuggestion,
   sheetStamps,
   suggestionPool,

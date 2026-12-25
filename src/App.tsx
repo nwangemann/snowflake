@@ -23,7 +23,6 @@ import { attachTurnInput } from './ui/input/turnInput.ts';
 import { attachSkipInput } from './ui/input/skipInput.ts';
 import { DECOR_STYLE, DECOR_STYLES } from './core/decor.ts';
 import { Card } from './ui/Card.tsx';
-import { DecorSliders } from './ui/DecorSliders.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
 import { Menu } from './ui/Menu.tsx';
@@ -60,15 +59,14 @@ import type { Notice } from './ui/notice.ts';
 import { answered, step, unfold } from './ui/answer.ts';
 import { createScissors } from './ui/tools/scissors.ts';
 import { createStamp, type Stamp } from './ui/tools/stamp.ts';
-import { createPattern } from './ui/tools/pattern.ts';
-import { createDecorate, type Decorate } from './ui/tools/decorate.ts';
+import type { Decorate } from './ui/tools/decorate.ts';
+import { DECORATE } from './ui/tools/constants.ts';
 import { rowStamp, shelfStyles, usualSpec } from './ui/tools/decorTile.ts';
-import { DecorOverlay } from './ui/tools/decorOverlay.ts';
+import { createLateDecorate, type LatePart } from './ui/tools/lateDecorate.ts';
 import { createLateSurprise } from './ui/tools/lateSurprise.ts';
-import { PatternOverlay } from './ui/tools/patternOverlay.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
-import { connectAutosave, selectSurpriseReady, useStore } from './state/store.ts';
+import { connectAutosave, selectSurpriseReady, useStore, type ToolId } from './state/store.ts';
 
 const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS, ...TILE_VARS, ...MENU_VARS };
 
@@ -80,6 +78,9 @@ function fixtureOrder(): SymmetryOrder | null {
 }
 
 const store = () => useStore.getState();
+
+/** True for the two tools of Decorate's late part. */
+const decorates = (tool: ToolId): boolean => tool === 'decor' || tool === 'pattern';
 
 /** The device's safe areas, read from an element padded by `env(safe-area-inset-*)`. */
 /** True when the browser can make a WebGL context for the stage. */
@@ -134,7 +135,8 @@ export function App() {
   const room = useCallback((panel: Area | null) => roomHandle.current?.set(panel), []);
   const [webGL] = useState(hasWebGL);
   const [stampTool, setStampTool] = useState<Stamp | null>(null);
-  const [decorTool, setDecorTool] = useState<Decorate | null>(null);
+  // Decorate's late part and the tool made from it, once they are here.
+  const [decorating, setDecorating] = useState<{ part: LatePart; tool: Decorate } | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
   const toolNames = useStore((s) => s.toolNames);
@@ -222,44 +224,93 @@ export function App() {
         setStampId: (id) => store().setStampId(id),
         arm: () => store().setTool('stamp'),
       });
-      const decor = createDecorate({
-        port,
-        overlay: new DecorOverlay(overlay.current, port),
-        host: chrome.current,
-        dock: dock.current,
-        history,
-        commit,
-        commitTried: (tried) => answered('snip', () => store().commitTried(tried)),
-        setStyle: (style) => store().setDecorStyle(style),
-        setSet: (set) => store().setDecorSet(set),
-        set: () => ({ armed: store().decorSet, amount: store().decorSetAmount }),
-        style: () => {
-          const s = store();
-          return { armed: s.decorStyle, first: shelfStyles(s.decorShelf)[0] ?? DECOR_STYLES[0] };
-        },
-        spec: (style, fresh) => {
-          const s = store();
-          const { shelf } = DECOR_STYLE[style];
-          return usualSpec(style, {
-            amount: s.decorAmount[shelf],
-            depth: (fresh ? null : s.decorDepthNow) ?? s.decorDepth[shelf],
-            stamp: rowStamp(s.stampId),
+      // Decorate and the patterns arrive late, and draw where they would have from the start: under
+      // whatever is added to the overlay from here on, the loupe among it.
+      const svg = overlay.current;
+      const host = chrome.current;
+      const foot = dock.current;
+      const mark = svg.appendChild(document.createComment('decorate'));
+      /** The tool to go back to when Decorate does not arrive. */
+      let before: ToolId = 'scissors';
+      const late = createLateDecorate({
+        make: (part) => {
+          const decor = part.createDecorate({
+            port,
+            overlay: new part.DecorOverlay(svg, port, mark),
+            host,
+            dock: foot,
+            history,
+            commit,
+            commitTried: (tried) => answered('snip', () => store().commitTried(tried)),
+            setStyle: (style) => store().setDecorStyle(style),
+            setSet: (set) => store().setDecorSet(set),
+            set: () => ({ armed: store().decorSet, amount: store().decorSetAmount }),
+            style: () => {
+              const s = store();
+              return {
+                armed: s.decorStyle,
+                first: shelfStyles(s.decorShelf)[0] ?? DECOR_STYLES[0],
+              };
+            },
+            spec: (style, fresh) => {
+              const s = store();
+              const { shelf } = DECOR_STYLE[style];
+              return usualSpec(style, {
+                amount: s.decorAmount[shelf],
+                depth: (fresh ? null : s.decorDepthNow) ?? s.decorDepth[shelf],
+                stamp: rowStamp(s.stampId),
+              });
+            },
+            setPending: (pending) => store().setDecorPending(pending),
+            setDepth: (steps) => store().setDecorDepthNow(steps),
+            where: () => store().decorWhere,
+            setWhere: (where) => store().setDecorWhere(where),
+            setWhereNow: (where) => store().setDecorWhereNow(where),
+            brush: () => store().decorBrush,
+            setBrush: (on) => store().setDecorBrush(on),
+            say: (text) => setNotice({ kind: 'hint', text }),
+            active: () =>
+              store().tool === 'decor' && store().mode === 'cutting' && !view.isPlaying(),
+            reducedMotion,
+            onMiss,
           });
+          return {
+            decor,
+            pattern: part.createPattern({
+              port,
+              overlay: new part.PatternOverlay(svg, port, mark),
+              host,
+              history,
+              commit,
+              options: () => {
+                const s = store();
+                return {
+                  motif: s.patternMotif,
+                  density: s.patternDensity,
+                  shape: s.patternShape,
+                  angle: s.patternAngle,
+                };
+              },
+              reducedMotion,
+              onMiss,
+            }),
+          };
         },
-        setPending: (pending) => store().setDecorPending(pending),
-        setDepth: (steps) => store().setDecorDepthNow(steps),
-        where: () => store().decorWhere,
-        setWhere: (where) => store().setDecorWhere(where),
-        setWhereNow: (where) => store().setDecorWhereNow(where),
-        brush: () => store().decorBrush,
-        setBrush: (on) => store().setDecorBrush(on),
-        say: (text) => setNotice({ kind: 'hint', text }),
-        active: () => store().tool === 'decor' && store().mode === 'cutting' && !view.isPlaying(),
-        reducedMotion,
-        onMiss,
+        arrived: (part, tool) => setDecorating({ part, tool }),
+        waiting: () => decorates(store().tool),
+        missed: () => {
+          store().setTool(before);
+          onMiss();
+          setNotice({ kind: 'hint', text: DECORATE.lines.late });
+        },
+      });
+      const stopWanting = useStore.subscribe((state, prev) => {
+        if (state.tool === prev.tool || !decorates(state.tool)) return;
+        if (!decorates(prev.tool)) before = prev.tool;
+        late.want();
       });
       const tools = {
-        decor,
+        decor: late.decor,
         scissors: createScissors({
           port,
           overlay: new ScissorsOverlay(overlay.current, port),
@@ -271,24 +322,7 @@ export function App() {
           onMiss,
         }),
         stamp,
-        pattern: createPattern({
-          port,
-          overlay: new PatternOverlay(overlay.current, port),
-          host: chrome.current,
-          history,
-          commit,
-          options: () => {
-            const s = store();
-            return {
-              motif: s.patternMotif,
-              density: s.patternDensity,
-              shape: s.patternShape,
-              angle: s.patternAngle,
-            };
-          },
-          reducedMotion,
-          onMiss,
-        }),
+        pattern: late.pattern,
       };
       const surprise = createLateSurprise({
         port,
@@ -328,7 +362,6 @@ export function App() {
       });
       lens = conductor;
       setStampTool(stamp);
-      setDecorTool(decor);
       input = attachInput(
         overlay.current,
         {
@@ -382,7 +415,10 @@ export function App() {
         stopToolKeys();
       };
       stopConductor = () => {
+        stopWanting();
         conductor.dispose();
+        mark.remove();
+        setDecorating(null);
         stopGuides();
         guides.destroy();
       };
@@ -491,12 +527,16 @@ export function App() {
           <Menu table={table} room={room} />
           <MuteButton />
           <Bar />
-          <OptionsStrip stamp={stampTool} decorate={decorTool} />
+          <OptionsStrip
+            stamp={stampTool}
+            decorate={decorating?.tool ?? null}
+            late={decorating?.part ?? null}
+          />
           <UnfoldButton />
           <div ref={dock} className="dock">
             {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
             <Notices notice={notice} onDone={clearNotice} />
-            <DecorSliders decorate={decorTool} />
+            {decorating && <decorating.part.DecorSliders decorate={decorating.tool} />}
             <PiecesChip />
             <Toast />
             <LinkNotice />
