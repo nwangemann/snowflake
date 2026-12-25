@@ -54,6 +54,10 @@ The script waits for the stage on `window.__snow` (the script handle, on in the 
 
 Run it again after a change to `favicon.svg`, to the paper's look or to the night window. `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake at 1280 × 640, the size GitHub shows for a repository.
 
+## Pictures of the README
+
+`node scripts/readme-pictures.mjs` draws the three pictures in `docs/images/` by using the app in headless Chromium: the paper with a stroke under way, the same paper unfolded, and that snowflake on a phone. The cuts are at the top of the script. Run it again when one of these views has changed. `--out <dir>` writes somewhere else, for a look first.
+
 ## Fixture
 
 In the dev server, `?fixture=<n>` (n one of 4, 5, 6, 8, 12) opens a sheet folded to n arms with six cuts already made through the core (a rim notch, a round notch on a fold edge, a straight scissors line across a corner, two stamps and a patch of dots), for looking at the stage before cutting by hand. `window.__snow.stage` is set once it shows. With the fixture, the `U` key plays the reveal (the first of the session, then the quicker later one) and, pressed again, folds the flake back.
@@ -114,4 +118,5 @@ To see a build for a folder, give the build and the server the same address: `ex
 ## Docs
 
 - The README is the front page, for visitors only; anything about checks, tests, hooks or layout belongs here.
+- `docs/file-format.md`: what a link and a saved snowflake hold, and what about them can never change.
 - `docs/adr/`: decision records.

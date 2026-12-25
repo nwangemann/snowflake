@@ -1,18 +1,69 @@
 # Snowflake
 
-Cut a folded paper wedge with scissors, stamps and patterns, then unfold it into a paper snowflake that is yours alone, and turn it in the light. Works on a phone and on a desktop.
+Cut a folded paper wedge, then unfold it into a paper snowflake that is yours alone, and turn it in the light. Works on a phone and on a desktop.
 
-The paper is an exact vector polygon, and the snowflake is that wedge repeated by the symmetries of a hexagon, so every cut you make appears twelve times, mirrored and turned, the way it does with real folded paper.
+It is free and made for fun, and it shows how a few folds and a pair of scissors make a snowflake: every cut in the folded paper comes back on every arm, mirrored and turned, the way it does with real paper.
 
-## Status
+![The folded paper on a dark table, with four cuts in it and a fifth under way](docs/images/cutting.jpg)
 
-Early days: the page opens on a dark winter night with the title, and the cutting table is still being built.
+![The same paper unfolded into a snowflake with six arms, beside a card with its name, Smitten Devotion](docs/images/snowflake.jpg)
+
+## What you can do
+
+- **Cut.** Drag the scissors across the paper, or draw a closed loop for a hole. Smooth tidies your line; Exact keeps it as you drew it.
+- **Stamp.** Place one of twelve shapes, then move, turn and stretch it before you cut it.
+- **Decorate.** One tap dresses the whole sheet: a scalloped rim, a row of beads, a field of dots, or a set that belongs together. You can also paint a patch of a pattern by hand.
+- **Surprise.** Let the app make the next cut, in the calmest part of the paper.
+- **Unfold.** Watch the paper open, then drag the snowflake to turn it. Keep cutting folds it up again.
+- **Begin again.** The menu starts a sheet for 4, 5, 6, 8 or 12 points: plain, round or pointed.
+
+<img src="docs/images/phone.jpg" alt="The same snowflake on a phone, over its card" width="300">
+
+Each snowflake gets a name and a number, and is kept on your device. On its card you can:
+
+- save it as a picture, a phone wallpaper, a drawing for a cutting machine, or a template to fold and cut from real paper;
+- share it as a link, which holds the snowflake itself and opens with the full unfolding;
+- try a border on it, see the same cuts at another number of points, or watch it grow cut by cut.
+
+## Controls
+
+On a touch screen, one finger uses the tool, two fingers move and zoom the paper, a tap with two fingers is Undo and a tap with three is Redo.
+
+| Key                              | What it does                                 |
+| -------------------------------- | -------------------------------------------- |
+| `S`, `T`, `P`                    | Scissors, Stamps, Decorate                   |
+| `R`                              | Surprise                                     |
+| `E`                              | Smooth or Exact                              |
+| `U`                              | Unfold                                       |
+| `Enter`, `Esc`                   | Cut or drop what is waiting                  |
+| Arrows, `[` `]`, `+` `-`         | Move, turn and resize a waiting stamp        |
+| `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo, Redo                                   |
+| Mouse wheel, `+` `-`, `0`        | Zoom in and out, and back to the whole paper |
+| Space and drag                   | Move the paper                               |
+| `M`                              | Sound on or off                              |
+
+Everything but cutting freehand works from the keyboard. [Features](docs/features.md) describes it all in detail.
 
 ## Privacy
 
-No accounts, no server and no analytics. Everything you make stays on your device.
+No accounts, no server, no analytics and no cookies. Everything you make stays on your device. A link you share carries the snowflake in the link itself, and nothing is uploaded.
 
-## Run
+## Good to know
+
+- **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. For a snowflake you want to keep, save its picture or its link: both last. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
+- A snowflake somebody sent you is not added to your saved ones. It stays through a reload, for as long as its link is in the address, so keep the link.
+- A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
+- If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device, but there is no way to open it again yet.
+- In Safari on a Mac, `Tab` passes over buttons unless you have changed that in Safari's settings. `Option+Tab` reaches them.
+- It needs a current browser with WebGL 2. It has not been tried on a real phone yet, only in the phone sizes of desktop browsers.
+
+## How it is made
+
+The paper is an exact shape made of points and lines, not a picture. The snowflake is that shape repeated by the symmetries of its folds and drawn in 3D, so it is sharp at any size. The paper, the snow and the sounds are made by the app as it runs, not loaded from picture or sound files.
+
+Built with Vite, React, TypeScript and three.js, by an AI coding agent steered by a person: see [How it is built](docs/ai-workflow.md).
+
+## Run it yourself
 
 Requires Node 24 or newer.
 
@@ -21,20 +72,19 @@ npm install
 npm run dev
 ```
 
-## Built with
-
-Vite, React, TypeScript and three.js.
+Then open http://localhost:5185.
 
 ## Docs
 
+- [Features](docs/features.md)
 - [Architecture](docs/architecture.md)
+- [File format](docs/file-format.md)
 - [Development](docs/development.md)
 - [Standards](docs/standards.md)
-- [Dependencies](docs/dependencies.md)
-- [Data sources](docs/data-sources.md)
-- [How it is built](docs/ai-workflow.md)
+- [Dependencies](docs/dependencies.md) and [data sources](docs/data-sources.md)
 - [Decisions](docs/adr/)
+- [Changelog](CHANGELOG.md)
 
-## Licence
+## License
 
 MIT. See [LICENSE](LICENSE).
