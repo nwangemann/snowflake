@@ -184,6 +184,7 @@ export const NAME_VARS = {
   '--name-phone': `${nameType.phonePx}px`,
   '--name-wide': `${nameType.widePx}px`,
   '--name-tight': `${nameType.tightPx}px`,
+  '--name-weight': nameType.weight,
   '--name-delay': `${motion.nameDelayMs}ms`,
   '--name-spread': `${motion.nameMs - motion.letterMs}ms`,
   '--letter-fade': `${motion.letterMs}ms`,

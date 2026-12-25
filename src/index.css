@@ -1078,6 +1078,11 @@ button[data-quiet]:focus-visible {
   --card-gap: 12px;
   --card-pad: 16px;
   --card-fade: 20px;
+  --name-size: var(--name-phone);
+  /* The width the name has beside its seal: the screen less the sheet's own margins and edges. */
+  --name-room: calc(
+    100vw - var(--safe-left) - var(--safe-right) - 18px - 2 * var(--card-pad) - 38px
+  );
 
   display: flex;
   flex-direction: column;
@@ -1175,8 +1180,8 @@ button[data-quiet]:focus-visible {
   margin: 0;
   color: var(--paper);
   font-family: var(--name-family);
-  font-size: var(--name-phone);
-  font-weight: 500;
+  font-size: min(var(--name-size), calc(var(--name-room) / var(--name-ems)));
+  font-weight: var(--name-weight);
   line-height: 1.15;
   text-wrap: balance;
 }
@@ -1252,7 +1257,7 @@ button[data-quiet]:focus-visible {
 /* The card's sound switch, small in its corner beside the handle, with a finger's room around it. */
 .card-sound {
   position: absolute;
-  top: 4px;
+  top: 3px;
   right: 4px;
   min-width: 32px;
   min-height: 32px;
@@ -1688,10 +1693,10 @@ button[data-quiet]:focus-visible {
     bottom: calc(var(--safe-bottom) + 16px);
     max-height: calc(100% - 32px - var(--safe-top) - var(--safe-bottom));
     transform: translateX(calc(100% + 32px + var(--safe-right)));
-  }
 
-  .card-name {
-    font-size: var(--name-wide);
+    /* A long name takes two lines here: there is height for it. */
+    --name-size: var(--name-wide);
+    --name-room: 100vw;
   }
 
   .card-grip {
@@ -1777,10 +1782,21 @@ button[data-quiet]:focus-visible {
 
     max-height: calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
     --card-pad: 12px;
+    --name-size: var(--name-tight);
+    --name-room: 202px;
   }
 
-  .card-name {
-    font-size: var(--name-tight);
+  /* The seal stands in the corner across from the sound switch, and the name has the whole width
+     and a little of the space at the card's sides. */
+  .card-title {
+    max-width: none;
+    margin: 0 -6px;
+  }
+
+  .card-seal {
+    position: absolute;
+    top: 6px;
+    left: 6px;
   }
 
   .card-grip {
@@ -1811,7 +1827,7 @@ button[data-quiet]:focus-visible {
 
   /* On the narrow panel the words over the name keep clear of the sound switch. */
   .card-over {
-    padding: 0 30px;
+    padding: 0 26px;
     text-align: center;
     text-wrap: balance;
   }
@@ -1860,10 +1876,7 @@ button[data-quiet]:focus-visible {
 @media (max-width: 899px) and (min-height: 480px) and (max-height: 640px) {
   .card {
     --card-pad: 12px;
-  }
-
-  .card-name {
-    font-size: var(--name-tight);
+    --name-size: var(--name-tight);
   }
 
   /* The four actions come before the facts here, and before the row of dots. */

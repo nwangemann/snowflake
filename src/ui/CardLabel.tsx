@@ -4,6 +4,7 @@ import { currentPaper, type History } from '../core/history.ts';
 import { pickOf, type FlakeName } from '../core/naming.ts';
 import { traitsOf } from '../core/traits.ts';
 import { LABEL, SEAL, WEARS } from './constants.ts';
+import { emsOf } from './nameWidth.ts';
 import { outlineOf } from './outline.ts';
 
 const { half } = DRAWING;
@@ -88,7 +89,11 @@ export function CardLabel({
       {over !== null && <p className="card-over">{over}</p>}
       <div className="card-title">
         <Seal history={drawn ? history : null} />
-        <h2 className="card-name" onAnimationEnd={letterDone}>
+        <h2
+          className="card-name"
+          style={{ '--name-ems': emsOf(title.name) } as CSSProperties}
+          onAnimationEnd={letterDone}
+        >
           {arriving ? <Letters name={title.name} /> : title.name}
         </h2>
       </div>
