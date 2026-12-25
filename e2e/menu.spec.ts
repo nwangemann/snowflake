@@ -46,3 +46,33 @@ test('closing the menu with a click leaves the menu button focused without a rin
   await expect(page.locator('dialog.menu')).toBeHidden();
   await expect(button).toBeFocused();
 });
+
+test('that the paper is not saved is said once the menu no longer lies over it', async ({
+  page,
+}) => {
+  // Longer than the page takes to be sure that nothing keeps the paper.
+  const sure = { timeout: 15_000 };
+  await page.addInitScript(`{
+    const refuse = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    IDBObjectStore.prototype.put = refuse;
+    Storage.prototype.setItem = refuse;
+  }`);
+  await page.goto('/?debug');
+  await page.waitForFunction('window.__snow?.stage && window.__snow.store.getState().ready');
+  await page.evaluate('window.__snow.store.getState().surprise()');
+  await page.waitForFunction('window.__snow.store.getState().history.doc.cuts.length > 0');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.waitForFunction('window.__snow.store.getState().notKept', undefined, sure);
+  const line = page.getByText('Your paper is not saved.');
+  // Nothing is put behind the menu, where it would count as said.
+  await expect(line).toHaveCount(0);
+  expect(await page.evaluate('window.__snow.store.getState().saveNews.seen')).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(line).toBeVisible();
+  await expect.poll(() => page.evaluate('window.__snow.store.getState().saveNews.seen')).toBe(true);
+  // Opening the menu again does not lose what is left of its time.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(line).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(line).toBeVisible();
+});

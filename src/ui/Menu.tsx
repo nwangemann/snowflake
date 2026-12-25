@@ -126,6 +126,7 @@ export function Menu({
   /** The press under way began beside the panel: only such a one closes it as it ends there. */
   const pressedOutside = useRef(false);
   const refreshShelf = useStore((s) => s.refreshShelf);
+  const setMenuOpen = useStore((s) => s.setMenuOpen);
   const saved = (useListed()?.length ?? 0) > 0;
   const [view, setView] = useState<'home' | 'shelf'>('home');
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
@@ -167,6 +168,7 @@ export function Menu({
     // Not as it closes: the view it closes on is still seen fading out.
     flushSync(() => setView('home'));
     dialog.current?.showModal();
+    setMenuOpen(true);
     dialog.current?.scrollTo(0, 0);
     // Opened again while it was still fading out, its size has not changed: said here.
     report();
@@ -209,6 +211,7 @@ export function Menu({
         // Where the browser did not hand the focus back (the button was pressed, not focused).
         onClose={() => {
           room(null);
+          setMenuOpen(dialog.current?.open ?? false);
           const active = document.activeElement;
           if (active === document.body || dialog.current?.contains(active))
             moveFocus(button.current);

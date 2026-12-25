@@ -356,6 +356,8 @@ export interface AppState {
   saveNews: SaveNews | null;
   /** True from the visitor being told that what they make is not kept until it is again. */
   notKept: boolean;
+  /** True while the menu lies over the page: what is said on the page behind it reaches nobody. */
+  menuOpen: boolean;
   /** The id of the flake last unfolded that storage would not take; null once it has. */
   refusedFlake: string | null;
   discarded: Discarded | null;
@@ -501,6 +503,7 @@ export interface AppState {
   /** The news about saving is on screen. */
   sawSaveNews: () => void;
   clearSaveNews: () => void;
+  setMenuOpen: (open: boolean) => void;
   /**
    * Replaces the document with a fresh sheet; work on the old one can be brought back. The order
    * and the starting shape are the old sheet's unless given. As for Unfold, what a tool still holds
@@ -671,6 +674,7 @@ export const useStore = create<AppState>()((set, get) => ({
   otherTab: false,
   saveNews: null,
   notKept: false,
+  menuOpen: false,
   refusedFlake: null,
   discarded: null,
   shapeChoice: null,
@@ -960,6 +964,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ saveNews: { ...saveNews, seen: true } });
   },
   clearSaveNews: () => set({ saveNews: null }),
+  setMenuOpen: (menuOpen) => set({ menuOpen }),
   undo: () => {
     if (get().mode !== 'cutting') return;
     if (undoBringsBack(get())) get().undoNew();
