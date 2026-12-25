@@ -40,13 +40,17 @@ async function bundle(): Promise<string> {
 test('every paper, name and link is the same here as in Node', async ({ page }) => {
   test.setTimeout(PROBE_TIMEOUT_MS);
   const docs = surpriseDocuments();
-  const [code, expected] = await Promise.all([bundle(), probe(docs)]);
+  const code = await bundle();
 
   await page.goto('about:blank');
   await page.addScriptTag({ content: code });
-  const got = await page.evaluate<Record<string, string>>(
-    `${GLOBAL}.probe(${JSON.stringify(docs)})`,
+  // The browser and Node work side by side. Node's part holds up everything else in this process,
+  // so it begins once the browser is at work.
+  await page.evaluate(
+    `void (window.probed = new Promise((done) => setTimeout(done)).then(() => ${GLOBAL}.probe(${JSON.stringify(docs)})))`,
   );
+  const expected = await probe(docs);
+  const got = await page.evaluate<Record<string, string>>('window.probed');
 
   // Enough was compared, and every link fixture still reads back as its own text.
   const keys = Object.keys(expected);

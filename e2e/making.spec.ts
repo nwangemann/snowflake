@@ -11,7 +11,6 @@ import {
   drag,
   drawn,
   historyOf,
-  inMode,
   line,
   NOT_DOUBLE_MS,
   openApp,
@@ -24,6 +23,7 @@ import {
   redoCount,
   toScreen,
   undo,
+  unfold,
   unitNow,
   whenOpen,
   whenPicked,
@@ -386,8 +386,8 @@ test('patches are painted, changed and cut as one', async ({ page }) => {
   await page.mouse.click(...(await pointOnScreen(page, [0.7, 0.33])));
   await expect.poll(async () => (await pathOf(holes)).length).toBeGreaterThan(10);
   expect(await cutCount(page)).toBe(2);
-  await button(page, 'Unfold').click();
-  await inMode(page, 'present');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await unfold(page);
   expect(await cutCount(page)).toBe(3);
   expect(errors).toEqual([]);
 });

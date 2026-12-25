@@ -12,10 +12,10 @@ import {
   DESKTOP,
   freshSheet,
   historyOf,
-  inMode,
   openApp,
   read,
   undo,
+  unfold,
 } from './app.ts';
 
 // Surprise, tapped until the sheet is ready: every tap cuts or shakes the button, every cut leaves a
@@ -34,8 +34,7 @@ const AWAY = 0.15;
 /** The same choices in every run: chance is what is tested, not what decides whether it passes. */
 const SEED = 20_261_225;
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(`{
+const SEEDED = `{
     let state = ${SEED};
     Math.random = () => {
       state = (state + 0x6d2b79f5) | 0;
@@ -56,8 +55,8 @@ test.beforeEach(async ({ page }) => {
       if (this.matches('button[aria-label="Surprise"]')) window.shakes.push(frames);
       return animate.call(this, frames, options);
     };
-  }`);
-});
+  }`;
+test.beforeEach(({ context }) => context.addInitScript(SEEDED));
 
 interface Seen {
   cuts: number;
@@ -123,40 +122,57 @@ function expectGuarded({ plan, papers, doc }: History, from = 0): void {
   }
 }
 
-for (const order of [6, 4, 5, 8, 12] as const satisfies readonly SymmetryOrder[])
-  test(`Surprise cuts a sheet of ${order} points until it is ready, and no further`, async ({
-    page,
-  }) => {
-    test.slow();
-    const errors = await openApp(page);
-    if (order !== 6) await freshSheet(page, order);
-    await untilReady(page);
-    const line = page.getByText(READY);
-    await expect(line).toBeVisible();
-    expect(await linesSaid(page)).toBe(1);
-    const history = await historyOf(page);
-    expect(history.doc.n).toBe(order);
-    expect(history.doc.cuts.length).toBeGreaterThan(0);
-    expectGuarded(history);
+/** Taps a sheet until it is ready, checks its cuts, taps on, and unfolds it. */
+async function useUp(page: Page, order: SymmetryOrder, waits: boolean): Promise<void> {
+  const errors = await openApp(page);
+  if (order !== 6) await freshSheet(page, order);
+  await untilReady(page);
+  const line = page.getByText(READY);
+  await expect(line).toBeVisible();
+  expect(await linesSaid(page)).toBe(1);
+  const history = await historyOf(page);
+  expect(history.doc.n).toBe(order);
+  expect(history.doc.cuts.length).toBeGreaterThan(0);
+  expectGuarded(history);
 
-    // The line goes after a while. More taps shake the button, cut nothing and do not say it again.
-    await expect(line).toHaveCount(0, { timeout: 15_000 });
-    const [ready, moved] = [await seen(page), (await shakes(page)).length];
-    for (let i = 0; i < 12; i++) await tap(page, i % 4 === 3);
-    expect(await seen(page)).toEqual({ ...ready, misses: ready.misses + 12 });
-    expect(await linesSaid(page)).toBe(1);
-    const later = (await shakes(page)).slice(moved);
-    expect(later).toHaveLength(12);
-    for (const frames of later)
-      expect(frames.some(({ transform }) => /translateX\(-?[1-9]/.test(transform ?? ''))).toBe(
-        true,
-      );
+  // The line goes after a while, the same on every sheet, so it is waited for on one. More taps
+  // shake the button, cut nothing and do not say it again.
+  if (waits) await expect(line).toHaveCount(0, { timeout: 15_000 });
+  const [ready, moved] = [await seen(page), (await shakes(page)).length];
+  for (let i = 0; i < 12; i++) await tap(page, i % 4 === 3);
+  expect(await seen(page)).toEqual({ ...ready, misses: ready.misses + 12 });
+  expect(await linesSaid(page)).toBe(1);
+  const later = (await shakes(page)).slice(moved);
+  expect(later).toHaveLength(12);
+  for (const frames of later)
+    expect(frames.some(({ transform }) => /translateX\(-?[1-9]/.test(transform ?? ''))).toBe(true);
 
-    await button(page, 'Unfold').click();
-    await inMode(page, 'present');
-    expect(await cutCount(page)).toBe(ready.cuts);
-    expect(errors).toEqual([]);
-  });
+  // How it opens is measured elsewhere: with less motion it opens sooner.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await unfold(page);
+  expect(await cutCount(page)).toBe(ready.cuts);
+  expect(errors).toEqual([]);
+}
+
+test('Surprise cuts a sheet of 6 points until it is ready, and no further', async ({ page }) => {
+  test.slow();
+  await useUp(page, 6, true);
+});
+
+test('Surprise does so at every other number of points', async ({ browser, baseURL }) => {
+  test.slow();
+  // Side by side, each sheet a visitor's of its own.
+  await Promise.all(
+    ([4, 5, 8, 12] as const).map((order) =>
+      test.step(`${order} points`, async () => {
+        const visitor = await browser.newContext({ baseURL: baseURL!, viewport: DESKTOP });
+        await visitor.addInitScript(SEEDED);
+        await useUp(await visitor.newPage(), order, false);
+        await visitor.close();
+      }),
+    ),
+  );
+});
 
 test('Surprise keeps away from cuts by hand, and a changed sheet is asked about again', async ({
   page,

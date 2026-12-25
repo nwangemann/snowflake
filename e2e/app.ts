@@ -72,6 +72,30 @@ export const button = (within: Page | Locator, name: string): Locator =>
 export const undo = (page: Page): Locator => button(page.locator('.history'), 'Undo');
 export const redo = (page: Page): Locator => button(page.locator('.history'), 'Redo');
 
+export const card = (page: Page): Locator => page.locator('.card');
+/** The message at the bottom of the cutting view. */
+export const toast = (page: Page): Locator => page.locator('.toast');
+
+/** Presses Unfold and waits for the flake to be open. How long that takes is the reveal's. */
+export async function unfold(page: Page): Promise<void> {
+  await button(page, 'Unfold').click();
+  await inMode(page, 'present');
+}
+
+/** From the next load on there is no share sheet, and what is copied is kept for `copied`. */
+export const withoutShareSheet = (page: Page): Promise<unknown> =>
+  page.addInitScript(`
+    delete Navigator.prototype.share;
+    delete Navigator.prototype.canShare;
+    window.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => void window.__copied.push(text) },
+    });
+  `);
+/** What has been copied since the page loaded. */
+export const copied = (page: Page): Promise<string[]> => page.evaluate('window.__copied');
+
 const look = (page: Page): Promise<{ frame: ViewFrame; view: View }> =>
   page.evaluate(
     `(({ stage }) => ({ frame: stage.getFrame(), view: stage.getView() }))(window.__snow)`,

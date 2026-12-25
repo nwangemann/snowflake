@@ -18,6 +18,7 @@ import {
   redoCount,
   stampAt,
   undo,
+  unfold,
   whenOpen,
   whenPicked,
   whenSaved,
@@ -207,8 +208,8 @@ test('Unfold keeps a set that is still pending, as one step', async ({ page }) =
   await openDecorate(page);
   await set(page, 'Frost').click();
   await expect.poll(() => holes(page)).not.toBe('');
-  await button(page, 'Unfold').click();
-  await inMode(page, 'present');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await unfold(page);
   expect(await cutCount(page)).toBe(5);
   await expect(page.locator('.card-step')).toHaveCount(5);
   await button(page.locator('.card'), 'Keep cutting').click();

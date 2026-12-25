@@ -12,6 +12,7 @@ import {
   PHONE,
   read,
   stampAt,
+  toast,
   undo,
   whenOpen,
 } from './app.ts';
@@ -19,12 +20,12 @@ import {
 // Another sheet from the menu: the number of points, the offer to have the paper before back, and
 // that paper found folded among the saved snowflakes when the offer was not taken.
 
-test.use({ viewport: PHONE });
+// With less motion a saved snowflake opens and folds back sooner; no motion is measured here.
+test.use({ viewport: PHONE, contextOptions: { reducedMotion: 'reduce' } });
 
 /** The offer stands for eight seconds. */
 const OFFER_MS = 8000;
 
-const toast = (page: Page) => page.locator('.toast');
 const openMenu = (page: Page) => button(page, 'Menu').click();
 /** A tile's name goes on after the number of points. */
 const points = (page: Page, n: number) =>
@@ -135,38 +136,42 @@ test('the menu starts a sheet of another number of points, and Undo brings the p
   expect(errors).toEqual([]);
 });
 
-for (const way of Object.keys(WAYS) as Way[])
-  test(`papers replaced one after another come back in turn by the ${way}`, async ({ page }) => {
-    test.slow();
-    const errors = await openApp(page);
-    const { work, flakes } = await layTable(page);
+test('papers replaced one after another come back in turn, by each way to undo', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = await openApp(page);
+  // Each chain ends with the table as it was laid, so the next one starts from it.
+  const { work, flakes } = await layTable(page);
+  for (const way of Object.keys(WAYS) as Way[])
     for (const { name, steps, back } of CHAINS) {
+      const what = `${name}, ${way}`;
       for (const step of steps) await take(page, step, flakes);
       for (const paper of back) {
-        await expect(toast(page), name).toHaveCount(1);
+        await expect(toast(page), what).toHaveCount(1);
         await WAYS[way](page);
         await expect
-          .poll(() => docOf(page), name)
+          .poll(() => docOf(page), what)
           .toEqual(paper === 'work' ? work : flakes[paper]!.doc);
       }
-      await expect(toast(page), name).toHaveCount(0, AT_ONCE);
-      await expect.poll(() => folded(page), name).toEqual([]);
+      await expect(toast(page), what).toHaveCount(0, AT_ONCE);
+      await expect.poll(() => folded(page), what).toEqual([]);
     }
-    expect(errors).toEqual([]);
-  });
+  expect(errors).toEqual([]);
+});
 
-for (const [at, { name, steps }] of CHAINS.entries())
-  test(`a paper replaced by ${name} is found folded after a reload`, async ({ page }) => {
-    test.slow();
-    const errors = await openApp(page);
-    const { work, flakes } = await layTable(page);
+test('a paper that was replaced is found folded after a reload', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await openApp(page);
+  const { work, flakes } = await layTable(page);
+  for (const [at, { name, steps }] of CHAINS.entries()) {
     for (const step of steps) await take(page, step, flakes);
     // The offer runs out by itself, or is cut short by the reload.
     if (at === 0) await expect(toast(page)).toHaveCount(0, { timeout: OFFER_MS + 5000 });
-    await expect.poll(() => folded(page)).toEqual([work]);
+    await expect.poll(() => folded(page), name).toEqual([work]);
     await page.reload();
     await whenOpen(page);
-    await expect.poll(() => folded(page)).toEqual([work]);
+    await expect.poll(() => folded(page), name).toEqual([work]);
 
     await openMenu(page);
     const entry = page.locator('.shelf-recent[data-folded]');
@@ -176,11 +181,12 @@ for (const [at, { name, steps }] of CHAINS.entries())
     );
     await expect(entry.locator('img')).toHaveJSProperty('naturalWidth', 256);
     await entry.click();
-    await expect.poll(() => docOf(page)).toEqual(work);
+    await expect.poll(() => docOf(page), name).toEqual(work);
     await inMode(page, 'cutting');
-    await expect.poll(() => folded(page)).toEqual([]);
-    expect(errors).toEqual([]);
-  });
+    await expect.poll(() => folded(page), name).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
 
 test('the first cut in the new paper ends the offer, and the one before stays saved', async ({
   page,
