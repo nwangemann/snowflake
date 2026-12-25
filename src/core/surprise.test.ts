@@ -233,7 +233,7 @@ function afterThree(n: (typeof OFFERED_ORDERS)[number]): number {
   return surpriseProgress(history.plan, currentPaper(history), history);
 }
 
-/** Twenty-four taps on every order and starting shape: seconds on a quiet machine, more on a busy one. */
+/** Runs of many taps over the orders: seconds on a quiet machine, more on a busy one. */
 const HEAVY_TIMEOUT_MS = 20_000;
 
 describe('chooseSurprise', () => {
@@ -351,49 +351,57 @@ describe('chooseSurprise', () => {
     }
   });
 
-  it('counts a hand stroke as the rim cut only when it takes some of the rim', () => {
-    // A snip across the center, fold to fold; a slit in from the rim, which heals; and a stroke
-    // whose tip only touches the rim. Each leaves the rim whole, so Surprise still cuts it. A V in
-    // the rim is the sheet's rim cut: no trim and no stamp on the rim follows it.
-    const strokes: Record<string, (plan: FoldPlan) => Vec2[]> = {
-      snip: (plan) => foldToFold(plan, 0.15),
-      slit: (plan) => [offRimAt(plan, 0.05), offRimAt(plan, -0.2)],
-      touch: (plan) => [
-        offRimAt(plan, 0.0003, 0.499),
-        offRimAt(plan, -0.1),
-        offRimAt(plan, 0.0003, 0.501),
-      ],
-      vee: (plan) => [offRimAt(plan, 0.03, 0.3), offRimAt(plan, -0.12), offRimAt(plan, 0.03, 0.7)],
-    };
-    for (const [name, points] of Object.entries(strokes)) {
-      let followed = 0;
-      for (const n of OFFERED_ORDERS) {
-        for (const seed of [11, 23, 37]) {
-          const random = seeded(seed * 1000 + n);
-          let history = newHistory(n);
-          const { plan } = history;
-          const hand: CutSource = {
-            tool: 'scissors',
-            closed: false,
-            points: points(plan),
-            keep: 0,
-          };
-          history = commit(history, hand);
-          const before = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
-          for (let tap = 0; tap < 6; tap++) {
-            const found = chooseSurprise(plan, currentPaper(history), random, history);
-            // An edge treatment is no cut that shapes the rim: a sheet may have one as well.
-            if (typeof found === 'string' || found.kind === 'edging') break;
-            history = commit(history, found.source);
+  it(
+    'counts a hand stroke as the rim cut only when it takes some of the rim',
+    () => {
+      // A snip across the center, fold to fold; a slit in from the rim, which heals; and a stroke
+      // whose tip only touches the rim. Each leaves the rim whole, so Surprise still cuts it. A V in
+      // the rim is the sheet's rim cut: no trim and no stamp on the rim follows it.
+      const strokes: Record<string, (plan: FoldPlan) => Vec2[]> = {
+        snip: (plan) => foldToFold(plan, 0.15),
+        slit: (plan) => [offRimAt(plan, 0.05), offRimAt(plan, -0.2)],
+        touch: (plan) => [
+          offRimAt(plan, 0.0003, 0.499),
+          offRimAt(plan, -0.1),
+          offRimAt(plan, 0.0003, 0.501),
+        ],
+        vee: (plan) => [
+          offRimAt(plan, 0.03, 0.3),
+          offRimAt(plan, -0.12),
+          offRimAt(plan, 0.03, 0.7),
+        ],
+      };
+      for (const [name, points] of Object.entries(strokes)) {
+        let followed = 0;
+        for (const n of OFFERED_ORDERS) {
+          for (const seed of [11, 23, 37]) {
+            const random = seeded(seed * 1000 + n);
+            let history = newHistory(n);
+            const { plan } = history;
+            const hand: CutSource = {
+              tool: 'scissors',
+              closed: false,
+              points: points(plan),
+              keep: 0,
+            };
+            history = commit(history, hand);
+            const before = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+            for (let tap = 0; tap < 6; tap++) {
+              const found = chooseSurprise(plan, currentPaper(history), random, history);
+              // An edge treatment is no cut that shapes the rim: a sheet may have one as well.
+              if (typeof found === 'string' || found.kind === 'edging') break;
+              history = commit(history, found.source);
+            }
+            const after = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
+            if (after < before * 0.99) followed++;
           }
-          const after = outlineOf(plan, 'plain', currentPaper(history)).rimKept;
-          if (after < before * 0.99) followed++;
         }
+        if (name === 'vee') expect(followed, name).toBe(0);
+        else expect(followed, name).toBeGreaterThan(OFFERED_ORDERS.length);
       }
-      if (name === 'vee') expect(followed, name).toBe(0);
-      else expect(followed, name).toBeGreaterThan(OFFERED_ORDERS.length);
-    }
-  });
+    },
+    HEAVY_TIMEOUT_MS,
+  );
 
   it('builds a trim on a pointed sheet without leaving its rim', () => {
     // A trim follows the rim by angle; on a narrow pointed sheet the angle once ran past the fold.
