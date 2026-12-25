@@ -3,7 +3,7 @@ import { DRAWING } from '../core/drawing.ts';
 import { currentPaper, type History } from '../core/history.ts';
 import { pickOf, type FlakeName } from '../core/naming.ts';
 import { traitsOf } from '../core/traits.ts';
-import { LABEL, SEAL, WEARS } from './constants.ts';
+import { LABEL, SEAL } from './constants.ts';
 import { emsOf } from './nameWidth.ts';
 import { outlineOf } from './outline.ts';
 
@@ -81,6 +81,7 @@ export function CardLabel({
     () => LABEL.lines[pickOf(doc, LABEL.lines.length)]!(title.name),
     [doc, title],
   );
+  const wears = LABEL.wears(traits);
   const letterDone = (event: AnimationEvent<HTMLElement>) => {
     if (event.target === event.currentTarget.lastElementChild) onArrived();
   };
@@ -102,10 +103,10 @@ export function CardLabel({
         <span className="card-dot"> · </span>
         <span className="card-date">{date}</span>
       </p>
-      <p className="card-facts" data-wears={traits.wears !== null}>
+      <p className="card-facts" data-wears={wears !== null}>
         {LABEL.facts(traits)}
         <span className="card-open"> · {LABEL.open(traits)}</span>
-        {traits.wears && <span className="card-wears"> · {WEARS[traits.wears]}</span>}
+        {wears !== null && <span className="card-wears"> · {wears}</span>}
       </p>
       <p className="card-line">{line}</p>
     </>

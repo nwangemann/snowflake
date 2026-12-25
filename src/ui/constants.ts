@@ -373,8 +373,8 @@ export const CARD = {
 export const LABEL = {
   lines: [
     () => 'No two alike. This one is yours.',
-    (name: string) => `Of every snowflake that could be cut, only this one is ${name}.`,
-    () => 'Nobody has made this one before. Nobody will again.',
+    (name: string) => `Of all the snowflakes there could be, this one is ${name}.`,
+    () => 'It began as a sheet of paper and a few folds.',
   ],
   count: (nth: number): string =>
     nth === 1 ? 'Your first snowflake' : `Your ${ordinal(nth)} snowflake`,
@@ -385,10 +385,15 @@ export const LABEL = {
     windows > 0
       ? counted(windows, 'window')
       : `${Math.min(99, Math.round(paperShare * 100))}% paper`,
+  /** What it wears: a decoration on its own by its name, several by how many there are. */
+  wears: ({ decorations, wears }: Traits): string | null => {
+    if (wears === null) return null;
+    return decorations === 1 ? WEARS[wears] : counted(decorations, 'decoration');
+  },
 } as const;
 
-/** What a flake wears, as the card's line of facts says it. */
-export const WEARS: Readonly<Record<DecorStyle, string>> = {
+/** A decoration on its own, as the card's line of facts says it. */
+const WEARS: Readonly<Record<DecorStyle, string>> = {
   beads: 'a beaded border',
   scallops: 'a scalloped edge',
   echo: 'an echoed border',

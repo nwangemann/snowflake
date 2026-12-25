@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The card says only what is true. A snowflake that wears two or more decorations says how many ("3 decorations") instead of naming only the last, and two of the three lines at the foot of the label are new: "Of all the snowflakes there could be, this one is Quiet Pine." and "It began as a sheet of paper and a few folds."
 - Frame the windows. On a sheet with windows, Decorate has a switch for borders, Rim, Windows, Both: a row of beads or an echo goes along the rim, round every window, or both, and the next border goes to the same place.
 - On a phone, Decorate's check and cross no longer cover the Depth slider while a message such as "Started a new one." shows.
 - Sets of decorations. Lace, Frost, Folk, Night and Garden lead the tiles of Decorate, and of Try a border on the card: one tap dresses the whole sheet in two or three decorations that belong together, one check keeps them, and one press of Undo takes them all off.

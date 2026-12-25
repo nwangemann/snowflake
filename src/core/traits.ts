@@ -23,7 +23,9 @@ export interface Traits {
   windows: number;
   /** The share of the uncut sheet that is still paper, 0 to 1. */
   paperShare: number;
-  /** The decoration it wears, the one made last if there are several; null when it wears none. */
+  /** How many decorations it wears; the parts of a set count one by one. */
+  decorations: number;
+  /** The style of the one made last; null when it wears none. */
   wears: DecorStyle | null;
 }
 
@@ -77,12 +79,13 @@ export function windowsOf(plan: FoldPlan, paper: Region): number {
 
 /** The facts of a flake; `paper` is the folded paper its document replays to. */
 export function traitsOf(doc: FlakeDocument, plan: FoldPlan, paper: Region): Traits {
-  const worn = doc.cuts.findLast((cut) => cut.tool === 'decor');
+  const worn = doc.cuts.filter((cut) => cut.tool === 'decor');
   return {
     points: doc.n,
     cuts: userCuts(doc),
     windows: windowsOf(plan, paper),
     paperShare: regionArea(paper) / regionArea(sheetRegion(plan)),
-    wears: worn?.tool === 'decor' ? worn.spec.style : null,
+    decorations: worn.length,
+    wears: worn.at(-1)?.spec.style ?? null,
   };
 }

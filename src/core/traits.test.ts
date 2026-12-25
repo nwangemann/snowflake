@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { DecorStyle } from './decor.ts';
+import { dress } from './decorSets.ts';
 import type { CutSource, FlakeDocument } from './document.ts';
 import { commit, currentPaper, newHistory, type History } from './history.ts';
 import type { StartingShape } from './shapes.ts';
@@ -16,6 +18,11 @@ const snip = (points: Vec2[], keep: 0 | 1 = 0): CutSource => ({
   points,
   keep,
 });
+const border = (style: DecorStyle, depth: number): CutSource => ({
+  tool: 'decor',
+  spec: { style, where: 'rim', amount: 0.5, depth },
+  keep: 0,
+});
 const made = (n: SymmetryOrder, cuts: CutSource[], shape: StartingShape = 'plain'): History =>
   cuts.reduce(commit, newHistory(n, shape));
 const facts = (h: History) => traitsOf(h.doc, h.plan, currentPaper(h));
@@ -27,6 +34,7 @@ describe('traits', () => {
       cuts: 0,
       windows: 0,
       paperShare: 1,
+      decorations: 0,
       wears: null,
     });
     const round = facts(made(8, [], 'round'));
@@ -71,6 +79,24 @@ describe('traits', () => {
     );
     const pairs = made(6, [along, hole(0.6, 0.18, 0.03)]);
     expect(facts(pairs).windows).toBe(12);
+  });
+
+  it('counts the decorations and names the last, a set by its parts', () => {
+    const plain = made(6, [hole(0.6, 0.15)]);
+    expect(facts(plain)).toMatchObject({ cuts: 1, decorations: 0, wears: null });
+    const one = commit(plain, border('beads', 0.04));
+    expect(facts(one)).toMatchObject({ cuts: 2, decorations: 1, wears: 'beads' });
+    // A cut made after it is no decoration, and does not hide it.
+    expect(facts(commit(one, hole(0.35, 0)))).toMatchObject({
+      cuts: 3,
+      decorations: 1,
+      wears: 'beads',
+    });
+    const two = commit(one, border('scallops', 0.032));
+    expect(facts(two)).toMatchObject({ cuts: 3, decorations: 2, wears: 'scallops' });
+    const lace = dress(plain, 'lace');
+    expect(lace.parts).toBe(3);
+    expect(facts(lace.history)).toMatchObject({ cuts: 4, decorations: 3, wears: 'graded' });
   });
 
   it('gives a replayed document the same facts', () => {
