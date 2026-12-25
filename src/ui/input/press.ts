@@ -13,7 +13,7 @@ export const PRESS_START = 'pressstart';
 export const PRESS_END = 'pressend';
 
 /** What takes the pressed look; the style sheet's "Control states" section covers the same. */
-const PRESSABLE = 'button, .card-more summary';
+const PRESSABLE = 'button, .card-more summary, .card-steps';
 
 const pressableAt = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element ? target.closest<HTMLElement>(PRESSABLE) : null;

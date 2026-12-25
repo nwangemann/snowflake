@@ -8,8 +8,9 @@
 // - While the flake is open, the paper on show is the dialled order if there is one, else the
 //   store's own: a change of it cross-fades from one open flake to the next, and nothing folds.
 //   Leaving the open flake with another order on show puts the store's paper back first.
-//   An earlier step of the flake (the card's row of dots) is shown the same way, from the papers
-//   the history holds, under its own shorter cross-fade, and so is a decoration being tried.
+//   A decoration being tried is shown the same way. An earlier step of the flake (the card's row of
+//   dots) comes from the papers the history holds, under its own shorter cross-fade, and only the
+//   paper changes: the flake keeps the turn it has, and the snow burst goes on.
 //   Keep it changes nothing on the stage: the paper it makes the work is the one on show.
 // - It shows or hides the open flake's twin as the store's flag changes, under a short
 //   cross-fade, and before a fold-back starts.
@@ -193,8 +194,11 @@ export function createConductor(deps: ConductorDeps): Conductor {
     const before = selectShownPaper(prev);
     // Leaving with a view on show: the stage holds a paper that is not the work's.
     const shown = paper !== before && (staying || before !== currentPaper(prev.history));
-    if (shown) {
-      const { fadeMs } = was !== now ? DIAL : state.tried !== prev.tried ? TRY : STEPS;
+    if (shown && was === now && state.tried === prev.tried) {
+      stage.crossfade(STEPS.fadeMs);
+      stage.setPaper(paper, now.plan);
+    } else if (shown) {
+      const { fadeMs } = was !== now ? DIAL : TRY;
       stage.showOpen(paper, now.plan, fadeMs);
       if (staying) stage.beginPresent();
     }

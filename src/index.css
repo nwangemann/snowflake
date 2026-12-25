@@ -114,13 +114,15 @@ body,
   border: 0;
 }
 
-/* Control states: one definition for every button, for the title of the card's group, and for the sliding
-   thumb of a two-position switch, which wears "on" for the half it is under. The numbers are
+/* Control states: one definition for every button, for the title of the card's group and its row of
+   dots, and for the sliding thumb of a two-position switch, which wears "on" for the half it is
+   under. The numbers are
    `controlStates` in src/design/tokens.ts, set as custom properties on .app.
    A class sets a control's own fill, border and shape; the states are laid over them as inset
    shadows, so they never move anything and a filled control brightens as a clear one does. */
 button,
 .card-more summary,
+.card-steps,
 .segmented-thumb {
   --veil: var(--veil-rest);
   --tint: 0%;
@@ -198,7 +200,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
 @media (hover: hover) {
   :where(:root:not([data-touch]))
-    :is(button, .card-more summary):hover:not([aria-disabled='true']) {
+    :is(button, .card-more summary, .card-steps):hover:not([aria-disabled='true']) {
     --veil: var(--veil-hover);
   }
 
@@ -209,7 +211,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 
 /* Pressed (`data-pressed`, set by src/ui/input/press.ts from `pointerdown`): there at once, for as
    long as it is held; the transition above brings it back. */
-:is(button, .card-more summary)[data-pressed]:not([aria-disabled='true']) {
+:is(button, .card-more summary, .card-steps)[data-pressed]:not([aria-disabled='true']) {
   --veil: var(--veil-pressed);
   transition-duration: 0s;
 }
@@ -223,7 +225,7 @@ button:is([aria-disabled='true'], [data-resting]) .icon * {
 /* Focus ring: 2 px amber with a 2 px night gap. The transparent outline keeps it visible in
    forced-colors mode. A container where a ring around the control would be cut off (a row or grid
    that scrolls, the top edge of a phone on its side) draws it inside instead. */
-:is(button, .card-more summary):focus-visible {
+:is(button, .card-more summary, .card-steps):focus-visible {
   --ring: var(--ring-drawn);
   outline: var(--ring-width) solid transparent;
   outline-offset: var(--ring-offset);
@@ -1335,12 +1337,6 @@ button[data-quiet]:focus-visible {
   -webkit-user-select: none;
 }
 
-.card-steps:focus-visible {
-  outline: var(--ring-width) solid transparent;
-  outline-offset: var(--ring-offset);
-  box-shadow: var(--ring-drawn);
-}
-
 .card-steps-caption {
   overflow: hidden;
   color: var(--ink-soft);
@@ -1868,7 +1864,7 @@ button[data-quiet]:focus-visible {
   /* The narrow panel: twenty-four dots still stand apart. */
   .card-steps {
     margin: -4px 0;
-    padding: 0 2px;
+    padding: 0 6px;
   }
 
   .card-step::before {

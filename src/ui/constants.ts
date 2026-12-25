@@ -470,19 +470,24 @@ export const DIAL = {
 
 /**
  * How it grew (S17.5): the card's row of dots, one slider over the visitor's own cuts. A touch, the
- * pointer over it or an arrow key shows the open flake as it was after that cut, under a
- * cross-fade of `fadeMs`; letting go shows it finished again. At most `maxDots` dots are drawn:
+ * mouse resting on it or an arrow key shows the open flake as it was after that cut, under a
+ * cross-fade of `fadeMs`; letting go shows it finished again. A mouse has rested once it has stayed
+ * within `restSlopPx` for `restMs`, so one on its way across the row changes nothing; from then on
+ * the steps follow it at once. At most `maxDots` dots are drawn:
  * with more cuts than that they stand for evenly spaced cuts, the first and the last always
  * among them, and the arrow keys still reach every cut. It shows from `fromCuts` cuts (a short
  * phone screen leaves it out: `index.css`).
  */
 export const STEPS = {
   fadeMs: 200,
+  restMs: 150,
+  restSlopPx: 4,
   maxDots: 24,
   fromCuts: 2,
   label: 'How it grew',
   /** The slider's value in words, and the row's caption while a step is on show. */
   after: (cut: number, cuts: number): string => `after cut ${cut} of ${cuts}`,
+  finished: (cuts: number): string => `finished, ${counted(cuts, 'cut')}`,
   caption: (cut: number, cuts: number): string => `After cut ${cut} of ${cuts}`,
 } as const;
 
