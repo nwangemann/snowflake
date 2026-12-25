@@ -2533,6 +2533,7 @@ button[data-quiet]:focus-visible {
   color: var(--ink);
   font-size: 0.9rem;
   text-align: center;
+  text-wrap: balance;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
