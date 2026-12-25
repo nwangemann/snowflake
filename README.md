@@ -42,7 +42,7 @@ On a touch screen, one finger uses the tool, two fingers move and zoom the paper
 | Space and drag                   | Move the paper                               |
 | `M`                              | Sound on or off                              |
 
-Everything but cutting freehand works from the keyboard. [Features](docs/features.md) describes it all in detail.
+You can make, unfold, save and share a snowflake with the keyboard alone. Cutting freehand, brushing a decoration onto one part of the paper, moving the paper, and turning or zooming the open snowflake need a mouse or a finger. [Features](docs/features.md) describes it all in detail.
 
 ## Privacy
 
