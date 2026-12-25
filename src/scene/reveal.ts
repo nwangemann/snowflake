@@ -814,12 +814,13 @@ export interface RevealFrameEvent {
   fade: number;
 }
 
-/** A frame of the fold-back, at `t` seconds from its start. */
+/** A frame of the fold-back, at `t` seconds from its start. `fade` is as for the reveal's frame. */
 export interface FoldBackFrameEvent {
   type: 'frame';
   timeline: 'foldBack';
   t: number;
   frame: FoldBackFrame;
+  fade: number;
 }
 
 /** A reveal cue, as the reveal passes it. */

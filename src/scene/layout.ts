@@ -247,9 +247,10 @@ export const REVEAL_TIMING = {
 /**
  * A reveal skipped by a tap, click or key jumps to its end under a cross-fade of `skipSeconds`.
  * With reduced motion the reveal is only a cross-fade of `reducedSeconds` from the wedge to the
- * flat, face-on flake: no camera travel, no turn, no burst.
+ * flat, face-on flake: no camera travel, no turn, no burst; and folding back is only a cross-fade
+ * of `foldBackSeconds` from the flake to the wedge.
  */
-export const REVEAL_FADE = { skipSeconds: 0.3, reducedSeconds: 0.6 } as const;
+export const REVEAL_FADE = { skipSeconds: 0.3, reducedSeconds: 0.6, foldBackSeconds: 0.3 } as const;
 
 /**
  * The snow burst at the reveal's `burst` cue: `count` small sprites (one draw call), each a

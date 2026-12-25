@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With reduced motion, Keep cutting is a short fade from the open snowflake to the folded paper, with nothing turning or folding.
 - Moving the mouse across the row of dots on the card no longer changes the snowflake; resting it on a dot shows that cut, and the snowflake keeps the turn you gave it.
 - When a paper or a snowflake is not being kept, because storage is full or the browser refuses it, the page says so while there is still time to save a picture, and says when saving works again.
 - When the page fails twice in a row, it offers Open a new sheet beside Reload: the paper that may be the cause is put aside on your device, not deleted, and the page opens without it.

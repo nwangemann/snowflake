@@ -192,7 +192,7 @@ export function createBackdropDriver(
       // The reveal's camera carries the paper from the cutting view's place to the open flake's
       // place with the first fold; folding back carries it home again.
       const frame = event.frame;
-      if (event.timeline === 'reveal' && event.fade > 0) fadeFrom(canvas, event.fade);
+      if (event.fade > 0) fadeFrom(canvas, event.fade);
       const centre = event.timeline === 'reveal' ? event.frame.centred : 1 - event.frame.home;
       set(frame.backdropBlend, frame.lampRadius, frame.yaw, centre);
     },

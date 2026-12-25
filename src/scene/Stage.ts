@@ -836,7 +836,8 @@ export class Stage {
    * Folds the flake back into the stack (Keep cutting): it turns face-on and comes down
    * while the folds close in reverse order, and the camera eases from the reveal's path
    * back to the cutting view. Resolves when the stack is folded and the view is home.
-   * Every frame is published to the `onReveal` listeners.
+   * Every frame is published to the `onReveal` listeners. With reduced motion it is only a
+   * cross-fade (REVEAL_FADE) from the flake to the folded wedge in the cutting view.
    */
   foldBack(): Promise<void> {
     const plan = this.plan;
@@ -869,9 +870,10 @@ export class Stage {
       timeline: 'foldBack',
       t: 0,
       frame: this.foldBackOut,
+      fade: 0,
     };
-    return this.animate('foldBack', duration, (t) => {
-      const at = Math.min(t, duration);
+    /** Puts the flake where it is `at` seconds in; at the end, folded and at the cutting view. */
+    const apply = (at: number): void => {
       const pose = foldBackFrame(plan, start, at, this.foldBackOut);
       this.flakeGroup.rotation.set(pose.pitch, pose.yaw, 0);
       this.turnPaper(pose.spin);
@@ -884,18 +886,32 @@ export class Stage {
       const camera = foldBackCamera(plan, path, pose, this.thetas, at);
       this.shift = 1 - pose.home;
       this.aim(camera.cx, camera.cy, camera.distance);
-      event.t = at;
-      if (t < duration) {
-        this.publish(event);
-        return false;
+      if (at >= duration) {
+        this.flakeGroup.rotation.set(0, 0, 0);
+        this.cameraMode = 'view';
+        this.turnPaper(frame.angle);
+        this.placeCamera();
+        this.notifyView();
       }
-      this.flakeGroup.rotation.set(0, 0, 0);
-      this.cameraMode = 'view';
-      this.turnPaper(frame.angle);
-      this.placeCamera();
-      this.notifyView();
+      event.t = at;
       this.publish(event);
-      return true;
+    };
+    if (this.reducedMotion()) {
+      const seconds = REVEAL_FADE.foldBackSeconds;
+      let jumped = false;
+      return this.animate('foldBack', seconds, (t) => {
+        if (!jumped) {
+          jumped = true;
+          this.crossfade(seconds * 1000);
+          event.fade = seconds * 1000;
+          apply(duration);
+        }
+        return t >= seconds;
+      });
+    }
+    return this.animate('foldBack', duration, (t) => {
+      apply(Math.min(t, duration));
+      return t >= duration;
     });
   }
 
