@@ -36,7 +36,7 @@ The budget (60 frames a second on a mid-range phone while cutting and through th
 ## Hooks and CI
 
 - Husky runs `npm run check` before each commit, and commitlint checks the message against Conventional Commits.
-- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests.
+- `.github/workflows/check.yml` runs the check and the browser tests on pushes and pull requests: the check, every browser test in Chromium, and `e2e/engines.spec.ts` in WebKit and Firefox (`E2E_ENGINES=webkit,firefox npm run test:e2e -- e2e/engines.spec.ts`), each as a job of its own.
 
 ## Docs
 
