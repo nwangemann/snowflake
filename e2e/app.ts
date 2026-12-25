@@ -77,6 +77,10 @@ const look = (page: Page): Promise<{ frame: ViewFrame; view: View }> =>
     `(({ stage }) => ({ frame: stage.getFrame(), view: stage.getView() }))(window.__snow)`,
   );
 
+/** Until the decorations picked for the sheet have joined the row of tiles, which moves the others. */
+export const whenPicked = (page: Page): Promise<void> =>
+  expect(page.locator('.decor-picks button').first()).toBeVisible();
+
 /** Where points of the paper are on the screen now. */
 export async function toScreen(page: Page, points: readonly Vec2[]): Promise<Vec2[]> {
   const { frame, view } = await look(page);

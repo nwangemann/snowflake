@@ -26,6 +26,7 @@ import {
   undo,
   unitNow,
   whenOpen,
+  whenPicked,
   whenSaved,
 } from './app.ts';
 
@@ -270,6 +271,7 @@ const right = (p: Vec2, by: number): Vec2 => [p[0] + by, p[1]];
 async function paintAPatch(page: Page): Promise<void> {
   await button(page.locator('.tools'), 'Decorate').click();
   await page.locator('.decor-options .segment', { hasText: 'Fills' }).click();
+  await whenPicked(page);
   await button(page, 'Paint a patch').click();
   await expect.poll(() => read(page, 's.tool')).toBe('pattern');
 }

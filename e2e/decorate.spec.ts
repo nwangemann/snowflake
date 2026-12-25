@@ -19,6 +19,7 @@ import {
   stampAt,
   undo,
   whenOpen,
+  whenPicked,
   whenSaved,
 } from './app.ts';
 
@@ -53,6 +54,7 @@ const holes = (page: Page) => pathOf(page.locator('svg.overlay g.decor path').fi
 async function openDecorate(page: Page): Promise<void> {
   await decorate(page).click();
   await expect(tiles(page).first()).toBeVisible();
+  await whenPicked(page);
 }
 async function shelf(page: Page, name: 'Edges' | 'Borders' | 'Fills'): Promise<void> {
   const choice = page.locator('.decor-options .segment', { hasText: name });
