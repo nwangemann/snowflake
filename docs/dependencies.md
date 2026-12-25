@@ -16,7 +16,7 @@
 | `@types/react-dom`                | React DOM types                                                                 |
 | `@types/three`                    | three.js types (`three` is held to the same minor version as its types)         |
 | `@vitejs/plugin-react`            | React support in Vite                                                           |
-| `acorn`                           | Reads the script of the fault page as ES5 in a unit test                        |
+| `acorn`                           | Reads built scripts in tests: the fault page's as ES5, the app's imports        |
 | `husky`                           | Runs the check and the commit-message rules as git hooks                        |
 | `oxlint`                          | Linter                                                                          |
 | `prettier`                        | Formatter                                                                       |

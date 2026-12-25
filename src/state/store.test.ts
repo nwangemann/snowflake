@@ -4,15 +4,23 @@ import { dress, isDressed } from '../core/decorSets.ts';
 import {
   changeBetween,
   commit,
+  currentPaper,
   hasWork,
   historyFromDocument,
   newHistory,
   redo,
   undo,
+  type History,
 } from '../core/history.ts';
 import { documentId } from '../core/naming.ts';
 import { startingShape, userCuts } from '../core/shapes.ts';
-import { selectRedoSteps, selectShownPaper, selectUndoSteps, useStore } from './store.ts';
+import {
+  selectNamed,
+  selectRedoSteps,
+  selectShownPaper,
+  selectUndoSteps,
+  useStore,
+} from './store.ts';
 
 const s = () => useStore.getState();
 const doc = () => s().history.doc;
@@ -444,5 +452,105 @@ describe('a set of decorations, put on with one press', () => {
     const now = s().history;
     s().commitTried(made);
     expect(s().history).toBe(now);
+  });
+});
+
+/** A sheet of three cuts, unfolded and open. */
+const open = (shape: 'plain' | 'round' | 'pointed' = 'plain'): History => {
+  s().setHistory(newHistory(6, shape));
+  for (const x of [0.2, 0.4, 0.6]) s().commitCut(snip(x));
+  s().setMode('present');
+  return s().history;
+};
+
+/** Shows the flake after its first cut, and makes sure that it does. */
+const lookBack = (): void => {
+  s().showStep(1);
+  expect(s().step).toBe(1);
+  expect(selectShownPaper(s())).not.toBe(currentPaper(selectNamed(s())));
+};
+
+describe('an earlier step of the open flake', () => {
+  beforeEach(() => {
+    useStore.setState(useStore.getInitialState(), true);
+    useStore.setState({ restored: true });
+  });
+
+  it.each([
+    ['plain', 0],
+    ['round', 1],
+    ['pointed', 1],
+  ] as const)("on a %s sheet counts from the visitor's own first cut", (shape, before) => {
+    const flake = open(shape);
+    expect(flake.doc.cuts).toHaveLength(before + 3);
+    for (const step of [1, 2]) {
+      s().showStep(step);
+      expect(s().step).toBe(step);
+      expect(selectShownPaper(s())).toBe(flake.papers[before + step]);
+    }
+    // There is no step before the first cut, and the last one is the finished flake.
+    s().showStep(0);
+    expect(selectShownPaper(s())).toBe(flake.papers[before + 1]);
+    s().showStep(3);
+    expect(s().step).toBeNull();
+    expect(selectShownPaper(s())).toBe(currentPaper(flake));
+  });
+
+  it.each<[string, () => unknown]>([
+    ['another order', () => s().showOrder(8)],
+    ['Keep cutting', () => s().keepCutting()],
+    ['a new sheet', () => s().startNew(8)],
+    ['New snowflake', () => s().newSnowflake()],
+  ])('is over with %s', async (_, leave) => {
+    open();
+    lookBack();
+    await leave();
+    expect(s().step).toBeNull();
+    expect(selectShownPaper(s())).toBe(currentPaper(selectNamed(s())));
+  });
+
+  it("is over with the flake's own order, and with Save this one on another", async () => {
+    const flake = open();
+    await s().showOrder(8);
+    const other = s().variant!;
+    expect(other.doc.n).toBe(8);
+    lookBack();
+    await s().showOrder(6);
+    expect(s().step).toBeNull();
+    expect(selectShownPaper(s())).toBe(currentPaper(flake));
+    await s().showOrder(8);
+    lookBack();
+    s().keepAsPaper();
+    expect(s().history).toBe(other);
+    expect(s().step).toBeNull();
+    expect(selectShownPaper(s())).toBe(currentPaper(other));
+  });
+
+  it.each<[string, () => unknown]>([
+    ['while cutting', () => s().setMode('cutting')],
+    ['while it unfolds', () => s().setMode('revealing')],
+    ['while it folds back', () => s().setMode('folding')],
+    ['on a shared flake', () => useStore.setState({ origin: 'shared', own: newHistory(6) })],
+    [
+      'on a saved flake',
+      async () => {
+        const flake = doc();
+        const id = documentId(flake);
+        useStore.setState({
+          mode: 'cutting',
+          shelf: [{ id, doc: flake, name: '', number: 0, createdAt: 0, thumb: null }],
+        });
+        await s().openFlake(id);
+        expect(s()).toMatchObject({ mode: 'present', origin: 'shelf' });
+      },
+    ],
+  ])('is not shown %s', async (_, go) => {
+    open();
+    await go();
+    const before = s();
+    s().showStep(1);
+    expect(s()).toBe(before);
+    expect(s().step).toBeNull();
+    expect(selectShownPaper(s())).toBe(currentPaper(s().history));
   });
 });
