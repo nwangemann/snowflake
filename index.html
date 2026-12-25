@@ -96,7 +96,7 @@
         var PASSING = { slow: true, lost: true };
         var kind = null;
         var started = false;
-        var unstyled = false;
+        var styled = false;
         var focused = null;
         var slow = setTimeout(function () {
           show('slow');
@@ -208,16 +208,16 @@
         document.addEventListener(
           'load',
           function (event) {
-            if (!started && isApp(event.target, 'script')) report('broken');
+            if (isApp(event.target, 'style')) styled = true;
+            else if (!started && isApp(event.target, 'script')) report('broken');
           },
           true
         );
         document.addEventListener(
           'error',
           function (event) {
-            if (isApp(event.target, 'style')) unstyled = true;
-            else if (started || !isApp(event.target, 'script')) return;
-            report('load');
+            if (isApp(event.target, 'style') || (!started && isApp(event.target, 'script')))
+              report('load');
           },
           true
         );
@@ -241,9 +241,11 @@
           started: function () {
             started = true;
           },
+          styled: function () {
+            return styled;
+          },
           opened: function () {
-            if (!unstyled) clear(true);
-            return !unstyled;
+            clear(true);
           },
           show: report,
           clear: function () {

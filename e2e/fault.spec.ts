@@ -7,6 +7,10 @@ const APP_SCRIPT = /\/assets\/index-[^/]+\.js$/;
 const SAVED = 'Your saved snowflakes are still here.';
 /** Longer than the stage waits for a lost context. */
 const LOST_WAIT_MS = 10_000;
+/** How long after the app's script a late style sheet fails. */
+const LATE_MS = 900;
+/** Longer than the app takes to be on the page once it is told to open. */
+const MOUNT_MS = 500;
 
 const fault = (page: Page) => page.locator('#fault');
 const reload = (page: Page) => page.getByRole('button', { name: 'Reload', exact: true });
@@ -81,14 +85,32 @@ test("files that something else adds and that fail are not the app's", async ({ 
   await expect(fault(page)).toBeHidden();
 });
 
-test('a style sheet that does not load', async ({ page }) => {
-  await page.route(/\/assets\/index-[^/]+\.css$/, (route) =>
-    route.fulfill({ status: 404, body: '' }),
-  );
-  await page.goto('/');
-  await expect(fault(page)).toContainText('Snowflake did not load all the way.');
-  await expect(page.locator('#root button')).toHaveCount(0);
-});
+for (const [what, fail] of [
+  ['is missing', (route: Route) => route.fulfill({ status: 404, body: '' })],
+  ['is cut off', (route: Route) => route.abort('connectionreset')],
+  [
+    'fails late',
+    async (route: Route) => {
+      await new Promise((late) => setTimeout(late, LATE_MS));
+      await route.fulfill({ status: 500, body: '' });
+    },
+  ],
+] as const)
+  test(`a style sheet that ${what}`, async ({ page }) => {
+    // Set for good if the app is ever put on the page, however briefly.
+    await page.addInitScript(`new MutationObserver(() => {
+      if (document.querySelector('#root > *')) window.mounted = true;
+    }).observe(document, { childList: true, subtree: true })`);
+    await page.route(/\/assets\/index-[^/]+\.css$/, fail);
+    // The app's script has run by the time the page has loaded.
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(fault(page)).toContainText('Snowflake did not load all the way.');
+    // React would mount the app a moment after it was told to.
+    await page.waitForTimeout(MOUNT_MS);
+    expect(await page.evaluate('window.mounted === true')).toBe(false);
+    await expect(page.locator('#root')).toBeEmpty();
+    await expect(fault(page)).toBeVisible();
+  });
 
 test('an error in the interface shows the page and keeps the last cut', async ({ page }) => {
   await openApp(page);

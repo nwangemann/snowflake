@@ -7,11 +7,10 @@ declare global {
     snowFault?: {
       /** The app's script has run: failures from here on are told by the app. */
       started: () => void;
-      /**
-       * The app is about to show: what was said while the page loaded is taken back. False when
-       * the app's style sheet did not load, and the app must not show.
-       */
-      opened: () => boolean;
+      /** The app's style sheet has loaded. */
+      styled: () => boolean;
+      /** The app is about to show: what was said while the page loaded is taken back. */
+      opened: () => void;
       /** Covers the page. Only `lost` can be taken back. */
       show: (what: Trouble | 'webgl') => void;
       clear: () => void;
@@ -20,14 +19,18 @@ declare global {
 }
 
 /**
- * Calls `open` once the app's style sheet is here. WebKit runs the script without it. If it does not
- * load, the fault page says so and the app does not open. The dev server has no such file.
+ * Calls `open` once the app's style sheet has loaded. WebKit runs the script without it. If it never
+ * loads, the fault page says so and the app does not open. The dev server has no such file.
  */
 export function whenStyled(open: () => void): void {
   const style = document.querySelector<HTMLLinkElement>('link[data-app="style"]');
-  // One that did not load has an empty sheet all the same.
-  if (style && !style.sheet) style.addEventListener('load', () => whenStyled(open), { once: true });
-  else if (window.snowFault?.opened() !== false) open();
+  // Its `sheet` does not tell: WebKit and Firefox give an empty one to a file that is about to fail.
+  if (style && window.snowFault?.styled() === false) {
+    style.addEventListener('load', () => whenStyled(open), { once: true });
+    return;
+  }
+  window.snowFault?.opened();
+  open();
 }
 
 /** What the stage says of itself. */
