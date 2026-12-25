@@ -1,4 +1,4 @@
-// Turning the open flake (S7.2) on the overlay: one pointer drags it round, two pinch it
+// Turning the open flake on the overlay: one pointer drags it round, two pinch it
 // nearer or further, the wheel zooms, and a double tap or double click sends it home.
 // Active only while `enabled()` says the flake is open and at rest for looking at.
 

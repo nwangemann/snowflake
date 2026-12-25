@@ -1,4 +1,4 @@
-// The geometry of a pending stamp's handles (S6.3): where the eight box handles and the rotate
+// The geometry of a pending stamp's handles: where the eight box handles and the rotate
 // handle sit, what a drag of each one does, and the soft snaps. Pure arithmetic in paper units, so
 // it is unit-tested apart from the DOM. Every result is clamped by the caller (`clampPlacement`).
 

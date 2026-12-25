@@ -1,4 +1,4 @@
-// The loupe (S5): while a finger drags a tool (a scissors stroke, a stamp or a patch being moved
+// The loupe: while a finger drags a tool (a scissors stroke, a stamp or a patch being moved
 // or shaped), a small round lens shows the area under the finger at twice the view's size, with
 // the line that would be cut, above the finger (below it near the top of the screen). Touch only:
 // a mouse or pen never shows it.

@@ -1,4 +1,4 @@
-// Stacking (S18.5): a second border goes inside the first by itself. A border asked at a depth
+// Stacking: a second border goes inside the first by itself. A border asked at a depth
 // where the sheet already wears one is moved in, to the first depth of its range at which its
 // row stands clear of every border already there.
 //

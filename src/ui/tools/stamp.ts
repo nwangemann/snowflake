@@ -1,4 +1,4 @@
-// The stamps (S6.3): place a stamp, shape it, move it, confirm or discard it. A stamp that is
+// The stamps: place a stamp, shape it, move it, confirm or discard it. A stamp that is
 // pending is drawn as the hole it would make, with eight box handles and a rotate handle at a
 // constant screen size; a two-finger pinch and twist scale and turn it, soft snaps show a dashed
 // guide, and the keys nudge, turn, resize and stretch it. Every edit goes through `clampPlacement`.

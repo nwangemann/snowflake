@@ -337,7 +337,7 @@ export const FOLD_BACK_FIT_MARGIN = 0.04;
 export const REVEAL_CAMERA_SMOOTHING = { samples: 256, spread: 4, laterSpread: 24 } as const;
 
 /**
- * The pieces a cut drops (S4.6). Each fallen piece starts in place on top of the stack and
+ * The pieces a cut drops. Each fallen piece starts in place on top of the stack and
  * moves for `duration` seconds: away from the wedge's centre at a speed in `speed` (paper
  * units per second), down the screen with `gravity` (units per second squared), spinning up
  * to `spin` radians per second about a random in-plane axis, opaque until the last

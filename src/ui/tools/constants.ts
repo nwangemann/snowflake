@@ -20,7 +20,7 @@ export const SCISSORS = {
   keepChip: { ms: 4000, text: 'Keep the other piece' },
 } as const;
 
-/** The stamps (S6.3): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+/** The stamps: sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const STAMPS = {
   /** The pending stamp: the hole it would make shows the night ground; the outline is amber. */
   hole: { opacity: 0.85 },
@@ -66,7 +66,7 @@ export const STAMP_NAMES: Partial<Record<StampId, string>> = {
   star6: 'Six-pointed star',
 };
 
-/** The patterns (S6.4): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+/** The patterns: sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const PATTERNS = {
   /** The holes the pattern would make show the night ground; each patch outline is dashed amber. */
   hole: { opacity: 0.85 },
@@ -94,7 +94,7 @@ export const PATTERNS = {
 /** A slider from none to all, in words. */
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
-/** Decorate (S18.5): sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
+/** Decorate: sizes in CSS pixels, times in milliseconds, opacities 0 to 1. */
 export const DECORATE = {
   /**
    * The holes a pending decoration would make show the night ground; `stale` while a slider is
@@ -234,7 +234,7 @@ export const setName = (set: DecorSetId): string => set.charAt(0).toUpperCase() 
 export const decorName = (style: DecorStyle): string =>
   DECOR_NAMES[style] ?? style.charAt(0).toUpperCase() + style.slice(1);
 
-/** The paper guides (S6.6): the dashed line for a fold the paper has let go of, and the first-visit labels. */
+/** The paper guides: the dashed line for a fold the paper has let go of, and the first-visit labels. */
 export const GUIDES = {
   /** The dashed fold line: `iceBlue` at this opacity. */
   fold: { width: 2, dash: '7 6', opacity: 0.6 },
@@ -249,7 +249,7 @@ export const GUIDES = {
 /** The chip's message for a flake that unfolds into `n` pieces. */
 export const piecesText = (n: number): string => `This will unfold into ${n} pieces.`;
 
-/** Surprise (S6.7): the line strokes on over `drawMs`, then the cut happens. */
+/** Surprise: the line strokes on over `drawMs`, then the cut happens. */
 export const SURPRISE_DRAW = { drawMs: 350, width: 2 } as const;
 
 /**
@@ -272,7 +272,7 @@ export const IDLE_CUE = {
 } as const;
 
 /**
- * The loupe (S5): while a finger drags a tool, a `diameter` px circle shows the area under the
+ * The loupe: while a finger drags a tool, a `diameter` px circle shows the area under the
  * finger at `scale` times the view, centred `offset` px above the finger, or below it when the
  * finger is within `flipWithin` px of the top. It stays `margin` px inside every edge: just
  * below `flipWithin` it comes a little nearer the finger rather than leave the top.

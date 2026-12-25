@@ -18,7 +18,7 @@ const ordinalRules = new Intl.PluralRules('en', { type: 'ordinal' });
 const ordinal = (n: number): string => `${n}${ORDINAL_ENDS[ordinalRules.select(n)] ?? 'th'}`;
 
 export const TOAST = {
-  /** "Start a new one" offers Undo for this long (S3.2). */
+  /** "Start a new one" offers Undo for this long. */
   undoNewMs: 8000,
   /** Deleting a flake from the shelf offers Undo for this long. */
   undoDeleteMs: 8000,
@@ -70,7 +70,7 @@ export const SHARED_CARD = {
 } as const;
 
 /**
- * Sharing a flake (S9.4, S3.3): the link's hash key, the words the share sheet sends with it, and
+ * Sharing a flake: the link's hash key, the words the share sheet sends with it, and
  * the short message after a tap, shown for `messageMs`.
  */
 export const SHARE = {
@@ -128,7 +128,7 @@ export const SHELF = {
   answerMs: 5000,
 } as const;
 
-/** Another sheet takes the place of the one on the table with a cross-fade of this many milliseconds (S6.8). */
+/** Another sheet takes the place of the one on the table with a cross-fade of this many milliseconds. */
 export const POINTS_FADE_MS = 400;
 
 /**
@@ -395,7 +395,7 @@ export const MENU_VARS = {
     (POINTS_TILE.pictureWide - POINTS_TILE.picture) / (MENU_PANEL.wide - MENU_PANEL.pictureFrom),
 } as CSSProperties;
 
-/** The card with the open flake (S7.3): how far, or how fast, a downward swipe must go to hide it. */
+/** The card with the open flake: how far, or how fast, a downward swipe must go to hide it. */
 export const CARD = {
   /** A drag on the card's top that travels this many pixels down hides it on release. */
   swipeClosePx: 64,
@@ -462,7 +462,7 @@ export const SEAL = { size: 28 } as const;
 export const OUTLINE = { decimals: 4 } as const;
 
 /**
- * The card's group of things to try and to keep (S17.4): its title, and the line under the name of
+ * The card's group of things to try and to keep: its title, and the line under the name of
  * each of its rows.
  */
 export const PLAY = {
@@ -473,11 +473,11 @@ export const PLAY = {
   drawing: 'The outline, for a cutter or a printer',
 } as const;
 
-/** The twin's switch in the card's group (S10.2). */
+/** The twin's switch in the card's group. */
 export const TWIN_LABEL = 'Twin';
 
 /**
- * The points dial in the card's group (S10.1): the open flake's cuts shown at each offered order, under a
+ * The points dial in the card's group: the open flake's cuts shown at each offered order, under a
  * cross-fade of `fadeMs`. Save this one puts the order on show on the shelf and makes it the
  * paper; `kept` is said once storage has answered.
  */
@@ -491,7 +491,7 @@ export const DIAL = {
 } as const;
 
 /**
- * How it grew (S17.5): the card's row of dots, one slider over the visitor's own cuts. A touch, the
+ * How it grew: the card's row of dots, one slider over the visitor's own cuts. A touch, the
  * mouse resting on it or an arrow key shows the open flake as it was after that cut, under a
  * cross-fade of `fadeMs`; letting go shows it finished again. A mouse has rested once it has stayed
  * within `restSlopPx` for `restMs`, so one on its way across the row changes nothing; from then on
@@ -514,7 +514,7 @@ export const STEPS = {
 } as const;
 
 /**
- * Try a border (S18.6), the first of the card's group: every decoration as a tile, shelf after
+ * Try a border, the first of the card's group: every decoration as a tile, shelf after
  * shelf. A press shows the open flake wearing it under a cross-fade of `fadeMs`; `keep` makes it a
  * cut of the paper.
  */
@@ -525,11 +525,11 @@ export const TRY = {
   shelves: ['borders', 'edges', 'fills'] as readonly DecorShelf[],
 } as const;
 
-/** Save drawing (S9.2): its row in the card's group. The file is named as a picture is, ending in .svg. */
+/** Save drawing: its row in the card's group. The file is named as a picture is, ending in .svg. */
 export const DRAWING_LABEL = 'Save drawing (SVG)';
 
 /**
- * The print template (S9.3), one drawing in millimetres: `page` fits inside 10 mm margins on both
+ * The print template, one drawing in millimetres: `page` fits inside 10 mm margins on both
  * A4 (190 × 277) and Letter (196 × 259). The sheet stands with an arm up under the title, and the
  * folded wedge lies at the foot at the same scale (its long edge along `wedge.bottom`), the notes
  * to its right. Folds are named by how many parts they make.
@@ -561,7 +561,7 @@ export const PRINT = {
 } as const;
 
 /**
- * Save picture (S9.1): the square picture and the phone wallpaper, in pixels; the file name's
+ * Save picture: the square picture and the phone wallpaper, in pixels; the file name's
  * start; the menu item for the wallpaper; and what the card says when no picture could be made.
  *
  * `label` is the snowflake's label in the lower left, `insetShare` of the shorter side in from
@@ -593,5 +593,5 @@ export const PICTURE = {
   revokeMs: 60_000,
 } as const;
 
-/** The arrival words (S8.4), shown under the paper until the first cut. */
+/** The arrival words, shown under the paper until the first cut. */
 export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';

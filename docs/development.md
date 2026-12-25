@@ -32,7 +32,7 @@ Requires Node 24 or newer and npm.
   - `e2e/fault.spec.ts` causes what can keep the page from running (no WebGL, no JavaScript, a script that is missing, unreadable or stops, an error in the interface or in every frame, a lost context) and checks what the page says.
   - `e2e/firstLoad.spec.ts` fails when the JavaScript the page loads before it can start is over its 350 kB gzipped, or when Surprise or the Decorate part is no longer a late chunk of its own: preloaded, imported at once, or moved into the first load. The line and the least size of each late chunk are at the top of the file.
   - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; and the icons and the tags of a pasted link are read back. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
-- `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), and the README holds no development detail.
+- `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), the README holds no development detail, and no comment in `src` carries a tag into a specification (`S` and a number): a comment says in words what it means.
 - `npm run format`: format everything with Prettier.
 
 ## Screenshots

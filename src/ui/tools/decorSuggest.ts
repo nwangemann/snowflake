@@ -1,4 +1,4 @@
-// "For this one" (S18.5): three decorations picked for the sheet as it is, leading the strip. A
+// "For this one": three decorations picked for the sheet as it is, leading the strip. A
 // rim still plain is offered a border, windows an echo, a calm middle a graded fill; a sheet
 // already full of cuts is offered the lightest styles first. A border's unit and the edge
 // treatment follow the sheet's palette (the stamps Surprise keeps to on it), so what is offered

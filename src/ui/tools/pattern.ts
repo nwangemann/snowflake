@@ -1,4 +1,4 @@
-// The patterns (S6.4): drop round or square patches on the paper and fill them with a lattice of
+// The patterns: drop round or square patches on the paper and fill them with a lattice of
 // holes. A tap drops a patch of the default size; a drag from empty paper sizes one from its
 // centre; a drag inside a patch moves it and a drag from its edge resizes it. Any number of
 // patches stay pending, drawn as the holes `patternRegion` would cut (recomputed at most once per

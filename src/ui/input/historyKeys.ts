@@ -1,4 +1,4 @@
-// The undo and redo keys (S5): ⌘/Ctrl+Z undoes, ⇧⌘Z and Ctrl+Y redo. They act only when no
+// The undo and redo keys: ⌘/Ctrl+Z undoes, ⇧⌘Z and Ctrl+Y redo. They act only when no
 // text field has focus and `enabled` allows (not while the flake is playing or open, nor under an
 // open panel). A held key goes on with the keyboard's own repeats until the action says to stop; it
 // then does nothing more until it is pressed again.

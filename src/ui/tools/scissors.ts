@@ -1,4 +1,4 @@
-// The scissors (S6.2): the tool behind one finger, mouse or pen while it is armed.
+// The scissors: the tool behind one finger, mouse or pen while it is armed.
 // While a stroke is down, once per animation frame, it fits the path (`strokeToCut`) and
 // runs the quick cut to see which pieces would fall; the overlay draws the raw line, the
 // fitted amber line and the shaded pieces. On release it runs the full cut: a change is

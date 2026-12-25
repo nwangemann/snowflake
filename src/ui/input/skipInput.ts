@@ -1,4 +1,4 @@
-// Skipping the reveal (S7.1): any press (pointer, mouse, touch or pen) or key while the reveal
+// Skipping the reveal: any press (pointer, mouse, touch or pen) or key while the reveal
 // plays jumps it to the Present state. The event that skips goes nowhere else, and neither does
 // the click, the repeats or the key-up that finish it, however long it is held, so a press cannot
 // fall through onto the card that the skip brings up. Modifier keys on their own (Shift, Control,

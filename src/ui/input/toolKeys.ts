@@ -1,4 +1,4 @@
-// The tool keys (S5): `S`, `T` and `P` pick a tool (`P` is Decorate, and leads back to its tiles
+// The tool keys: `S`, `T` and `P` pick a tool (`P` is Decorate, and leads back to its tiles
 // from the patterns), `E` flips Smooth and Exact, `R` is Surprise, `U` unfolds. They act only when
 // no text field has focus, no modifier is held and `enabled` allows (not while the flake plays, or
 // a menu is open).

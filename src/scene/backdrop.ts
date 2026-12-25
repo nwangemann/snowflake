@@ -72,7 +72,7 @@ export interface FlakeCopies {
 }
 
 /**
- * The window's numbers (S8.2): how many lights and flakes, their ranges, the seed that places
+ * The window's numbers: how many lights and flakes, their ranges, the seed that places
  * them, the radius of the clear disc around the paper as a share of the shorter side (it holds
  * the whole fitted flake), the width over which snow fades in beyond it, the parallax shift
  * per unit of sine yaw as a share of the shorter side, and the snow's frame rate.

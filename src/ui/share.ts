@@ -1,4 +1,4 @@
-// Sharing a flake as a link (S9.4). The link is the app's own address (the page's origin and
+// Sharing a flake as a link. The link is the app's own address (the page's origin and
 // the base it was built for) with the document after `#f=`, as `core/codec.ts` writes it, so it
 // opens wherever the app is served. Web Share sends it where the platform has it; otherwise it
 // goes to the clipboard.

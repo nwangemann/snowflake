@@ -1,4 +1,4 @@
-// Save picture (S9.1): the open flake, drawn face-on by the stage, over a freshly painted window
+// Save picture: the open flake, drawn face-on by the stage, over a freshly painted window
 // backdrop at the picture's size, with the flake's label in the lower left (its name in the
 // display serif and its catalog line in small capitals, as on the card), and with its twin behind
 // it when the twin is on show. The PNG goes to the share sheet as a file where the platform can
@@ -221,7 +221,7 @@ export async function savePicture(
   return deliverPicture(blob, flakeFileName(name, 'png'), name);
 }
 
-/** Save drawing (S9.2): downloads the open flake's outline, an arm straight up, as an SVG file. */
+/** Save drawing: downloads the open flake's outline, an arm straight up, as an SVG file. */
 export function saveDrawing(plan: FoldPlan, paper: Region, name: string): void {
   const svg = flakeSvg(plan, paper, OPEN_SPIN, print.ground);
   downloadFile(new Blob([svg], { type: 'image/svg+xml' }), flakeFileName(name, 'svg'));

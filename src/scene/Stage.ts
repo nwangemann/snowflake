@@ -983,7 +983,7 @@ export class Stage {
   /**
    * Starts the Present state: the open flake begins its slow idle turn (none under reduced
    * motion, nor while the page is hidden) and can be turned, zoomed and left to ease back into
-   * it (S7.2). Call it when the reveal has ended. Any later reveal, fold-back or `setPaper`
+   * it. Call it when the reveal has ended. Any later reveal, fold-back or `setPaper`
    * for a new order ends it.
    */
   beginPresent(): void {

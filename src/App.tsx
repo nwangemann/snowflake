@@ -174,6 +174,8 @@ export function App() {
     if (fixture === null) {
       // The working document is restored and then saved; the conductor shows it on the stage.
       stopSave = connectAutosave();
+      // The shelf hears of a change before the conductor, made further down, shows it on the stage: it
+      // may still have to draw the flake that is on show.
       stopShelf = connectShelf(snapshot);
       exposeDebug('stage', view);
     } else {
@@ -360,6 +362,7 @@ export function App() {
         paper: () => currentPaper(store().history),
         focus: () => lens?.focus() ?? null,
       });
+      // After `connectShelf`: what listens to the store first hears first.
       const conductor = createConductor({
         stage: view,
         follow: fixture === null,

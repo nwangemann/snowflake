@@ -1,4 +1,4 @@
-// Decorate (S18.5): one tap on a style's tile shows that decoration on the whole sheet, drawn as
+// Decorate: one tap on a style's tile shows that decoration on the whole sheet, drawn as
 // the holes it would cut, with a check and a cross under the paper. The check, Enter, another
 // tool or Unfold keep it as one cut; the cross or Esc drop it. The style stays armed either way.
 //

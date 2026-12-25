@@ -1,4 +1,4 @@
-// One pointer handler for the overlay (S5): the active tool gets one finger, mouse or
+// One pointer handler for the overlay: the active tool gets one finger, mouse or
 // pen as a tap or a stroke; two fingers pinch and pan the view; the wheel zooms at the
 // cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper (at the home
 // view, where there is nothing to fit, the second tap goes to the tool).

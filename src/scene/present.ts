@@ -1,4 +1,4 @@
-// The open flake's pose while it is being looked at (S7.2): left alone it makes a slow idle
+// The open flake's pose while it is being looked at: left alone it makes a slow idle
 // turn about face-on (yaw and pitch on two long sine periods, faded in from rest); a drag turns
 // it, a release lets it coast with exponential damping, and after a while untouched it eases
 // back into the idle turn. Without the idle turn (reduced motion) it eases back to face-on and
