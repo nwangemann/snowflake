@@ -14,6 +14,8 @@ export const INPUT = {
   /** A two- or three-finger tap: every finger down and up within this time, each moving less than this. */
   multiTapMs: 250,
   multiTapTravel: 10,
+  /** While a finger is on one of these (the check and the cross), a finger on the paper does nothing. */
+  holds: '.stamp-action',
   /** Pixels a wheel "line" is worth. */
   wheelLinePx: 16,
   /**

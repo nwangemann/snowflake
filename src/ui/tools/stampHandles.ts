@@ -41,11 +41,14 @@ export const axesOf = (rotation: number): { u: Vec2; v: Vec2 } => {
   return { u: [c, s], v: [-s, c] };
 };
 
-/** Where a handle sits, in paper units; `stalk` is the rotate handle's reach beyond the top. */
-export function handlePoint(p: StampPlacement, id: HandleId, stalk: number): Vec2 {
+/**
+ * Where a handle sits, in paper units; `stalk` is the rotate handle's reach beyond the top, `least`
+ * the smallest box the handles stand on, about the stamp's middle.
+ */
+export function handlePoint(p: StampPlacement, id: HandleId, stalk: number, least: number): Vec2 {
   const { u, v } = axesOf(p.rotation);
-  const hw = (p.size * p.stretch) / 2;
-  const hh = p.size / 2;
+  const hw = Math.max(p.size * p.stretch, least) / 2;
+  const hh = Math.max(p.size, least) / 2;
   const [a, b] = id === 'rotate' ? [0, 1] : SIDES[id];
   const up = id === 'rotate' ? hh + stalk : b * hh;
   const side = a * hw;
@@ -68,7 +71,8 @@ const wrap = (a: number): number => {
  * What dragging a box handle does, from the stamp as it was at the press (`start`), the pointer's
  * paper position at the press (`from`) and now (`to`). A corner resizes about the centre; a
  * left or right side changes the stretch; a top or bottom side changes the size and keeps the width.
- * The distance the pointer was from the handle's own point is kept, so the handle does not jump.
+ * The distance the pointer was from the stamp's own corner or side is kept, so nothing jumps, and a
+ * small stamp, whose handles stand off it, follows the pointer as a large one does.
  */
 export function dragBox(
   start: StampPlacement,
@@ -80,7 +84,8 @@ export function dragBox(
   if (a !== 0 && b !== 0) {
     const r0 = Math.hypot(from[0] - start.x, from[1] - start.y);
     const r1 = Math.hypot(to[0] - start.x, to[1] - start.y);
-    return { ...start, size: start.size * (r1 / Math.max(r0, TINY)) };
+    const corner = (start.size * Math.hypot(1, start.stretch)) / 2;
+    return { ...start, size: start.size * (Math.max(corner + r1 - r0, TINY) / corner) };
   }
   const q0 = local(start, from);
   const q1 = local(start, to);
@@ -149,16 +154,4 @@ export function snapCentre(
     centre: [raw[0] + Math.sin(angle) * found.d * unit, raw[1] - Math.cos(angle) * found.d * unit],
     line: found.line,
   };
-}
-
-/** The hit size of each handle: up to 44 px, less where handles sit closer together than that. */
-export function hitSizes(screen: readonly Vec2[]): number[] {
-  const { hit, minHit } = STAMPS.handle;
-  return screen.map((p, i) => {
-    let nearest = Infinity;
-    screen.forEach((q, j) => {
-      if (j !== i) nearest = Math.min(nearest, Math.hypot(p[0] - q[0], p[1] - q[1]));
-    });
-    return Math.min(hit, Math.max(minHit, nearest));
-  });
 }

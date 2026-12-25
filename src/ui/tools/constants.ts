@@ -39,8 +39,13 @@ export const STAMPS = {
   reach: 1.5,
   /** `[` and `]` turn a pending stamp by this many degrees. */
   rotateKeyDeg: 5,
-  /** The handles: a disc of this diameter, a hit area of up to `hit`, a stalk to the rotate handle. */
-  handle: { disc: 14, hit: 44, minHit: 20, stalk: 28 },
+  /**
+   * The handles: a disc of this diameter in a square hit area of `hit`. They stand on the stamp's box,
+   * or on one of `box` about its middle where the stamp is smaller, so no two hit areas share their
+   * place. The rotate handle is on a `stalk`; its hit area begins `reach` further out than its disc's
+   * middle would have it, clear of the top handle's.
+   */
+  handle: { disc: 14, hit: 44, box: 88, stalk: 28, reach: 16 },
   /** Soft snaps: rotation to multiples of `rotateStepDeg` within `rotateWithinDeg`, the centre to a
    * fold edge or the bisector within `linePx`; a snap lets go once the pointer is `releasePx` further. */
   snap: { rotateStepDeg: 15, rotateWithinDeg: 4, linePx: 8, releasePx: 6 },

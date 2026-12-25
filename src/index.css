@@ -2141,8 +2141,9 @@ button[data-quiet]:focus-visible {
   pointer-events: auto;
 }
 
-/* The handles of a pending stamp: a 14 px disc inside a hit area of up to 44 px, placed by the
-   stamp tool. They take the pointer, which the controls layer would otherwise let through. */
+/* The handles of a pending stamp: a 14 px disc inside a 44 px hit area, placed by the stamp tool
+   (`--disc-at` is how far the disc stands off its middle). They take the pointer, which the controls
+   layer would otherwise let through. */
 .stamp-handles[hidden] {
   display: none;
 }
@@ -2201,6 +2202,7 @@ button[data-quiet]:focus-visible {
 /* The pattern options: swatches, patch shape, angle knob and density, in one row that scrolls
    sideways where it does not fit. Its controls take the pointer from the layer under them. */
 .pattern-options {
+  translate: var(--disc-at, 0 0);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2226,7 +2228,9 @@ button[data-quiet]:focus-visible {
   border-radius: 999px;
   background: transparent;
   color: var(--amber);
+/* A pinch that starts on them does not zoom the page. */
   cursor: grab;
+  touch-action: none;
   touch-action: none;
 }
 

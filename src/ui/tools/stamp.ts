@@ -27,7 +27,6 @@ import {
   dragRotate,
   HANDLE_IDS,
   handlePoint,
-  hitSizes,
   snapCentre,
   snapLines,
   snapRotation,
@@ -117,10 +116,14 @@ export function createStamp(deps: StampDeps): Stamp {
     const el = document.createElement('div');
     el.className = 'stamp-handle';
     el.dataset.handle = id;
+    el.style.width = `${STAMPS.handle.hit}px`;
+    el.style.height = `${STAMPS.handle.hit}px`;
     el.addEventListener('pointerdown', (event) => beginHandle(id, event));
     handleLayer.append(el);
     handleEls.set(id, el);
   }
+  // Its hit area is further out than its disc.
+  handleEls.get('rotate')!.style.setProperty('--disc-at', `0 ${STAMPS.handle.reach}px`);
   handleLayer.hidden = true;
   host.append(handleLayer, actions);
 
@@ -219,32 +222,32 @@ export function createStamp(deps: StampDeps): Stamp {
     overlay.set({ outline, hole: holeOf(pending), guides: guidesOf(pending) });
     const screen = outline.map((p) => paperToScreen(frame, view, p));
     const unit = unitPerPixel(frame, view);
-    const handles = HANDLE_IDS.map((id) =>
-      paperToScreen(frame, view, handlePoint(pending!, id, STAMPS.handle.stalk * unit)),
-    );
-    const hits = hitSizes(handles);
+    const { hit, box, stalk, reach } = STAMPS.handle;
+    const at = (id: HandleId, beyond: number): Vec2 =>
+      paperToScreen(frame, view, handlePoint(pending!, id, beyond * unit, box * unit));
+    /** The middles of the hit areas, which lie square to the stamp, as it is turned. */
+    const handles = HANDLE_IDS.map((id) => at(id, stalk + reach));
+    const [west, east] = [at('w', 0), at('e', 0)];
+    const turn = Math.atan2(east[1] - west[1], east[0] - west[0]);
     handleLayer.hidden = false;
     HANDLE_IDS.forEach((id, i) => {
       const el = handleEls.get(id)!;
       const [x, y] = handles[i]!;
-      const hit = hits[i]!;
-      el.style.width = `${hit}px`;
-      el.style.height = `${hit}px`;
-      el.style.transform = `translate(${num(x - hit / 2)}px, ${num(y - hit / 2)}px)`;
+      el.style.transform = `translate(${num(x - hit / 2)}px, ${num(y - hit / 2)}px) rotate(${turn}rad)`;
     });
     // The buttons keep clear of the outline and the handles' hit areas.
     const xs = [...screen.map((p) => p[0]), ...handles.map((p) => p[0])];
     const ys = [...screen.map((p) => p[1]), ...handles.map((p) => p[1])];
-    const reach = Math.max(...hits) / 2;
-    const at = actionsAt(frame, {
-      left: Math.min(...xs) - reach,
-      top: Math.min(...ys) - reach,
-      right: Math.max(...xs) + reach,
-      bottom: Math.max(...ys) + reach,
+    const half = (hit / 2) * (Math.abs(Math.cos(turn)) + Math.abs(Math.sin(turn)));
+    const spot = actionsAt(frame, {
+      left: Math.min(...xs) - half,
+      top: Math.min(...ys) - half,
+      right: Math.max(...xs) + half,
+      bottom: Math.max(...ys) + half,
     });
     actions.hidden = false;
-    actions.style.left = `${at.left}px`;
-    actions.style.top = `${at.top}px`;
+    actions.style.left = `${spot.left}px`;
+    actions.style.top = `${spot.top}px`;
   };
 
   const clear = (): void => {

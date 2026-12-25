@@ -2,6 +2,7 @@
 // pen as a tap or a stroke; two fingers pinch and pan the view; the wheel zooms at the
 // cursor; Space-drag and middle-drag pan; a double tap or `0` fits the paper (at the home
 // view, where there is nothing to fit, the second tap goes to the tool).
+// A finger that lands while another is on the check or the cross of what is pending does nothing.
 // The tool armed when the first pointer lands keeps the whole gesture, until every pointer
 // has lifted or the gesture is abandoned (the tool was left or cancelled).
 // It reads and writes the view through `ViewPort`, so it knows nothing of three.js.
@@ -120,6 +121,19 @@ export function attachInput(
   let spaceDown = false;
   let lastTap: { x: number; y: number; t: number } | null = null;
   let candidate: Candidate | null = null;
+  /** The fingers on the check or the cross of what is pending, which lie over the overlay. */
+  const holding = new Set<number>();
+
+  const onHold = (event: PointerEvent): void => {
+    if (event.pointerType !== 'touch') return;
+    // The first finger to land is the only one there is.
+    if (event.isPrimary) holding.clear();
+    if (event.target instanceof Element && event.target.closest(INPUT.holds))
+      holding.add(event.pointerId);
+  };
+  const onLetGo = (event: PointerEvent): void => {
+    holding.delete(event.pointerId);
+  };
 
   const local = (event: { clientX: number; clientY: number; timeStamp: number }): ScreenPoint => {
     const rect = el.getBoundingClientRect();
@@ -149,6 +163,7 @@ export function attachInput(
     if (!port.enabled()) return;
     const p = local(event);
     const touchLike = event.pointerType === 'touch';
+    if (touchLike && holding.size > 0) return;
     if (gesture.kind === 'pinch') {
       // A third finger that lands in time makes a three-finger tap; later ones are ignored.
       if (
@@ -321,6 +336,10 @@ export function attachInput(
   el.addEventListener('pointercancel', onCancel as EventListener);
   el.addEventListener('wheel', onWheel as EventListener, { passive: false });
   el.addEventListener('contextmenu', onContext);
+  // Before the overlay hears of the press.
+  window.addEventListener('pointerdown', onHold, { capture: true });
+  window.addEventListener('pointerup', onLetGo, { capture: true });
+  window.addEventListener('pointercancel', onLetGo, { capture: true });
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   const dispose = (): void => {
@@ -330,6 +349,9 @@ export function attachInput(
     el.removeEventListener('pointercancel', onCancel as EventListener);
     el.removeEventListener('wheel', onWheel as EventListener);
     el.removeEventListener('contextmenu', onContext);
+    window.removeEventListener('pointerdown', onHold, { capture: true });
+    window.removeEventListener('pointerup', onLetGo, { capture: true });
+    window.removeEventListener('pointercancel', onLetGo, { capture: true });
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
   };

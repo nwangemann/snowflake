@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Every control takes a finger over at least 44 px: the sliders, Just here, the card's handle and its sound switch were smaller. The handles of a small stamp stand clear of it, so its shape shows and each can be hit.
+- A pinch that starts on the check or the cross no longer zooms the page, and a second finger beside them no longer moves the stamp or the paper.
+- On a wide screen the open snowflake's card stands at the top right and grows downward, so Play with it stays under the pointer as it opens. On a small phone, or with large words, everything on the card can be reached.
+- A print template saved as a PDF is named after its snowflake.
+- In the view of all saved snowflakes, Back stands over them, one Tab away from the first.
 - The tiles of Decorate stay where they are as it opens, so a quick press lands on the tile it was aimed at.
 - `Enter` after a click on Sound cuts what waits, as after a click on any other button.
 - The whole way from a blank sheet to a saved snowflake works with the keyboard alone, patches included, and `Tab` follows the order on the screen. `Enter` on a button presses that button, also while a stamp or a decoration waits; on an option just chosen, or after a click, it cuts what waits.
