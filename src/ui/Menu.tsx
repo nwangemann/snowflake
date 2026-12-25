@@ -18,7 +18,7 @@ import { SoundToggle } from './SoundToggle.tsx';
 import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
 import { useListed } from './listed.ts';
 import { playFan } from './fan.ts';
-import { CloseIcon, MenuIcon } from './icons.tsx';
+import { BackIcon, CloseIcon, MenuIcon } from './icons.tsx';
 import { arrowFocus } from './input/arrowFocus.ts';
 import { focusQuietly } from './input/quietFocus.ts';
 import { liftPicture } from './landing.ts';
@@ -229,16 +229,18 @@ export function Menu({
         </button>
         {view === 'shelf' ? (
           <section aria-labelledby="menu-shelf" className="menu-shelf">
+            {/* First, so that Tab need not pass every snowflake to reach it. */}
+            <button
+              type="button"
+              className="control menu-back"
+              onClick={() => show('home', '.menu-see-all')}
+            >
+              <BackIcon />
+              Back
+            </button>
             <ShelfTitle id="menu-shelf" />
             {saved && <p className="menu-line">{SHELF.where}</p>}
             <ShelfGrid />
-            <button
-              type="button"
-              className="control menu-item"
-              onClick={() => show('home', '.menu-see-all')}
-            >
-              Back
-            </button>
           </section>
         ) : (
           <>

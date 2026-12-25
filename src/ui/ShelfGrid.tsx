@@ -95,7 +95,7 @@ const entriesOf = (view: Element | null): HTMLElement[] => [
 /** Focuses the entry at `at` in the view of them all: failing that the last one, or the way back. */
 function focusEntry(view: Element | null, at: number): void {
   const entries = entriesOf(view);
-  const next = entries[at] ?? entries.at(-1) ?? view?.querySelector('.menu-item');
+  const next = entries[at] ?? entries.at(-1) ?? view?.querySelector('.menu-back');
   if (next instanceof HTMLElement) next.focus();
 }
 

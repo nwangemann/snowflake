@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { cutLinesPath, foldLines, placing, regionPath, type Place } from '../core/drawing.ts';
 import { currentPaper, type History } from '../core/history.ts';
@@ -13,6 +13,28 @@ const line = (place: Place, from: Vec2, to: Vec2) => {
   const [x2, y2] = place(to);
   return { x1, y1, x2, y2 };
 };
+
+/** While the page is printed its title is `name`: a browser names the PDF it saves after the title. */
+function usePrintTitle(name: string): void {
+  useEffect(() => {
+    let title: string | null = null;
+    const before = () => {
+      title ??= document.title;
+      document.title = name;
+    };
+    const after = () => {
+      if (title !== null) document.title = title;
+      title = null;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+      after();
+    };
+  }, [name]);
+}
 
 /**
  * The page the browser prints while the open flake is on show, in place of the screen: the sheet
@@ -29,6 +51,7 @@ export const PrintTemplate = memo(function PrintTemplate({
   name: string;
   label: string;
 }) {
+  usePrintTitle(name);
   const { page, text, stroke, sheet, wedge, notes, decimals } = PRINT;
   const { plan } = history;
   const paper = currentPaper(history);

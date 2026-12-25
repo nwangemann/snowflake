@@ -14,6 +14,7 @@ Requires Node 24 or newer and npm.
   - With one worker, as in CI, on an Apple silicon Mac: `npm run test:e2e` takes 5.4 minutes, the `@every-engine` tests in WebKit and Firefox together 3.6, the `@papers` tests in all three engines 4.2, and `npm run test:e2e:all` 13 in all. Without `--workers=1` Playwright runs several tests at once and is quicker. Each is meant to stay near five minutes, so a slow new test goes to the shorter part or makes room for itself.
   - `E2E_PORT` serves the build on another port than 4200 (`E2E_PORT=4201 npm run test:e2e`), so that two checkouts can be tested at once.
   - `e2e/menu.spec.ts` checks where the focus goes as the menu opens and closes, and that it wears its ring only after a key. It matters most in WebKit, which does not focus a clicked button.
+  - `e2e/sizes.spec.ts` checks that every control takes a finger over 44 px at four sizes, that the handles of a small stamp stand apart, that the card can be used on a small phone and with large words, the title of a printed page, and the way back from the saved snowflakes by key.
   - `e2e/keys.spec.ts` checks `Enter`, the focus, the sliders' ring and what a screen reader is told while something waits to be cut.
   - Making a snowflake, on the paths a visitor takes, with the mouse and the keys:
     - `e2e/making.spec.ts`: a scissors stroke that cuts and one that does not, Undo and Redo, a stamp shaped by its handles, painted patches, and a reload that brings back cuts of every tool.
