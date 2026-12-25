@@ -1,9 +1,10 @@
 name: deploy
 
 # Publishes the site to GitHub Pages. It runs for a pushed version tag (`v1.0.0`) or when started by
-# hand from the Actions tab on `main`, never for a push to a branch. Every check runs first, on the
-# same commit, and the site goes out only if they pass. While Pages is off for the repository the
-# build stops at `configure-pages` and nothing is published. docs/development.md says how to set it up.
+# hand from the Actions tab on `main`, never for a push to a branch. A tag on a commit that is not on
+# `main` is refused. Then every check runs, on the same commit, and the site goes out only if they
+# pass. While Pages is off for the repository the build stops at `configure-pages` and nothing is
+# published. docs/development.md says how to set it up.
 on:
   push:
     tags: ['v*']
@@ -18,8 +19,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
+  # Fetches `main` with its whole history and stops the release unless the commit is part of it. A
+  # commit that was not fetched at all makes git fail, which stops it too.
+  on-main:
     if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/heads/main
+          fetch-depth: 0
+      - run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main: nothing is published."
+            exit 1
+          fi
+
+  check:
+    needs: on-main
     uses: ./.github/workflows/check.yml
     with:
       ref: ${{ github.sha }}

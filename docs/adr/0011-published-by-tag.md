@@ -13,7 +13,7 @@ What a visitor has is tied to the address: links hold it, and a browser keeps sa
 
 - One variable, `SITE_URL`, holds the full address a build is for. The folder every file is asked for under is its path, and the preview's address and picture come from it, so the two cannot disagree. Without it, a build is for the root of any address and names no picture.
 - The workflow reads the address from the repository's Pages settings. No address is written in the code.
-- A version tag publishes, or a run started by hand on `main`. A push to `main` does not. All of `check.yml` runs first, on the same commit.
+- A version tag publishes, or a run started by hand on `main`. A push to `main` does not, and a tag on a commit that is not on `main` is refused. All of `check.yml` runs first, on the same commit.
 - A test serves such a build from a folder, with a 404 for anything missing.
 - No web manifest and no service worker: the site is a page, not an installed app.
 

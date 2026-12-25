@@ -91,7 +91,7 @@ To see a build for a folder, give the build and the server the same address: `ex
 2. Settings, Environments, `github-pages`: the deployment rule allows tags named `v*`. GitHub makes this environment for the default branch only, and refuses a tag until the rule is there.
 3. Settings, General, Social preview, if a link to the repository itself is to show a picture: the 1280 × 640 one above.
 
-**A release** is a tag on `main` such as `v1.0.0`, pushed. Started by hand from the Actions tab, on `main`, the workflow publishes `main` as it is. Either way every job of `check.yml` runs first on that commit, and the site goes out only if they pass. A push to a branch publishes nothing. Before a release, run `npm run test:e2e:all`.
+**A release** is a tag on `main` such as `v1.0.0`, pushed. Started by hand from the Actions tab, on `main`, the workflow publishes `main` as it is. The workflow's first job fetches `main` and refuses a tag whose commit is not part of it, so a tag set on another branch by mistake publishes nothing: merge the commit into `main` first, then run the workflow again. (GitHub reads the workflow from the tagged commit, so this guards against a slip, not against a branch that changes the workflow.) Then every job of `check.yml` runs on that commit, and the site goes out only if they pass. A push to a branch publishes nothing. Before a release, run `npm run test:e2e:all`.
 
 **What hangs on the address.**
 
@@ -109,7 +109,7 @@ To see a build for a folder, give the build and the server the same address: `ex
   - `e2e`: `npm run test:e2e`, in Chromium.
   - `engines`: `E2E_ENGINES=webkit,firefox npm run test:e2e -- --grep @every-engine`.
   - `papers`: `E2E_ENGINES=all npm run test:e2e:papers`, in all three engines.
-- `.github/workflows/deploy.yml` runs those four jobs and then publishes: see "Publishing" above.
+- `.github/workflows/deploy.yml` checks that the commit is on `main`, runs those four jobs and then publishes: see "Publishing" above.
 
 ## Docs
 
