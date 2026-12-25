@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { whenPicked } from './app.ts';
 
 // Enter, the focus and what is said while something waits to be cut, in the tools' options.
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -39,9 +40,15 @@ async function reach(page: Page, control: Locator): Promise<void> {
   await control.focus();
 }
 
-async function openPatterns(page: Page): Promise<void> {
+async function openDecorate(page: Page): Promise<void> {
   await button(page, 'Decorate').click();
+  await whenPicked(page);
+}
+
+async function openPatterns(page: Page): Promise<void> {
+  await openDecorate(page);
   await button(page, 'Fills').click();
+  await whenPicked(page);
   await button(page, 'Paint a patch').click();
 }
 
@@ -65,7 +72,7 @@ test('a border waits, Windows is clicked, and Enter cuts it @every-engine', asyn
   await open(page);
   await cutWindows(page);
   const before = await cuts(page);
-  await button(page, 'Decorate').click();
+  await openDecorate(page);
   await button(page, 'Beads').click();
   await button(page, 'Windows').click();
   await page.keyboard.press('Enter');
@@ -91,7 +98,7 @@ test('by key, Enter chooses another swatch and Enter again cuts @every-engine', 
 
 test('Just here goes on and off by key @every-engine', async ({ page }) => {
   await open(page);
-  await button(page, 'Decorate').click();
+  await openDecorate(page);
   await button(page, 'Beads').click();
   await reach(page, button(page, 'Just here'));
   await page.keyboard.press('Enter');
@@ -103,8 +110,9 @@ test('Just here goes on and off by key @every-engine', async ({ page }) => {
 
 test('Paint a patch by key keeps the focus in the strip @every-engine', async ({ page }) => {
   await open(page);
-  await button(page, 'Decorate').click();
+  await openDecorate(page);
   await button(page, 'Fills').click();
+  await whenPicked(page);
   await reach(page, button(page, 'Paint a patch'));
   await page.keyboard.press('Enter');
   await expect(page.locator('.swatch[aria-pressed="true"]')).toBeFocused();
@@ -112,7 +120,7 @@ test('Paint a patch by key keeps the focus in the strip @every-engine', async ({
 
 test('a slider wears the focus ring @every-engine', async ({ page }) => {
   await open(page);
-  await button(page, 'Decorate').click();
+  await openDecorate(page);
   await button(page, 'Beads').click();
   const amount = page.getByRole('slider', { name: 'Amount' });
   await expect(amount).toHaveCSS('outline-style', 'none');
@@ -126,7 +134,7 @@ for (const end of ['pointerup', 'pointercancel']) {
     page,
   }) => {
     await open(page);
-    await button(page, 'Decorate').click();
+    await openDecorate(page);
     await tiles(page).first().click();
     await expect.poll(() => pending(page)).toBe(true);
     const style = `${store}.getState().decorStyle`;
