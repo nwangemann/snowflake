@@ -1,6 +1,7 @@
 // The way to the fault page in `index.html`, which shows by itself when this code never runs.
 
 import type { Trouble } from './scene/Stage.ts';
+import { useStore } from './state/store.ts';
 
 declare global {
   interface Window {
@@ -11,8 +12,11 @@ declare global {
       styled: () => boolean;
       /** The app is about to show: what was said while the page loaded is taken back. */
       opened: () => void;
-      /** Covers the page. Only `lost` can be taken back. */
-      show: (what: Trouble | 'webgl') => void;
+      /**
+       * Covers the page. Only `lost` can be taken back. `other` is true while a saved or shared
+       * snowflake is on show: the paper on the table is then never offered to be set aside.
+       */
+      show: (what: Trouble | 'webgl', other: boolean) => void;
       clear: () => void;
     };
   }
@@ -33,9 +37,12 @@ export function whenStyled(open: () => void): void {
   open();
 }
 
+/** True while something else than the visitor's own work is on show. */
+const showsOther = (): boolean => useStore.getState().origin !== 'work';
+
 /** What the stage says of itself. */
 export function showTrouble(trouble: Trouble | null): void {
-  if (trouble) window.snowFault?.show(trouble);
+  if (trouble) window.snowFault?.show(trouble, showsOther());
   else window.snowFault?.clear();
 }
 
@@ -54,5 +61,5 @@ export function showBroken(error: unknown): void {
   // The app is still listening here, and is about to stop. The visit ends as a closed page's does:
   // what is not saved yet is saved.
   window.dispatchEvent(new Event('pagehide'));
-  window.snowFault?.show(hasWebGL() ? 'broken' : 'webgl');
+  window.snowFault?.show(hasWebGL() ? 'broken' : 'webgl', showsOther());
 }

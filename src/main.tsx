@@ -18,5 +18,5 @@ whenStyled(() => {
         <App />
       </StrictMode>,
     );
-  else window.snowFault?.show('webgl');
+  else window.snowFault?.show('webgl', false);
 });

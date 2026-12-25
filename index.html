@@ -71,7 +71,8 @@
         background: #15111a;
         color: #f3eee8;
       }
-      .fault button:focus-visible {
+      /* By its id, so that the app's own rule for buttons, which comes later, does not undo it. */
+      #fault button:focus-visible {
         outline: 2px solid #f2a541;
         outline-offset: 2px;
       }
@@ -126,11 +127,13 @@
           } catch (error) {}
         }
 
-        function show(next) {
+        // `other`: a saved or shared snowflake is on show, so the paper on the table is not to blame,
+        // and loading the page again brings that paper back.
+        function show(next, other) {
           if (kind && !PASSING[kind]) return;
           var page = document.getElementById('fault');
           if (!page) {
-            setTimeout(show, 50, next);
+            setTimeout(show, 50, next, other);
             return;
           }
           clearTimeout(slow);
@@ -151,14 +154,15 @@
           page.setAttribute('data-kind', next);
           if (next === 'slow') return;
           button.focus();
-          var again = next === 'broken' && started && failedBefore;
-          if (next === 'broken' && started) {
+          var byPaper = next === 'broken' && started && !other;
+          var again = byPaper && failedBefore;
+          if (byPaper) {
             clearTimeout(calm);
             mark(FAILED_KEY, true);
           }
           findKept(function (line, canSetAside) {
             if (kind !== next) return;
-            // A shared snowflake is on show, not the paper.
+            // With a link in the address a shared snowflake is on its way, not the paper.
             if (again && canSetAside && location.hash.indexOf('#f=') !== 0)
               offerNewSheet(page, true);
             var kept = page.querySelector('.kept');
@@ -240,8 +244,8 @@
         function isOld() {
           return !Array.prototype.toSorted || !window.CompressionStream;
         }
-        function report(what) {
-          show(what === 'broken' && isOld() ? 'old' : what);
+        function report(what, other) {
+          show(what === 'broken' && isOld() ? 'old' : what, other);
         }
 
         // The app's own two files are marked. A browser extension may add others at any time.

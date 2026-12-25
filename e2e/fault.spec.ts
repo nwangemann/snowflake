@@ -12,6 +12,9 @@ const LATE_MS = 900;
 /** Longer than the app takes to be on the page once it is told to open. */
 const MOUNT_MS = 500;
 
+/** The amber ring round a button that has the focus. */
+const RING = /(?=.*rgb\(242, 165, 65\))(?=.*solid)(?=.*2px)/;
+
 const fault = (page: Page) => page.locator('#fault');
 const reload = (page: Page) => page.getByRole('button', { name: 'Reload', exact: true });
 
@@ -139,7 +142,10 @@ const keptWork = (page: Page) =>
     };
   })`) as Promise<[string | null, string | null]>;
 
-test('a paper that breaks the page each time it opens can be set aside', async ({ page }) => {
+test('a paper that breaks the page each time it opens can be set aside', async ({
+  page,
+  browserName,
+}) => {
   const newSheet = page.getByRole('button', { name: 'Open a new sheet', exact: true });
   await openApp(page);
   await page.evaluate('window.__snow.store.getState().surprise()');
@@ -170,6 +176,15 @@ test('a paper that breaks the page each time it opens can be set aside', async (
   await expect(newSheet).toBeVisible();
   await expect(page.getByText('Your paper may be the cause.')).toBeVisible();
   await expect(reload(page)).toBeFocused();
+  // Whoever goes from one button to the other with the keys sees which one is meant.
+  // In Safari the Option key makes Tab stop at buttons too.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.keyboard.press(tab);
+  await expect(newSheet).toBeFocused();
+  await expect(newSheet).toHaveCSS('outline', RING);
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(reload(page)).toBeFocused();
+  await expect(reload(page)).toHaveCSS('outline', RING);
   expect(await keptWork(page)).toEqual([paper, null]);
   await newSheet.click();
   await page.waitForFunction('window.__snow?.store?.getState().restored');
@@ -181,6 +196,36 @@ test('a paper that breaks the page each time it opens can be set aside', async (
   await page.waitForFunction('window.__snow?.store?.getState().restored');
   await expect(fault(page)).toBeHidden();
   expect(await keptWork(page)).toEqual([null, paper]);
+});
+
+test('a saved snowflake that breaks the page never costs the paper on the table', async ({
+  page,
+}) => {
+  await openApp(page);
+  const store = 'window.__snow.store';
+  // One snowflake is saved, and another paper is on the table.
+  await page.evaluate(`${store}.getState().surprise()`);
+  await page.waitForFunction(`${store}.getState().history.doc.cuts.length > 0`);
+  await page.evaluate(`${store}.getState().keepOnShelf(${store}.getState().history.doc, null)`);
+  await page.waitForFunction(`${store}.getState().shelf?.length === 1`);
+  await page.evaluate(`${store}.getState().startNew(8)`);
+  await page.evaluate(`${store}.getState().surprise()`);
+  await expect.poll(async () => (await keptWork(page))[0]).toMatch(/"n":8.*"tool"/);
+  const [paper] = await keptWork(page);
+  for (const time of ['first', 'second', 'third']) {
+    await page.evaluate(`${store}.getState().openFlake(${store}.getState().shelf[0].id)`);
+    await page.waitForFunction(`${store}.getState().origin === 'shelf'`);
+    await page.evaluate(`${store}.setState({ toolNames: Object.create(null) })`);
+    await expect(fault(page), time).toContainText('Something went wrong.');
+    await expect(page.getByText(SAVED), time).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open a new sheet' }), time).toBeHidden();
+    await reload(page).click();
+    // Loading the page again is the way past it: the paper is back.
+    await page.waitForFunction('window.__snow?.stage && window.__snow.store.getState().restored');
+    await expect(fault(page), time).toBeHidden();
+    expect(await page.evaluate(`${store}.getState().history.doc.n`), time).toBe(8);
+    expect(await keptWork(page), time).toEqual([paper, null]);
+  }
 });
 
 test('one bad frame is not seen, and a run of them shows the page', async ({ page }) => {
