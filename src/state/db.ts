@@ -13,7 +13,8 @@
 // Saved work that cannot be read (it fails its check, or its replay) may still be read by a later
 // release, so it is never lost: the save that takes its place first copies it, as it was stored, to
 // a free key of `RESCUES` in the `work` store, in one transaction. A copy is never written over, and
-// where none can be made nothing is saved. Nothing reads the copies yet.
+// where none can be made nothing is saved. Work that makes the page fail each time it opens goes to
+// the same keys when the visitor asks for a new sheet (`setWorkAside`). Nothing reads the copies yet.
 //
 // A folded paper that is taken up from the shelf keeps its record until the working document really
 // holds it: the save that writes it there takes the record away in the same transaction.
@@ -54,7 +55,7 @@ const WORK = 'work';
 const FLAKES = 'flakes';
 const CURRENT = 'current';
 const HIGHEST = 'highest';
-/** The keys saved work that cannot be read is copied to, the first free one taken. */
+/** The keys saved work that cannot be read or shown goes to, the first free one taken. */
 const RESCUES = ['rescue', 'rescue-2', 'rescue-3'] as const;
 
 /** What the working slot holds: the document and the cuts that were undone. */
@@ -180,9 +181,13 @@ export function toRecord(value: unknown): WorkRecord | null {
 /** The saved working document, or why there is none to use. */
 export async function loadWork(): Promise<SavedWork> {
   const found = await run<unknown>(WORK, 'readonly', (s) => s.get(CURRENT));
-  if (!found) return { is: 'failed' };
-  if (found.value === undefined) return { is: 'none' };
-  const record = toRecord(found.value);
+  return found ? asSaved(found.value) : { is: 'failed' };
+}
+
+/** What a stored value is as the saved work. */
+function asSaved(value: unknown): SavedWork {
+  if (value === undefined) return { is: 'none' };
+  const record = toRecord(value);
   return record ? { is: 'work', record } : { is: 'unreadable', record };
 }
 
@@ -269,6 +274,36 @@ export async function saveWork(
     return there;
   });
   return done !== null && written;
+}
+
+/**
+ * Takes the work off the table: `saved`, and `newer`, a paper that was to be saved over it and that
+ * the database does not have yet. Each goes to a free key of `RESCUES` as `current` is emptied, in
+ * one transaction; `saved` needs none when `newer` holds it. False, and nothing is changed, when
+ * storage fails, there are not enough free keys, or something else is the work by now.
+ */
+export async function setWorkAside(saved: SavedWork, newer: WorkRecord | null): Promise<boolean> {
+  if (saved.is === 'failed') return false;
+  let done = false;
+  const ended = await run<unknown>(WORK, 'readwrite', (s) => {
+    const there = s.get(CURRENT);
+    next<unknown>(there, (value) => {
+      const now = asSaved(value);
+      if (!sameWork(now, saved)) return;
+      const isHeld = now.is === 'work' && newer !== null && contains(newer.doc, now.record.doc);
+      const papers: unknown[] = newer ? [newer] : [];
+      if (now.is !== 'none' && !isHeld) papers.push(value);
+      next(s.getAllKeys(), (keys) => {
+        const free = RESCUES.filter((key) => !keys.includes(key));
+        if (free.length < papers.length) return;
+        papers.forEach((paper, i) => s.put(paper, free[i]));
+        s.delete(CURRENT);
+        done = true;
+      });
+    });
+    return there;
+  });
+  return ended !== null && done;
 }
 
 /** True for a number a flake can have: 1 or more, whole. */

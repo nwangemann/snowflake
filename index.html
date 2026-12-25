@@ -55,7 +55,7 @@
       }
       .fault button {
         min-height: 44px;
-        margin-top: 12px;
+        margin: 12px 4px 0;
         padding: 0 24px;
         border: 0;
         border-radius: 999px;
@@ -65,6 +65,11 @@
         font-size: 0.95rem;
         font-weight: 600;
         cursor: pointer;
+      }
+      .fault .new-sheet {
+        border: 1px solid #b9afa8;
+        background: #15111a;
+        color: #f3eee8;
       }
       .fault button:focus-visible {
         outline: 2px solid #f2a541;
@@ -84,6 +89,13 @@
     <script>
       (function () {
         var SLOW_MS = 12000;
+        // The app has not failed as it opened when it has run for this long.
+        var CALM_MS = 20000;
+        // The keys in sessionStorage: the last page here failed; the next is to open a new sheet.
+        var FAILED_KEY = 'snowflake.failed';
+        var NEW_SHEET_KEY = 'snowflake.newSheet';
+        // How many papers can be set aside (`RESCUES` in src/state/db.ts).
+        var ASIDE_ROOM = 3;
         var LINES = {
           broken: 'Something went wrong.',
           load: 'Snowflake did not load all the way.',
@@ -98,9 +110,21 @@
         var started = false;
         var styled = false;
         var focused = null;
+        var calm = null;
+        var failedBefore = false;
+        try {
+          failedBefore = sessionStorage.getItem(FAILED_KEY) !== null;
+        } catch (error) {}
         var slow = setTimeout(function () {
           show('slow');
         }, SLOW_MS);
+
+        function mark(key, on) {
+          try {
+            if (on) sessionStorage.setItem(key, '1');
+            else sessionStorage.removeItem(key);
+          } catch (error) {}
+        }
 
         function show(next) {
           if (kind && !PASSING[kind]) return;
@@ -114,6 +138,7 @@
           var button = page.querySelector('button');
           page.querySelector('.line').textContent = LINES[next];
           page.querySelector('.kept').hidden = true;
+          offerNewSheet(page, false);
           button.hidden = next === 'old';
           button.onclick = function () {
             location.reload();
@@ -126,12 +151,31 @@
           page.setAttribute('data-kind', next);
           if (next === 'slow') return;
           button.focus();
-          findKept(function (line) {
+          var again = next === 'broken' && started && failedBefore;
+          if (next === 'broken' && started) {
+            clearTimeout(calm);
+            mark(FAILED_KEY, true);
+          }
+          findKept(function (line, canSetAside) {
             if (kind !== next) return;
+            // A shared snowflake is on show, not the paper.
+            if (again && canSetAside && location.hash.indexOf('#f=') !== 0)
+              offerNewSheet(page, true);
             var kept = page.querySelector('.kept');
             kept.textContent = line;
             kept.hidden = false;
           });
+        }
+
+        // The way past a paper that makes the app fail each time it opens. The app sets it aside.
+        function offerNewSheet(page, on) {
+          var button = page.querySelector('.new-sheet');
+          button.hidden = !on;
+          page.querySelector('.cause').hidden = !on;
+          button.onclick = function () {
+            mark(NEW_SHEET_KEY, true);
+            location.reload();
+          };
         }
 
         function clear(all) {
@@ -144,12 +188,13 @@
           focused = null;
         }
 
-        // Looks at what is stored, writes nothing, and answers only when there is something.
+        // Looks at what is stored, writes nothing, and answers only when there is something: with
+        // the line, and whether there is a paper that can be set aside.
         function findKept(say) {
           var paper = false;
-          var found = function (flakes) {
-            if (flakes) say('Your saved snowflakes are still here.');
-            else if (paper) say('Your paper is still here.');
+          var found = function (flakes, room) {
+            if (flakes) say('Your saved snowflakes are still here.', paper && room);
+            else if (paper) say('Your paper is still here.', room);
           };
           var hasCuts = function (record) {
             return !!(record && record.doc && record.doc.cuts && record.doc.cuts.length);
@@ -177,9 +222,10 @@
                 var read = db.transaction(['flakes', 'work']);
                 var count = read.objectStore('flakes').count();
                 var work = read.objectStore('work').get('current');
+                var aside = read.objectStore('work').count(IDBKeyRange.bound('rescue', 'rescue-9'));
                 read.oncomplete = function () {
                   paper = paper || hasCuts(work.result);
-                  found(count.result);
+                  found(count.result, aside.result < ASIDE_ROOM);
                 };
               } catch (error) {
                 found(0);
@@ -246,6 +292,10 @@
           },
           opened: function () {
             clear(true);
+            calm = setTimeout(function () {
+              failedBefore = false;
+              mark(FAILED_KEY, false);
+            }, CALM_MS);
           },
           show: report,
           clear: function () {
@@ -274,7 +324,12 @@
           again.
         </p>
         <p class="kept" hidden></p>
+        <p class="kept cause" hidden>
+          Your paper may be the cause. A new sheet puts it aside: it stays on this device, but
+          cannot be opened for now.
+        </p>
         <button type="button" hidden>Reload</button>
+        <button type="button" class="new-sheet" hidden>Open a new sheet</button>
       </div>
     </div>
     <script type="module" data-app="script" src="/src/main.tsx"></script>

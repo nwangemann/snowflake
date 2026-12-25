@@ -62,7 +62,7 @@ A link's first byte for each cut has two bits for the tool, and all four codes a
 3. Give the document's engine to everything that works on an open one: `ui/tools/scissors.ts`, `ui/tools/stamp.ts`, `ui/tools/pattern.ts`, `ui/tools/decorate.ts`, `ui/tryBorder.ts`, `core/stroke.ts`, and Surprise (`core/surprise.ts` and `core/surprise/`). `removalOf` in `core/document.ts` uses the engine of a new sheet until then. `core/warp.ts` writes version 1 and must write the document's own.
 4. Add golden papers for version 2. Version 1's stay as they are, and both run in every browser.
 5. Move engine 1 to a part that loads when it is needed. First move out what every page needs: the lists of stamps, motifs, styles, places and lattices that links and names are read by are in engine 1's files. `engineFor` answers at once, so whatever opens a document must have loaded its engine before it asks.
-6. Bring back the work that older pages copied aside (the `rescue` keys): a paper of version 2 opened by a page from before it ends there. Free each key once its work is safely back: there are three, and with all of them taken an older page that meets newer work saves nothing and does not say so.
+6. Bring back the work that older pages copied aside (the `rescue` keys): a paper of version 2 opened by a page from before it ends there. Free each key once its work is safely back: there are three, and with all of them taken an older page that meets newer work saves nothing and does not say so. A paper of version 1 can be there too: one that made the page fail each time it opened, set aside by its visitor. Bring that back among the saved snowflakes, never straight to the table.
 
 ## Consequences
 

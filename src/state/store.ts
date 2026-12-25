@@ -92,6 +92,7 @@ import {
   restoreFlake,
   sameWork,
   saveWork,
+  setWorkAside,
   type SavedWork,
   type ShelfFlake,
   type Unreadable,
@@ -104,6 +105,7 @@ import { historyInSlices } from './replay.ts';
 import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
 import {
   forgetFound,
+  forgetNewSheet,
   forgetNote,
   leaveNote,
   leaveShown,
@@ -111,6 +113,7 @@ import {
   placeOf,
   readNotes,
   readShown,
+  wantsNewSheet,
   type Found,
 } from './unsaved.ts';
 
@@ -1793,9 +1796,30 @@ export function connectAutosave(): () => void {
     const was = note?.table?.over ? await replayed(saved, () => live) : found;
     return was.is === 'unreadable' ? was : 'clear';
   };
+  /**
+   * The page has failed twice with the paper that would take the table, and the visitor chose a new
+   * sheet: that paper is set aside, wherever it is. What is the saved work after that. Where it
+   * cannot be set aside everything stays as it was.
+   */
+  const clearTable = async (saved: SavedWork): Promise<SavedWork> => {
+    if (!live || !wantsNewSheet()) return saved;
+    const note = await takeNotes(saved, true);
+    if (!live) return saved;
+    forgetNewSheet();
+    const newer = note?.table ? { doc: note.table.doc, redo: note.table.redo } : null;
+    if (!(await setWorkAside(saved, newer))) return saved;
+    if (note) forgetFound(note);
+    // This tab's own copy of it would bring it back among the saved ones.
+    const papers = [newer, saved.is === 'work' ? saved.record : null];
+    if (papers.some((paper) => paper && shown && contains(paper.doc, shown.doc))) {
+      shown = null;
+      leaveShown(null);
+    }
+    return { is: 'none' };
+  };
   const readOwn = async (): Promise<History | null> => {
     const turn = lock.holds() ? turns : 0;
-    const saved = await loadWork();
+    const saved = await clearTable(await loadWork());
     // Cut already, without waiting any longer: `look` sees to what was saved.
     if (!live || isTouched()) return null;
     const { found, note } = await readInto(saved);

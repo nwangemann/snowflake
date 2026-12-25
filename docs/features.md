@@ -10,6 +10,7 @@
 ## When the page cannot run
 
 - There is never a blank page. A browser without WebGL or without JavaScript, one that is too old, a page that did not load all the way, a device that stops drawing, an error the app cannot carry on from: each shows one short line saying what is wrong and, where loading the page again can help, a Reload button. After twelve seconds of loading it says that it is still opening.
+- When the page fails with an error twice in a row, the paper on the table may be the cause, and the page then offers Open a new sheet beside Reload. It puts that paper aside and opens without it. The paper is not deleted: it stays on the device, but this version has no way to open it again. There is room for three such papers; with all of it taken only Reload is offered. The saved snowflakes are not touched.
 - When there are saved snowflakes, or a paper with cuts, on the device, it says that they are still here.
 - Where the app can carry on, it does: a single frame that fails is drawn again, and a drawing that the device takes away and gives back within three seconds goes unnoticed. If it comes back later, the page goes away by itself.
 

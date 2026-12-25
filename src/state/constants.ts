@@ -58,6 +58,9 @@ export const SAVED_HERE_KEY = 'snowflake.savedHere';
 /** The sessionStorage key under which a tab that does not save leaves the paper it shows. */
 export const SHOWN_KEY = 'snowflake.shown';
 
+/** The sessionStorage key the fault page in `index.html` sets when a new sheet was chosen there. */
+export const NEW_SHEET_KEY = 'snowflake.newSheet';
+
 /** The localStorage key holding the scissors mode, `smooth` or `exact`. */
 export const SCISSORS_MODE_KEY = 'snowflake.scissorsMode';
 

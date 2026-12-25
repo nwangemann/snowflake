@@ -125,6 +125,64 @@ test('an error in the interface shows the page and keeps the last cut', async ({
   await expect(fault(page)).toBeHidden();
 });
 
+/** What the device holds as the paper on the table and as papers set aside, as text. */
+const keptWork = (page: Page) =>
+  page.evaluate(`new Promise((resolve) => {
+    const open = indexedDB.open('snowflake');
+    open.onsuccess = () => {
+      const work = open.result.transaction('work').objectStore('work');
+      const [current, rescue] = ['current', 'rescue'].map((key) => work.get(key));
+      work.transaction.oncomplete = () => {
+        open.result.close();
+        resolve([current, rescue].map(({ result }) => JSON.stringify(result) ?? null));
+      };
+    };
+  })`) as Promise<[string | null, string | null]>;
+
+test('a paper that breaks the page each time it opens can be set aside', async ({ page }) => {
+  const newSheet = page.getByRole('button', { name: 'Open a new sheet', exact: true });
+  await openApp(page);
+  await page.evaluate('window.__snow.store.getState().surprise()');
+  await expect.poll(async () => (await keptWork(page))[0]).toContain('"tool"');
+  const [paper] = await keptWork(page);
+  // From here on the page breaks as soon as a paper with a cut is on the table.
+  await page.addInitScript(`{
+    const look = setInterval(() => {
+      const store = window.__snow?.store;
+      if (!store) return;
+      clearInterval(look);
+      const breakIt = ({ history }) => {
+        if (history.doc.cuts.length > 0) store.setState({ toolNames: Object.create(null) });
+      };
+      const stop = store.subscribe((state) => {
+        if (state.history.doc.cuts.length > 0) stop();
+        breakIt(state);
+      });
+      breakIt(store.getState());
+    }, 1);
+  }`);
+  await page.reload();
+  await expect(fault(page)).toContainText('Something went wrong.');
+  await expect(page.getByText('Your paper is still here.')).toBeVisible();
+  // Once may be chance: loading the page again is all there is to try.
+  await expect(newSheet).toBeHidden();
+  await reload(page).click();
+  await expect(newSheet).toBeVisible();
+  await expect(page.getByText('Your paper may be the cause.')).toBeVisible();
+  await expect(reload(page)).toBeFocused();
+  expect(await keptWork(page)).toEqual([paper, null]);
+  await newSheet.click();
+  await page.waitForFunction('window.__snow?.store?.getState().restored');
+  await expect(page.getByRole('button', { name: 'Unfold', exact: true })).toBeVisible();
+  await expect(fault(page)).toBeHidden();
+  expect(await keptWork(page)).toEqual([null, paper]);
+  // And it stays so.
+  await page.reload();
+  await page.waitForFunction('window.__snow?.store?.getState().restored');
+  await expect(fault(page)).toBeHidden();
+  expect(await keptWork(page)).toEqual([null, paper]);
+});
+
 test('one bad frame is not seen, and a run of them shows the page', async ({ page }) => {
   await openApp(page);
   const failFrames = (frames: number) =>

@@ -9,7 +9,7 @@
 
 import { documentId } from '../core/naming.ts';
 import { userCuts } from '../core/shapes.ts';
-import { SHOWN_KEY, UNSAVED_KEY } from './constants.ts';
+import { NEW_SHEET_KEY, SHOWN_KEY, UNSAVED_KEY } from './constants.ts';
 import { toFlake, toRecord, type SavedWork, type ShelfFlake, type WorkRecord } from './db.ts';
 import { contains, sameFlake } from './shelf.ts';
 
@@ -32,6 +32,24 @@ export function readShown(): WorkRecord | null {
     return toRecord(JSON.parse(sessionStorage.getItem(SHOWN_KEY) ?? 'null'));
   } catch {
     return null;
+  }
+}
+
+/** True when the visitor chose a new sheet on the fault page, before this page was loaded. */
+export function wantsNewSheet(): boolean {
+  try {
+    return sessionStorage.getItem(NEW_SHEET_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The new sheet is asked for once: the page after this one opens as usual. */
+export function forgetNewSheet(): void {
+  try {
+    sessionStorage.removeItem(NEW_SHEET_KEY);
+  } catch {
+    // It could not have been read either.
   }
 }
 
