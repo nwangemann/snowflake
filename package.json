@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off --grep-invert @papers",
     "test:e2e:papers": "playwright test --trace off --grep @papers",
+    "test:e2e:all": "E2E_ENGINES=chromium npm run test:e2e -- --workers=1 && E2E_ENGINES=webkit,firefox npm run test:e2e -- --workers=1 --grep @every-engine && E2E_ENGINES=all npm run test:e2e:papers -- --workers=1",
     "docs:check": "node scripts/docs-check.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check",
     "prepare": "husky || true"
