@@ -229,6 +229,14 @@ export function DecorateOptions({ decorate }: { decorate: Decorate | null }) {
           s.moved = true;
           decorate?.step(dx < 0 ? 1 : -1);
         }}
+        // A touch the browser took over (a scroll), and a swipe that ended with no click, are over by
+        // the next press of a key.
+        onPointerCancel={() => {
+          swipe.current = null;
+        }}
+        onKeyDownCapture={() => {
+          swipe.current = null;
+        }}
         onClickCapture={(e) => {
           // The press that ends a swipe is not a press on the tile under it.
           if (swipe.current?.moved) {

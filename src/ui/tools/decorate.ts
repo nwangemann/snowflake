@@ -28,6 +28,7 @@
 import {
   decorate,
   DECOR_STYLE,
+  DECOR_STYLES,
   trueEdges,
   type Decoration,
   type DecorSpec,
@@ -136,7 +137,7 @@ export interface Decorate extends Tool {
   brush: (on: boolean) => void;
   /**
    * Picks the decorations to offer for the sheet as it is and hands them to `done`, a little
-   * later, or at once when they are known for this paper. `h` is the work as it stands, `tray`
+   * later, or at once when they are known for this paper and these sliders. `h` is the work as it stands, `tray`
    * the stamp chosen in the stamps' tray, `paletteOf` Surprise's way to a sheet's palette once
    * it has arrived. The answer is a call to stop waiting.
    */
@@ -232,7 +233,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
   let bare = false;
   /** Why the last request cut nothing. */
   let refused: Decoration['refused'];
-  /** What was last picked for a paper, and with which stamps. */
+  /** What was last picked for a paper, with which stamps and with the sliders standing where. */
   let offered: { paper: Region; key: string; list: readonly Suggestion[] } | null = null;
 
   const actions = document.createElement('div');
@@ -446,6 +447,13 @@ export function createDecorate(deps: DecorateDeps): Decorate {
     return false;
   };
 
+  /** Where the sliders stand for every style: what a try of a suggestion is worked out with. */
+  const slidersNow = (): string =>
+    DECOR_STYLES.map((style) => {
+      const { amount, depth } = deps.spec(style, true);
+      return `${amount} ${depth}`;
+    }).join();
+
   /** The dock's line for a style that had nothing to cut. */
   const line = (style: DecorStyle, at?: Suggestion): string => {
     const where = at?.where ?? DECOR_STYLE[style].places[0];
@@ -635,7 +643,7 @@ export function createDecorate(deps: DecorateDeps): Decorate {
       clearTimeout(offering);
       const paper = currentPaper(h);
       const stamps = sheetStamps(h, tray, paletteOf);
-      const key = stamps.join(' ');
+      const key = `${stamps.join(' ')} ${slidersNow()}`;
       if (offered?.paper === paper && offered.key === key) {
         done(offered.list);
         return () => {};
