@@ -23,7 +23,7 @@ What makes the paper:
 - `paper.ts`: the grid, all the limits at the top of the file (scissors gap, thinnest neck, healing, contact, smallest piece, smallest change, corner limit, nearness to a fold), and every function a cut or a decoration uses.
 - `symmetry.ts`: the wedge of each order, its angle, its layer count and the sheet's sides.
 - `stamps.ts`: the outlines, how they are fitted to their square, and how they are placed.
-- `patterns.ts`: the motif shapes and scales, the lattices, and from `PATTERN` the spacings, the bridge and the fill.
+- `patterns.ts`: the motif shapes and scales, the lattices, and from `PATTERN` the spacings, the bridge and the fill. Also the test that a hole lies inside its patch (`inPatch`, with the reach of 1.05 radii, 1.5 for ripples) and the round tolerance of 0.0004 for a motif drawn as a line.
 - `decor.ts`: the whole `DECOR` table and every row, fill and guard. From `DECOR_STYLE`, only `shelf`: it decides which guards a style gets.
 - `geom/vec.ts`: `hypot`.
 - The document's rounding (`QUANT` and `quantise`), and what a missing stamp, lattice or patch list means.
@@ -31,13 +31,15 @@ What makes the paper:
 What decides whether it opens, and as what:
 
 - `FORMAT_LIMITS` and `SHARE_LIMITS` may be widened, never narrowed. The weights in `WORK`, `PATTERN.wholePatch` and the way a pattern's places are counted may make a link lighter, never heavier.
+- The plain checks in `document.ts`: an amount and a density from 0 to 1, and at least two points in a scissors path. They may not become stricter.
 - The link's bytes and its two prefixes, with the version always the first byte; the `#f=` in the address; and the order of the lists of tools, patch shapes, stamps, motifs, styles, places and lattices. A list grows at its end only.
 - The orders a document may have.
 - The names of the database, its stores and its keys, the database's version, and the fields of a record. A new field is optional.
+- The name of the lock that lets one tab save (`PAPER_LOCK` in `state/constants.ts`). An old and a new page open side by side must ask for the same one, or both save and a paper is lost.
 
 What a snowflake is called and shows, whatever its engine:
 
-- The id, number and name: the seeds, the `NAMING` table, the word lists and pools, and the order of the draws (ADR 0008). The version is among the bytes they are read from.
+- The id, number and name: the seeds, the `NAMING` table, the word lists and pools, and the order of the draws (ADR 0008). Also how a leaning is read from the cuts: the order they are looked for in, the earlier in its list winning a tie, and the starting shape not counted as a cut. The version is among the bytes they are read from.
 - The outlines of the starting shapes (`SHAPES`), by which a sheet is known as round or pointed.
 - The number and order of the card's lines and of the bells.
 - The view at another number of points: `warp.ts`, the sheet's rim in `shapes.ts`, and the least stamp and patch sizes in `FORMAT_LIMITS`.
@@ -54,18 +56,18 @@ A link's first byte for each cut has two bits for the tool, and all four codes a
 
 ## How a version 2 is added
 
-1. Put the changed parts in new files, with their own tables. If the library changes, install the new one under a second name. Do not edit engine 1's files.
+1. Put the changed parts in new files, with their own tables. If the library changes, install the new one under a second name. Do not edit engine 1's files. A changed part takes everything that calls it along: `decor.ts` calls `applyCut` itself to measure a decoration, so a new clean-up in `paper.ts` needs a `decor.ts` of its own, or decorations are measured on a cut that is not the one made.
 2. Add 2 to `EngineVersion`, register the engine, and make it the one new sheets start with.
 3. Give the document's engine to everything that works on an open one: `ui/tools/scissors.ts`, `ui/tools/stamp.ts`, `ui/tools/pattern.ts`, `ui/tools/decorate.ts`, `ui/tryBorder.ts`, `core/stroke.ts`, and Surprise (`core/surprise.ts` and `core/surprise/`). `removalOf` in `core/document.ts` uses the engine of a new sheet until then. `core/warp.ts` writes version 1 and must write the document's own.
 4. Add golden papers for version 2. Version 1's stay as they are, and both run in every browser.
-5. Move engine 1 to a part that loads when it is needed.
-6. Bring back the work that older pages copied aside (the `rescue` keys): a paper of version 2 opened by a page from before it ends there.
+5. Move engine 1 to a part that loads when it is needed. First move out what every page needs: the lists of stamps, motifs, styles, places and lattices that links and names are read by are in engine 1's files. `engineFor` answers at once, so whatever opens a document must have loaded its engine before it asks.
+6. Bring back the work that older pages copied aside (the `rescue` keys): a paper of version 2 opened by a page from before it ends there. Free each key once its work is safely back: there are three, and with all of them taken an older page that meets newer work saves nothing and does not say so.
 
 ## Consequences
 
 - Today a visitor gets nothing new and waits for nothing: there is one engine, and it does what it did.
 - With a second, engine 1 is at most 46 KB more to load, compressed, with its own copy of the library. As a late part it costs new visitors nothing, but opening an older snowflake or link waits for it, and fails without a connection. Names and pictures of saved snowflakes do not need it.
-- Two people with different versions of the page can meet. The older page refuses the newer link and leaves newer saved snowflakes out of its list until it is reloaded. It opens newer saved work as an empty sheet and does not say why.
+- Two people with different versions of the page can meet. The older page refuses the newer link and leaves newer saved snowflakes out of its list until it is reloaded. It opens newer saved work as an empty sheet and does not say why. That work is copied aside when something is cut, three times at most; after that the older page leaves it in place and saves nothing of its own.
 - Engine 1's known faults stay in every snowflake made with it.
 
 ## Rejected

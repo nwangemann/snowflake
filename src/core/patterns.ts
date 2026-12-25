@@ -88,6 +88,7 @@ const MOTIF_SCALE: Record<Motif, number> = {
   ripples: 1.25,
 };
 
+/** True when a hole at `p` that reaches `margin` lies inside the patch. Frozen (ADR 0009). */
 function inPatch(patch: Patch, p: Vec2, margin: number): boolean {
   const dx = p[0] - patch.x;
   const dy = p[1] - patch.y;
@@ -248,7 +249,8 @@ export function patternRegion(paper: Region, spec: PatternSpec): Region {
   const safe = insetRegion(paper, PATTERN.bridge);
   const seen = new Set<string>();
   const holes: Region = [];
-  // A hole's reach from its centre, for the whole-inside-the-patch test.
+  // A hole's reach from its centre, for the whole-inside-the-patch test. Frozen with engine 1, as is
+  // the round tolerance below.
   const extent = spec.motif === 'ripples' ? radius * 1.5 : radius * 1.05;
   for (const patch of spec.patches) {
     for (const at of lattice(

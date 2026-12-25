@@ -139,7 +139,7 @@ function most<K extends string>(order: readonly K[], counts: ReadonlyMap<K, numb
  * What a document's name may lean toward, in a fixed order, each pool once: the stamp used most,
  * the motif used most, every decoration worn (in the order of the style list), scissors alone,
  * few or many cuts, the points, the starting shape. Read from the cut list alone. The starting
- * shape is not counted among the cuts.
+ * shape is not counted among the cuts. How they are read is frozen as the draws are (ADR 0009).
  */
 export function leaningsOf(doc: FlakeDocument): Leaning[] {
   const shape = startingShape(doc);

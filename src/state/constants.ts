@@ -10,7 +10,10 @@ export const AUTOSAVE_MS = 300;
  */
 export const SAVE_AGAIN_MS = [1000, 4000, 15000] as const;
 
-/** The Web Lock held by the one tab that saves the paper on the table. */
+/**
+ * The Web Lock held by the one tab that saves the paper on the table. The name is frozen (ADR 0009):
+ * an old and a new page side by side that asked for different ones would both save, and lose a paper.
+ */
 export const PAPER_LOCK = 'snowflake.paper';
 
 /**
