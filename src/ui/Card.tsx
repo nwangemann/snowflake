@@ -292,7 +292,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     if (!group.open || !scroller) return;
     const { top, bottom } = scroller.getBoundingClientRect();
     const at = group.getBoundingClientRect().top;
-    if (bottom - at >= CARD.groupShowsPx) return;
+    const { sheet, hanging } = CARD.groupShowsPx;
+    if (bottom - at >= (window.matchMedia(CARD.hangs).matches ? hanging : sheet)) return;
     scroller.scrollTop += at - top - parseFloat(getComputedStyle(scroller).paddingTop);
     // With very large words the card itself scrolls too.
     scroller.scrollIntoView({ block: 'nearest' });

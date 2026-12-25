@@ -18,6 +18,8 @@ import {
 
 const TARGET_PX = 44;
 const ON_ITS_SIDE = { width: 844, height: 390 };
+/** A wide window with little height. */
+const LOW = { width: 1024, height: 600 };
 const SMALL = { width: 320, height: 480 };
 const SIZES = {
   desktop: DESKTOP,
@@ -211,22 +213,29 @@ for (const [on, id] of [
     await context.close();
   });
 
-test('Play with it opens under the pointer that pressed it, and closes there @every-engine', async ({
-  page,
-}) => {
-  await page.setViewportSize(DESKTOP);
-  await openWithCuts(page);
-  await unfold(page);
-  const title = card(page).locator('.card-more > summary');
-  await expect(card(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-  const { x, y, width, height } = (await title.boundingBox())!;
-  const group = card(page).locator('.card-more');
-  await page.mouse.click(x + width / 2, y + height / 2);
-  await expect(group).toHaveAttribute('open', '');
-  await expect(card(page).locator('.card-try')).toBeVisible();
-  await page.mouse.click(x + width / 2, y + height / 2);
-  await expect(group).not.toHaveAttribute('open');
-});
+for (const [viewport, words] of [
+  [DESKTOP, 100],
+  [DESKTOP, 200],
+  [LOW, 125],
+] as const)
+  test(`Play with it opens under the pointer and closes there: ${viewport.width} x ${viewport.height}, words at ${words}% @every-engine`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await openWithCuts(page);
+    await page.addStyleTag({ content: `:root { font-size: ${words}% }` });
+    await unfold(page);
+    const title = card(page).locator('.card-more > summary');
+    await title.scrollIntoViewIfNeeded();
+    await expect(card(page)).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    const { x, y, width, height } = (await title.boundingBox())!;
+    const group = card(page).locator('.card-more');
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await expect(group).toHaveAttribute('open', '');
+    await expect(card(page).locator('.card-try')).toBeVisible();
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await expect(group).not.toHaveAttribute('open');
+  });
 
 for (const words of [100, 150])
   test(`on a small phone the dial can be reached with words at ${words}% @every-engine`, async ({

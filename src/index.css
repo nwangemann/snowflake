@@ -1780,7 +1780,7 @@ button[data-quiet]:focus-visible {
 }
 
 /* A wide screen: the card hangs from its top edge, so it grows downward as its group opens, and the
-   group's title stays under the pointer that pressed it. */
+   group's title can stay under the pointer that pressed it (`CARD.hangs` in src/ui/constants.ts). */
 @media (min-width: 900px) and (min-height: 480px) {
   .card {
     top: calc(var(--safe-top) + 16px);
