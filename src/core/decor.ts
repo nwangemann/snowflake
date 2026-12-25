@@ -81,11 +81,9 @@
 //   threes: a row of three or more holds a whole number of threes, the large one first in a
 //   closed row and second from each fold in a row from fold to fold, so the threes run on
 //   across a fold. Leaves stand to the edge's side and away from it in turn.
-// - The contour such a border follows is worked out a void at a time: each void is grown alone,
-//   a mirror image holds only the voids within the depth and `DECOR.row.beside` of its fold, and
-//   the grown outlines are joined in one call afterwards. It is the same contour as the others
-//   follow to within a grid unit here and there, at a small part of the cost on a paper of many
-//   windows; which of the two ways a style's contour is found is format like the rest.
+// - The voids are grown one at a time and joined afterwards (`grown`), for every contour and every
+//   keep-out alike; a mirror image holds only the voids within reach of its fold line and
+//   `DECOR.row.beside`.
 // - A row of a stamp takes its unit from the stamp's own outline (`stamps.ts`), first rounded to
 //   `DECOR.stamps.fine` steps of its unit square, its top toward the edge. Nothing else is kept
 //   for a stamp here, so a stamp added to the end of the stamp list has its row at once.
@@ -785,6 +783,13 @@ function around(
 /**
  * The voids grown by `depth` all round, with round corners. `reach` is how far from the wedge
  * the result will be asked about, when that is farther than the depth.
+ *
+ * It is worked out a void at a time: each ring is grown alone and the grown rings are joined in
+ * one call afterwards, and a void too far from a fold to be met from its mirror image is left
+ * out of that image. Growing many windows in one call costs the library every crossing of every
+ * raw outline with every other: seconds on a paper that wears rows of a many-pointed stamp. A
+ * void with a hole in it cannot be grown ring by ring, so then they are all grown together. How
+ * it is done is part of the file format: another way moves points, most by a grid unit or so.
  */
 function grown(
   plan: FoldPlan,
@@ -794,38 +799,19 @@ function grown(
   reach: number = depth,
 ): Region {
   if (voids.length === 0) return [];
-  return inflatePaths(
-    around(plan, voids, reach, numbers),
-    depth * GRID,
-    JoinType.Round,
-    EndType.Polygon,
-    numbers.miter,
-    numbers.arc * GRID,
-  );
-}
-
-/**
- * The same outline as `grown` gives, to within the polygon library's rounding, worked out a void
- * at a time: each ring is grown alone and the grown rings are joined afterwards, and a void too
- * far from a fold to reach the wedge from its mirror image is left out of that image. Growing
- * many small windows in one call costs the library every crossing of every raw outline with
- * every other, which on a paper that wears a dozen rows of an eighty-point stamp is most of a
- * second; this way it is a few hundredths. A void with a hole in it is grown the plain way.
- */
-function grownApart(plan: FoldPlan, voids: Region, depth: number, numbers: DecorNumbers): Region {
-  if (voids.length === 0) return [];
-  if (voids.some((ring) => ringArea(ring) < 0)) return grown(plan, voids, depth, numbers);
-  const parts: Region = [];
-  for (const ring of around(plan, voids, depth, numbers, depth + numbers.row.beside))
-    for (const part of inflatePaths(
-      [ring],
+  const grow = (region: Region): Region =>
+    inflatePaths(
+      region,
       depth * GRID,
       JoinType.Round,
       EndType.Polygon,
       numbers.miter,
       numbers.arc * GRID,
-    ))
-      parts.push(part);
+    );
+  if (voids.some((ring) => ringArea(ring) < 0)) return grow(around(plan, voids, reach, numbers));
+  const parts: Region = [];
+  for (const ring of around(plan, voids, reach, numbers, reach + numbers.row.beside))
+    parts.push(...grow([ring]));
   return union(parts, FillRule.Positive);
 }
 
@@ -989,39 +975,23 @@ function grownOf(
 }
 
 /**
- * The contours of `contours`, on the grid and in their settled order, kept for the paper. With
- * `alone` the voids are grown one at a time (`grownApart`): the borders of small outlines ask
- * for that.
+ * The contours of `contours`, on the grid and in their settled order, kept for the paper.
  */
-function stretches(
-  edges: TrueEdges,
-  where: Where,
-  depth: number,
-  numbers: DecorNumbers,
-  alone = false,
-): Line[] {
+function stretches(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
   // Under the least depth the outline is the fold lines themselves; over the greatest it passes
   // the far side of the surroundings. Anything that is not a number fails both tests.
   if (!(depth >= numbers.depths[0] && depth <= numbers.depths[1])) return [];
-  return keep(keptFor(edges, numbers).lines, `${where} ${depth}${alone ? ' apart' : ''}`, () =>
-    contoursAt(edges, where, depth, numbers, alone),
+  return keep(keptFor(edges, numbers).lines, `${where} ${depth}`, () =>
+    contoursAt(edges, where, depth, numbers),
   );
 }
 
-function contoursAt(
-  edges: TrueEdges,
-  where: Where,
-  depth: number,
-  numbers: DecorNumbers,
-  alone: boolean,
-): Line[] {
+function contoursAt(edges: TrueEdges, where: Where, depth: number, numbers: DecorNumbers): Line[] {
   const voids = voidsOf(edges, where);
   if (voids.length === 0) return [];
   const { plan } = edges;
   const clipper = new Clipper64();
-  const outline = alone
-    ? grownApart(plan, voids, depth, numbers)
-    : grown(plan, voids, depth, numbers);
+  const outline = grown(plan, voids, depth, numbers);
   clipper.addOpenSubject(outline.map((ring) => [...ring, ring[0]!]));
   clipper.addClip([fan(plan, numbers)]);
   const closed: Region = [];
@@ -2035,7 +2005,7 @@ function strung(
   const near: number[] = [];
   const taken: { ring: Ring; box: readonly [number, number, number, number] }[] = [];
   const row: Row = { removal: [], placed: 0, kept: 0 };
-  for (const line of stretches(job.edges, where, depth, numbers, true)) {
+  for (const line of stretches(job.edges, where, depth, numbers)) {
     const middles = placesAlong(line, pitch * spread, numbers, false, every);
     for (let i = 0; i < middles.length; i++) {
       const [px, py] = pointAt(line, middles[i]!);
@@ -2185,7 +2155,7 @@ export function rowPlaces(
   const pitch = unit ? unit.pitch : bead.pitch;
   const depth = rounded(spec.depth, numbers);
   const at: Vec2[] = [];
-  for (const line of stretches(edges, spec.where as Where, depth, numbers, !beaded))
+  for (const line of stretches(edges, spec.where as Where, depth, numbers))
     for (const s of placesAlong(line, pitch, numbers)) at.push(placeAt(line, s, numbers));
   return { at, core };
 }
