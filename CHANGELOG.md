@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A snowflake someone sent you is still there after a reload, until you press Make your own. Your own paper waits untouched meanwhile.
 - A cut is no longer lost when the page is reloaded, closed or left straight after it. The same goes for a paper that a new sheet has just replaced.
 - Nothing you cut while the page is still opening is lost. The sheet waits for your saved paper, two seconds at most; one that comes later goes to your saved snowflakes, with an Undo.
 - With the same paper open in two tabs, undoing it in one no longer costs the other its paper.

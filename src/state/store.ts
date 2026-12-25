@@ -6,7 +6,8 @@
 // could not be read is never saved over: see `connectAutosave`. With the page open in several tabs
 // one of them saves the work (`paperLock.ts`), and what is cut in the others is kept folded among
 // the saved ones (`setAside`). A flake opened from a link
-// is shown but never saved: the visitor's own work stays where it was until Make your own.
+// is shown but never saved: the visitor's own work stays where it was until Make your own. Its link
+// stays in the address for as long, so loading the page again shows it again (`openedLink`).
 // Every flake of the visitor's own that has been unfolded is on the shelf (`keepOnShelf`), with
 // the number it was given then and keeps (`countOf` says it before the save has landed); when the
 // first of a visit is saved, the browser is asked to keep what is saved (`protect` in `db.ts`). One
@@ -130,8 +131,19 @@ function linkText(): string | null {
   }
 }
 
-/** Takes the shared document out of the address, so a reload opens the visitor's own work. */
-function clearLink(): void {
+/**
+ * The link whose flake this page is opening or has on show; null once it did not open, or the
+ * visitor has left it. It is in the address for just as long.
+ */
+let openedLink: string | null = null;
+
+/**
+ * Takes the shared document `text` out of the address, so a reload opens the visitor's own work.
+ * Another link that has been put there meanwhile stays: it is about to be opened.
+ */
+function clearLink(text: string | null): void {
+  if (text === openedLink) openedLink = null;
+  if (text === null || linkText() !== text) return;
   try {
     const { pathname, search } = window.location;
     window.history.replaceState(window.history.state, '', pathname + search);
@@ -139,6 +151,20 @@ function clearLink(): void {
     // An address that cannot be changed only means a reload opens the link again.
   }
 }
+
+/**
+ * True when the page runs as an app of its own, opened from an icon. The icon keeps the address it
+ * was made from, with the link in it if a shared flake was on show then, and there is no address bar.
+ */
+function isFromIcon(): boolean {
+  try {
+    const { standalone } = window.navigator as { standalone?: boolean };
+    return standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  } catch {
+    return false;
+  }
+}
+
 export type ToolId = 'scissors' | 'stamp' | 'pattern' | 'decor';
 
 /** A shelf of the Decorate tool: what kind of decoration a style is. */
@@ -727,6 +753,8 @@ export const useStore = create<AppState>()((set, get) => ({
   makeYourOwn: () => {
     const { mode, origin, ready } = get();
     if (mode !== 'present' || origin !== 'shared' || !ready) return;
+    // At once, so a reload while it folds back opens the visitor's own paper too.
+    clearLink(openedLink);
     set({ mode: 'folding' });
   },
   refreshShelf: async () => {
@@ -1313,9 +1341,12 @@ function afterFolding(state: AppState): Partial<AppState> {
  * then the saved work. A shared flake that decodes and replays in time is shown with the first
  * reveal and kept out of the saved work; one that does not opens the app normally with
  * `linkProblem` set: `bad` for a damaged link, `heavy` for one that holds more work than a link
- * may (told from the document, before any replay) or that takes too long to rebuild. Either way the
- * link leaves the address once it has been read. A link that a newer release made (`newer`) stays
- * there: the page is an old copy, and loading it again brings the release that opens the link.
+ * may (told from the document, before any replay) or that takes too long to rebuild. The link of a
+ * flake that is shown stays in the address until Make your own, so a reload shows it again; one that
+ * does not open leaves the address at once. A link that a newer release made (`newer`) stays there:
+ * the page is an old copy, and loading it again brings the release that opens the link. Opened from
+ * an icon, the page shows the visitor's own work where there is any: the icon may have been made
+ * with a shared flake on show, and would open that one every time.
  * `readOwn` reads the saved work: null when there is none to use, or when the sheet has been touched
  * meanwhile (it is live after `START_WAIT_MS`).
  */
@@ -1327,6 +1358,14 @@ async function openPage(
   if (text === null) {
     const own = await readOwn();
     if (live()) arrive(own);
+    return;
+  }
+  openedLink = text;
+  const early = isFromIcon() ? await readOwn() : null;
+  if (!live()) return;
+  if (early) {
+    clearLink(text);
+    arrive(early, { mode: 'cutting' });
     return;
   }
   // A link that holds too much work is turned away here, before a cut is replayed; one that
@@ -1342,7 +1381,6 @@ async function openPage(
     }
   }
   if (!live()) return;
-  if (refused !== 'newer') clearLink();
   if (shared) {
     useStore.setState({ history: shared, origin: 'shared' });
     useStore.setState({ mode: 'revealing', revealedThisSession: true });
@@ -1350,6 +1388,8 @@ async function openPage(
     if (live()) arrive(own);
     return;
   }
+  if (refused === 'newer') openedLink = null;
+  else clearLink(text);
   const own = await readOwn();
   if (live()) arrive(own, { mode: 'cutting', linkProblem: problem });
 }
@@ -1403,7 +1443,8 @@ function arrive(own: History | null, more: Partial<AppState> = {}): void {
  *   comes back.
  *
  * A link set in the address of a page that is already open only fires `hashchange`, so the page is
- * loaded again and `openPage` reads the link as on arrival, whatever was on show. A link that
+ * loaded again and `openPage` reads the link as on arrival, whatever was on show. It is loaded again
+ * too when the link of the flake on show has gone from the address, as by Back. A link that
  * is damaged, holds too much or is newer does not disturb the cutting view: it only gets its
  * message.
  */
@@ -1918,13 +1959,14 @@ export function connectAutosave(): () => void {
   };
   const openLink = async () => {
     const text = linkText();
-    if (text === null) return;
-    const { refused } = await decodeLink(text);
+    // The same as on show, or none on show and none asked for: nothing to do.
+    if (text === openedLink) return;
+    const refused = text === null ? undefined : (await decodeLink(text)).refused;
     // The address may have changed again meanwhile; that change has its own event.
     if (!live || linkText() !== text) return;
     const { mode, origin } = useStore.getState();
     if (refused && mode === 'cutting' && origin === 'work') {
-      if (refused !== 'newer') clearLink();
+      if (refused !== 'newer') clearLink(text);
       useStore.setState({ linkProblem: refused });
       return;
     }
