@@ -254,10 +254,16 @@ export const SHARE_LIMITS: DocumentLimits = {
  *   at a fourth of a laptop's speed come to 7,400 (open, over a pattern), 310,000 and 400,000.
  *   The dearest that weighs less than a link holds, of some 12,000 lines tried, takes 0.9 s in
  *   Node on a laptop, and about three seconds in a page so slowed.
- * - A decoration is worked out from the whole paper, whatever was asked. What it takes goes by that
- *   paper and not by the points before it: a few milliseconds on most, a second at the dearest
- *   found (a second edge treatment on a rim that wears one, over two dense patterns), three and a
- *   half in a page at a fourth of a laptop's speed.
+ * - A decoration is worked out from the whole paper, whatever was asked, and takes about as long
+ *   as the paper has corners. How many a stamp or a pattern can leave is bounded by the room for
+ *   its holes; how many a line can is not, so the lines before it are counted (`points`): each
+ *   point is a corner, and up to `most` when it stands nearer than `near` grid steps to the one
+ *   before it, which is `near / step` of them. Past `decorated.free` the weight grows as a
+ *   tangle's does, for every decoration that follows: a link holds none after some 6,500. The
+ *   dearest decoration found in one takes a second in Node, and under three in a page so slowed.
+ *   A hundred strokes of a hand come to 3,000 to
+ *   5,000, half a minute of scribbling to 1,200, and to 2,800 zoomed in as far as it goes.
+ *   `all` weighs a link's own count past 24,000: every later cut goes over all of them.
  * - A row of a stamp is a decoration whose holes have a stamp's many corners, and the cut after
  *   it is the dearer for them: it weighs twice the others.
  * - A pattern's work grows with the places of its lattice that its patches cover
@@ -278,6 +284,12 @@ export const WORK = {
   },
   decoration: 100,
   stamps: 200,
+  points: {
+    near: 48,
+    most: 4,
+    all: { free: 24_000, per: 4 },
+    decorated: { free: 5000, per: 1, long: 1000 },
+  },
   pattern: {
     dots: { made: 0.12, tried: 0.007 },
     honeycomb: { made: 0.12, tried: 0.007 },
@@ -337,13 +349,40 @@ export function workOfCut(source: CutSource, most: number = SHARE_LIMITS.work): 
 }
 
 /**
+ * How many corners a line counts for under a decoration: one for each point, and up to `most` for
+ * one that stands nearer to the point before it than `near`, since the clean-up's lines round
+ * corners that near cross each other.
+ */
+export function cornersOf(line: readonly Vec2[]): number {
+  const { near, most } = WORK.points;
+  let corners = 0;
+  for (let i = 0; i < line.length; i++) {
+    const p = line[i]!;
+    const q = line[i === 0 ? line.length - 1 : i - 1]!;
+    const dx = Math.round(p[0] * QUANT.length) - Math.round(q[0] * QUANT.length);
+    const dy = Math.round(p[1] * QUANT.length) - Math.round(q[1] * QUANT.length);
+    const step = Math.max(1, Math.abs(dx), Math.abs(dy));
+    corners += Math.min(most, Math.max(1, Math.floor(near / step)));
+  }
+  return corners;
+}
+
+/**
  * The work of replaying these cuts: what a link's `work` limit is held against. The count stops
  * once it is past `most`, and the answer is then some number above it.
  */
 export function workOf(cuts: readonly CutSource[], most: number = SHARE_LIMITS.work): number {
+  const { all, decorated } = WORK.points;
   let work = 0;
+  let points = 0;
   for (const source of cuts) {
-    work += workOfCut(source, most - work);
+    if (source.tool === 'decor') work += Math.floor(weighed(points, decorated));
+    if (source.tool === 'scissors') {
+      const before = points;
+      points += cornersOf(source.points);
+      work += Math.floor((Math.max(points, all.free) - Math.max(before, all.free)) / all.per);
+    }
+    if (work <= most) work += workOfCut(source, most - work);
     if (work > most) break;
   }
   return work;

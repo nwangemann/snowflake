@@ -272,27 +272,42 @@ const REFUSED_TIMEOUT_MS = 20_000;
 /** Ten tangled documents, each weighed, sent and read: 2 s on a quiet machine, 15 on a very busy one. */
 const TANGLED_TIMEOUT_MS = 60_000;
 
-/** Two links of thousands of points sent and replayed: 3 s on a quiet machine. */
+/** Rims of thousands of teeth, each decorated twice: 3 s on a quiet machine. */
 const FINE_TIMEOUT_MS = 60_000;
 
 /**
- * Links that wear an Echo on a pattern cut through by one fine line, with a crumb of paper left
- * standing in one of its windows: 3,000 points, and 3,982 with Picots first.
+ * Links that wear an Echo on a pattern cut through by one fine line of small loops: 3,000 points,
+ * and 3,982 with Picots first.
  */
-const FINE_LINKS: readonly [name: string, points: number, link: string][] = [
-  [
-    'a pattern, a line and an Echo',
-    3000,
-    'z1VhLjtpAEMVuIUagQc7wE3iwgMbW7H2QnCGbnGOkYBZZ5zBziEgDI83nCDlADhC5bfe3qt3GQJJ1yV3l6lfvvWqPEL_76B_6nvfzu_f0Zf-18zT78fnXYrjtJvN7ehMPJksSB-vVp6Szmr54e59FFnGfDmZLEt8pkd52fk9FZJT4q-nB2_vBppeISLDejBI_Kr7Z5HniGzqYhfybMc9TRMw8yXwhncYiLI9SAZBHq02J3EoVTA_eLj-N9UDOE0k9oH3RnQcR2Zp50g8C_-jR-yaVNll2-SdHL0N-59nLzFazFhxZBGqbyEPLCoL1avTgR6wC-HqKPNDvHK0RuG3PrIKeUsEG6IFbnleSDoGi7Wjbqc2h7DArql0wJSKsoVa07QrsVs2hFQzKPDjatiZA6lANd0dBNb-EaJx-ECvajIHj-LCiTR8rhg8L2swKJFQb16PivWwOryAA0BaNJRw2QnU18vyy2cjjeM8RamMwjCkdGAxBAcihZmm1ecAWOKFNa_WLI6rN7oAc-kaGCnRhDjXurRxSTtVO7AqjOoMIpKzAgurT2BXBu9JQyk5T2RXtgZ7nnaSX1-XitBa6rFVQy5SaLtsxZTIl6FpuJVSbOsJ7kKu8TRVt7GoMqYTqRnhv4BlUtFk9QzyYhHx6ruYZKg49UZfFyBu6rIgSossiD4LqFkxp1-VqsEsOtU2cG6qr7qRvxObOMMWuc2dn9gwA3i_lGfQKmnqG99yH4l7v7-qygmpNl6v9rhGqwYjLfqcTCI5qsSmdZefIEMN9Ic9QjzZ6Rw121QTmvJ6BcahWtHbX_6kuo6hGmNLp1aJ-j2Q-VB2eYhfANtyKP05CdUPPkCGkcz3PkHFqcfUMrxKH2nVZ1_9L6LI0iqAuUx3V7hsMrsu21wT7qwXUHcahp2640oIJ7xyGZwibbmQa6RQ_-s94BmApzTelNi-LV9DlsNG7q4wpN11u_2ph7PJtN1xVL0_0DAjaFM9gKLbdIzfzDOGCAj2o3cg0z1ByqDmK7i-Lougr6zL6CoRh6nyvFriO5O-hjvxRjzbi-4_-b9L5Aw',
-  ],
-  [
-    'Picots, a pattern, a line and an Echo',
-    3982,
-    'z1VlLjtpAEMV2CCMQiAyfEXggQGNr9hwkZ8gm50DKmEUWWeUwOUMUaWAkhjlCDpADRG7b7f5Ul7tt4yTrll3l8qv3XlU73hvvbWvv_nBbbnvvHruO8_OL8_3j4VPr6_tvH37NB9t2OLsnN0FvsvCC4Xr1Lmytps_OwaUn86BLencLL7gVTjrb2T3JT0ahu5oenYM73HTC_GS43oxCd5k8s4njBDekd-ezZ8YsTnKixglnc-5t9ITGETIA4ki5CSd9LoPp0XmM30ZrwMdZcjUg3bw6D_nJVo2ze_XgDz05n7nUJos2e-TkRJrPeXIitdS0BCd6ApUtj0PSDIbr1ejBXdIM4N-TxIE-54SewGV7ohl0hAw2QA3M4py93QBIGkfbo1gcQl-GotoEU_kJLSiKtscEu1lxSAaDNI4ebVsVIEWohqsjoJr9hOV49-qhaFMajuEDRZvcVhQfCNrUDDhUK79HxHtaHJbBEEDbcszh0ArVWcuzn01bXo_3GKEYg-mY0oDBNCgAOVRNrTAOWAIjtEmlfjZEtVodkENfvIEAXZhDlf-WNimjaiN2hVEdQQSSZoCguhy7avAuFJTQt4nsqq2BHOfi7a6vy8nbKuiylEEhU0q6jGNKZUrQtfQ5VKs6wmoQqzymihi7Kk3KodoK7xaeQUQb6hmC3sRn3dOYZ8g4tKQu5y2v6LIgShpdzuNoUF2BKXFdzho75VCs48xQnVVn9-Jh7kyn2EXurGbPAOD9Wp5BzsDWM1xiH6r3en9XlwVUS7qczXdWqAZPTOY7mUD0qM4npVpmjkhjuK_kGYrRRm6Jwq6SwNTrGSiHSklL__o_1WUtqjVMabS1KJ4jqQ8VmyeZBXQTbsYfpVBt6RkiDek05xkiRi2mnuHMcSiuy7L-X0OXuVYEdZnIqDafYPS6jG0T8K0FVB3KoWUnXG7AhGcOxTP4thOZRDrJh_4zngEYSuNJqcpmsQFd9q32rjymzHS5-tZCmeWrTriiXpb0DBq0CZ5BUWzcI9t5Bn9OgBoUTmSSZ0g5VG1F881innTDuqzdAukwVd_WQq8j8T7UkD8s2FW4UAH2h417BoVdzT2DZXUudJavRZcTBitym-a6bDTBdIP-xEd1meg2YTZbC_PqoBxafcJFVbFAL21ugew8g7jSKbfF1XmGROXRHYzcvpU3i4gu8-OqjS6b3ITh3sRma4HNkWyWByfpWrfigm1iJl1ANTBjX80zQFtcq70ajOozzqEF96HVdJlzBo3pcsHWIlBdi-ENVZYB3dij-8OiWyDzmaPsRCaQjue6e_e31_oD',
-  ],
-];
+const FINE_LINKS = [
+  'z1VhLjtpAEMVuIUagQc7wE3iwgMbW7H2QnCGbnGOkYBZZ5zBziEgDI83nCDlADhC5bfe3qt3GQJJ1yV3l6lfvvWqPEL_76B_6nvfzu_f0Zf-18zT78fnXYrjtJvN7ehMPJksSB-vVp6Szmr54e59FFnGfDmZLEt8pkd52fk9FZJT4q-nB2_vBppeISLDejBI_Kr7Z5HniGzqYhfybMc9TRMw8yXwhncYiLI9SAZBHq02J3EoVTA_eLj-N9UDOE0k9oH3RnQcR2Zp50g8C_-jR-yaVNll2-SdHL0N-59nLzFazFhxZBGqbyEPLCoL1avTgR6wC-HqKPNDvHK0RuG3PrIKeUsEG6IFbnleSDoGi7Wjbqc2h7DArql0wJSKsoVa07QrsVs2hFQzKPDjatiZA6lANd0dBNb-EaJx-ECvajIHj-LCiTR8rhg8L2swKJFQb16PivWwOryAA0BaNJRw2QnU18vyy2cjjeM8RamMwjCkdGAxBAcihZmm1ecAWOKFNa_WLI6rN7oAc-kaGCnRhDjXurRxSTtVO7AqjOoMIpKzAgurT2BXBu9JQyk5T2RXtgZ7nnaSX1-XitBa6rFVQy5SaLtsxZTIl6FpuJVSbOsJ7kKu8TRVt7GoMqYTqRnhv4BlUtFk9QzyYhHx6ruYZKg49UZfFyBu6rIgSossiD4LqFkxp1-VqsEsOtU2cG6qr7qRvxObOMMWuc2dn9gwA3i_lGfQKmnqG99yH4l7v7-qygmpNl6v9rhGqwYjLfqcTCI5qsSmdZefIEMN9Ic9QjzZ6Rw121QTmvJ6BcahWtHbX_6kuo6hGmNLp1aJ-j2Q-VB2eYhfANtyKP05CdUPPkCGkcz3PkHFqcfUMrxKH2nVZ1_9L6LI0iqAuUx3V7hsMrsu21wT7qwXUHcahp2640oIJ7xyGZwibbmQa6RQ_-s94BmApzTelNi-LV9DlsNG7q4wpN11u_2ph7PJtN1xVL0_0DAjaFM9gKLbdIzfzDOGCAj2o3cg0z1ByqDmK7i-Lougr6zL6CoRh6nyvFriO5O-hjvxRjzbi-4_-b9L5Aw',
+  'z1VlLjtpAEMV2CCMQiAyfEXggQGNr9hwkZ8gm50DKmEUWWeUwOUMUaWAkhjlCDpADRG7b7f5Ul7tt4yTrll3l8qv3XlU73hvvbWvv_nBbbnvvHruO8_OL8_3j4VPr6_tvH37NB9t2OLsnN0FvsvCC4Xr1Lmytps_OwaUn86BLencLL7gVTjrb2T3JT0ahu5oenYM73HTC_GS43oxCd5k8s4njBDekd-ezZ8YsTnKixglnc-5t9ITGETIA4ki5CSd9LoPp0XmM30ZrwMdZcjUg3bw6D_nJVo2ze_XgDz05n7nUJos2e-TkRJrPeXIitdS0BCd6ApUtj0PSDIbr1ejBXdIM4N-TxIE-54SewGV7ohl0hAw2QA3M4py93QBIGkfbo1gcQl-GotoEU_kJLSiKtscEu1lxSAaDNI4ebVsVIEWohqsjoJr9hOV49-qhaFMajuEDRZvcVhQfCNrUDDhUK79HxHtaHJbBEEDbcszh0ArVWcuzn01bXo_3GKEYg-mY0oDBNCgAOVRNrTAOWAIjtEmlfjZEtVodkENfvIEAXZhDlf-WNimjaiN2hVEdQQSSZoCguhy7avAuFJTQt4nsqq2BHOfi7a6vy8nbKuiylEEhU0q6jGNKZUrQtfQ5VKs6wmoQqzymihi7Kk3KodoK7xaeQUQb6hmC3sRn3dOYZ8g4tKQu5y2v6LIgShpdzuNoUF2BKXFdzho75VCs48xQnVVn9-Jh7kyn2EXurGbPAOD9Wp5BzsDWM1xiH6r3en9XlwVUS7qczXdWqAZPTOY7mUD0qM4npVpmjkhjuK_kGYrRRm6Jwq6SwNTrGSiHSklL__o_1WUtqjVMabS1KJ4jqQ8VmyeZBXQTbsYfpVBt6RkiDek05xkiRi2mnuHMcSiuy7L-X0OXuVYEdZnIqDafYPS6jG0T8K0FVB3KoWUnXG7AhGcOxTP4thOZRDrJh_4zngEYSuNJqcpmsQFd9q32rjymzHS5-tZCmeWrTriiXpb0DBq0CZ5BUWzcI9t5Bn9OgBoUTmSSZ0g5VG1F881innTDuqzdAukwVd_WQq8j8T7UkD8s2FW4UAH2h417BoVdzT2DZXUudJavRZcTBitym-a6bDTBdIP-xEd1meg2YTZbC_PqoBxafcJFVbFAL21ugew8g7jSKbfF1XmGROXRHYzcvpU3i4gu8-OqjS6b3ITh3sRma4HNkWyWByfpWrfigm1iJl1ANTBjX80zQFtcq70ajOozzqEF96HVdJlzBo3pcsHWIlBdi-ENVZYB3dij-8OiWyDzmaPsRCaQjue6e_e31_oD',
+] as const;
 
-const isFine = (cut: CutSource): boolean => cut.tool === 'scissors';
+/** A decorated pattern whose one line of 172 points leaves a crumb of paper in a window. */
+const CRUMB_LINK =
+  'zY2Rm5ljD-KDyXt5Xxr2C7xgPCH5l3C_4gfGA4HcojSm-Fyq-n4D4XjRzcInTwt59RLgHZP4-ItwDMY-we3Dbi6wP2V5McUzzsIujhgN2cXTz8bkHM1wHs71M7A1Mn1gZGVuq35X_imJmYWhgus7OAAA';
+
+const polar = (reach: number, angle: number): [number, number] => [
+  reach * Math.cos(angle),
+  reach * Math.sin(angle),
+];
+/** Teeth along the rim of a 3 point sheet, `count` of them in each of `lines` that never cross. */
+const teethOnRim = (lines: number, count: number): CutSource[] =>
+  Array.from({ length: lines }, (_line, j) => {
+    const wide = Math.PI / 3 + 0.04;
+    const from = -0.02 + (wide * j) / lines;
+    const to = from + wide / lines + 0.0005;
+    const teeth = Array.from({ length: count }, (_tooth, i) =>
+      polar(0.85 + (i % 2 ? 0.001 : -0.001), from + ((to - from) * i) / (count - 1)),
+    );
+    return line([...teeth, polar(2, to), polar(2, from)]);
+  });
+const deepEcho: CutSource = {
+  tool: 'decor',
+  spec: { style: 'echo', where: 'rim', amount: 0.7, depth: 1474 / QUANT.length },
+  keep: 0,
+};
 /** The time the last cut takes on a paper that wears the others, in milliseconds. */
 const lastCutTime = (made: readonly CutSource[]): number => {
   const replay = replaySteps({ version: 1, n: 3, cuts: [...made] });
@@ -301,6 +316,8 @@ const lastCutTime = (made: readonly CutSource[]): number => {
   replay.step();
   return performance.now() - start;
 };
+const leastTime = (made: readonly CutSource[]): number =>
+  Math.min(...Array.from({ length: 4 }, () => lastCutTime(made)));
 
 // Lines that cross themselves.
 let state = 1;
@@ -879,21 +896,55 @@ describe('codec', () => {
     });
   });
 
+  it('refuses a decoration after more fine corners than it is quick on', async () => {
+    // the weights are part of the link format, as the others are
+    expect(WORK.points).toEqual({
+      near: 48,
+      most: 4,
+      all: { free: 24_000, per: 4 },
+      decorated: { free: 5000, per: 1, long: 1000 },
+    });
+    for (const link of FINE_LINKS)
+      expect(await decodeLink(link)).toEqual({ doc: null, refused: 'heavy' });
+    // the lines alone weigh what they did, and a long scribble is still decorated at no more
+    const beads = decor('beads');
+    expect(workOf([scribble(30), beads])).toBe(workOf([scribble(30)]) + 100);
+    // a hundred strokes of a hand, and every part of a set
+    const stroke = line(
+      Array.from({ length: 50 }, (_, i) => [0.3 + 0.01 * i, 0.1 + 0.03 * Math.sin(i / 4)]),
+      false,
+    );
+    const strokes = Array.from({ length: 100 }, () => stroke);
+    expect(workOf([...strokes, beads, beads, beads])).toBe(600);
+  });
+
   it(
-    'opens a link that decorates a finely cut paper without a long hold',
+    'works a decoration out in a moment beside a crumb of paper left in a window',
     { timeout: FINE_TIMEOUT_MS },
     async () => {
-      for (const [name, points, link] of FINE_LINKS) {
-        const { cuts: sent } = (await decode(link))!;
-        expect(
-          sent.filter(isFine).map((cut) => cut.tool === 'scissors' && cut.points.length),
-          name,
-        ).toEqual([points]);
-        // Measured against the same Echo without the line, so that a busy machine slows both: once
-        // or twice that. Grown in one call with every other window, the crumb made it 14 times.
-        const plain = sent.filter((cut) => !isFine(cut));
-        lastCutTime(plain); // the first run is slower
-        expect(lastCutTime(sent) / lastCutTime(plain), name).toBeLessThan(7);
+      const sent = (await decode(CRUMB_LINK))!.cuts;
+      // Measured against the same paper without the line, so that a busy machine slows both:
+      // about as long. Grown in one call with every other window, the crumb made it three times.
+      const plain = sent.filter((cut) => cut.tool !== 'scissors');
+      expect(leastTime(sent) / leastTime(plain)).toBeLessThan(2);
+    },
+  );
+
+  it(
+    'takes no longer for a rim of many fine teeth than for their number',
+    { timeout: FINE_TIMEOUT_MS },
+    () => {
+      for (const [lines, points] of [
+        [4, 500],
+        [16, 250],
+      ] as const) {
+        const sent = [...teethOnRim(lines, points), deepEcho];
+        expect(workOf(sent)).toBeLessThan(SHARE_LIMITS.work);
+        // Measured against the same Echo on a tenth of the teeth, so that a busy machine slows
+        // both: 7 to 17 times that. Grown whole, the rim made it 60 to 90 times.
+        const fewer = [...teethOnRim(lines, points / 10), deepEcho];
+        lastCutTime(fewer); // the first run is slower
+        expect(lastCutTime(sent) / lastCutTime(fewer)).toBeLessThan(35);
       }
     },
   );
