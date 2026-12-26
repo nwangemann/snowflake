@@ -254,10 +254,11 @@ export const SHARE_LIMITS: DocumentLimits = {
  *   at a fourth of a laptop's speed come to 7,400 (open, over a pattern), 310,000 and 400,000.
  *   The dearest that weighs less than a link holds, of some 12,000 lines tried, takes 0.9 s in
  *   Node on a laptop, and about three seconds in a page so slowed.
- * - A decoration is worked out from the whole paper, whatever was asked. What it takes goes by that
- *   paper and not by the points before it: a few milliseconds on most, a second at the dearest
- *   found (a second edge treatment on a rim that wears one, over two dense patterns), three and a
- *   half in a page at a fourth of a laptop's speed.
+ * - A decoration is worked out from the whole paper, whatever was asked, and weighs the same on
+ *   any. It takes a few milliseconds on most papers, and up to a second on a dense one made by
+ *   hand. THE WEIGHT DOES NOT SEE FINE TEETH: an Echo on a rim or round holes cut in thousands of
+ *   them weighs 100 and is one step of several seconds, in a page at a fourth of a laptop's speed
+ *   16 to 25 for the rim and 5 to 8.6 for the holes. `codec.slow.fixtures.ts` holds such links.
  * - A row of a stamp is a decoration whose holes have a stamp's many corners, and the cut after
  *   it is the dearer for them: it weighs twice the others.
  * - A pattern's work grows with the places of its lattice that its patches cover

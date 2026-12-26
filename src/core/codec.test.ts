@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LINK_FIXTURES } from './codec.fixtures.ts';
+import { SLOW_LINKS } from './codec.slow.fixtures.ts';
 import {
   CODEC,
   decode,
@@ -895,6 +896,23 @@ describe('codec', () => {
         lastCutTime(plain); // the first run is slower
         expect(lastCutTime(sent) / lastCutTime(plain), name).toBeLessThan(7);
       }
+    },
+  );
+
+  // A known limit (ADR 0007): the weight does not see what fine teeth cost a decoration. Nothing
+  // is replayed here, since one of these takes seconds. A cure by weight changes this test.
+  it.each(SLOW_LINKS.map((slow) => [slow.key, slow] as const))(
+    'accepts the slow link %s of fine teeth and an Echo, at a weight that does not show its cost',
+    async (_key, slow) => {
+      const read = await decodeLink(slow.link);
+      expect(read.refused).toBeNull();
+      const sent = read.doc!;
+      expect(sent.cuts).toHaveLength(slow.cuts);
+      expect(sent.cuts.at(-1)).toMatchObject({ tool: 'decor', spec: { style: 'echo' } });
+      expect(workOfCut(sent.cuts.at(-1)!)).toBe(WORK.decoration);
+      expect(workOf(sent.cuts)).toBe(slow.weight);
+      expect(slow.weight).toBeLessThan(SHARE_LIMITS.work / 10);
+      expect(await encode(sent)).not.toBeNull();
     },
   );
 
