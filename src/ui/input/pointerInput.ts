@@ -93,6 +93,11 @@ type Gesture =
 
 const onContext = (event: Event): void => event.preventDefault();
 
+/** A finger that moves on the overlay is the tool's, never the start of a scroll of the page. */
+const onTouchMove = (event: Event): void => {
+  if (event.cancelable) event.preventDefault();
+};
+
 const track = (p: ScreenPoint, event: PointerEvent): Tracked => ({
   x: p.x,
   y: p.y,
@@ -337,6 +342,7 @@ export function attachInput(
   el.addEventListener('pointercancel', onCancel as EventListener);
   el.addEventListener('wheel', onWheel as EventListener, { passive: false });
   el.addEventListener('contextmenu', onContext);
+  el.addEventListener('touchmove', onTouchMove, { passive: false });
   // Before anything under the finger hears of the press.
   window.addEventListener('pointerdown', onHold, { capture: true });
   window.addEventListener('pointerup', onLetGo, { capture: true });
@@ -350,6 +356,7 @@ export function attachInput(
     el.removeEventListener('pointercancel', onCancel as EventListener);
     el.removeEventListener('wheel', onWheel as EventListener);
     el.removeEventListener('contextmenu', onContext);
+    el.removeEventListener('touchmove', onTouchMove);
     window.removeEventListener('pointerdown', onHold, { capture: true });
     window.removeEventListener('pointerup', onLetGo, { capture: true });
     window.removeEventListener('pointercancel', onLetGo, { capture: true });

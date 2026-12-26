@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cutting works in Safari on an iPhone. It took every drag with some height in it for a scroll of the page, so the line vanished as it began.
 - Decorations on a finely cut paper take less time, most of all after a dense pattern or one long line: at best a fifteenth of it.
 - A shared link is read and opened in the background, so the page keeps answering while a detailed snowflake is rebuilt. One that takes longer than six seconds to rebuild is given up with a message.
 - The license texts of the libraries the app is built with are published with it, in `licenses.txt`.

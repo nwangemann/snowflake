@@ -27,6 +27,14 @@ body,
   height: 100%;
 }
 
+/* The page itself never scrolls, bounces or pulls to refresh: Safari on a phone took any drag with
+   some height in it for a scroll, and the tool under the finger lost it. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .app {
   position: fixed;
   inset: 0;
@@ -63,9 +71,15 @@ body,
   pointer-events: none;
 }
 
-/* The overlay takes every pointer: the active tool, pinch and pan, the wheel. */
+/* The overlay takes every pointer: the active tool, pinch and pan, the wheel. The canvas under it says
+   the same of touch: Safari on a phone reads the rule there, since an overlay with nothing drawn in it
+   counts for nothing. */
+.stage,
 .overlay {
   touch-action: none;
+}
+
+.overlay {
   user-select: none;
   -webkit-user-select: none;
 }

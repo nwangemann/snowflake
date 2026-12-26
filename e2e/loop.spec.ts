@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drag } from './app.ts';
+import { drag, openApp } from './app.ts';
 
 // The core loop at phone size: cut across the rim, undo, redo, unfold, and see the card. The stroke
 // is a finger's in Chromium, whose DevTools protocol can move one, and the mouse's elsewhere.
@@ -83,4 +83,22 @@ test('cut across the rim, undo, redo, unfold, and the card appears @every-engine
   await expect(card).toHaveAttribute('data-open', 'true', { timeout: REVEAL_TIMEOUT_MS });
   await expect(card.getByRole('button', { name: 'Keep cutting' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'New snowflake' })).toBeVisible();
+});
+
+// Safari on a phone reads the touch rule of what is drawn under the overlay, and gave every drag with
+// some height in it to a scroll of the page. No engine here does that, so the rules themselves are held.
+test('a finger on the paper never scrolls the page @every-engine', async ({ page }) => {
+  await openApp(page);
+  for (const layer of ['.overlay', '.stage'])
+    await expect(page.locator(layer), layer).toHaveCSS('touch-action', 'none');
+  for (const root of ['html', 'body']) {
+    await expect(page.locator(root), root).toHaveCSS('overflow', 'hidden');
+    await expect(page.locator(root), root).toHaveCSS('overscroll-behavior', 'none');
+  }
+  const refused = await page.locator('.overlay').evaluate((overlay) => {
+    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    overlay.dispatchEvent(move);
+    return move.defaultPrevented;
+  });
+  expect(refused).toBe(true);
 });
