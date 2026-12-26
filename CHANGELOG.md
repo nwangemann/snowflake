@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Decorations on a finely cut paper take less time, most of all after a dense pattern or one long line: at best a fifteenth of it.
-- A shared link opens in the background, so the page keeps answering while a detailed snowflake is rebuilt. One that takes longer than six seconds is given up with a message.
+- A shared link is read and opened in the background, so the page keeps answering while a detailed snowflake is rebuilt. One that takes longer than six seconds to rebuild is given up with a message.
 - The license texts of the libraries the app is built with are published with it, in `licenses.txt`.
 - The label at the point of a first visitor's paper reads "center", in the American spelling of every other word on the page.
 - Every control takes a finger over at least 44 px: the sliders, Just here, the card's handle and its sound switch were smaller. The handles of a small stamp stand clear of it, so its shape shows and each can be hit.

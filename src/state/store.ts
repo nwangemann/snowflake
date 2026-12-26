@@ -39,7 +39,6 @@
 // `showFinished` puts the stage back on the first, before anything takes its picture.
 
 import { create } from 'zustand';
-import { decodeLink } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import {
   commit,
@@ -101,7 +100,7 @@ import {
 import { atOrder } from './dial.ts';
 import { keepWatch } from './keeping.ts';
 import { paperLock } from './paperLock.ts';
-import { historyAway, historyInSlices } from './replay.ts';
+import { historyInSlices, linkAway, refusalAway } from './replay.ts';
 import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
 import {
   forgetFound,
@@ -1461,18 +1460,9 @@ async function openPage(
     arrive(early, { mode: 'cutting' });
     return;
   }
-  // A link that holds too much work is turned away here, before a cut is replayed; one that
-  // passes and still takes too long is given up by the replay. Both are `heavy`.
-  const { doc, refused } = await decodeLink(text);
-  let shared: History | null = null;
-  let problem: LinkProblem = refused ?? 'heavy';
-  if (doc && live()) {
-    try {
-      shared = await historyAway(doc, { ...OPEN_REPLAY, live });
-    } catch {
-      problem = 'bad';
-    }
-  }
+  // A link that holds too much work is turned away before a cut is replayed; one that passes and still
+  // takes too long is given up in the replay. Both are `heavy`.
+  const { history: shared, refused } = await linkAway(text, { ...OPEN_REPLAY, live });
   if (!live()) return;
   if (shared) {
     useStore.setState({ history: shared, origin: 'shared' });
@@ -1484,7 +1474,7 @@ async function openPage(
   if (refused === 'newer') openedLink = null;
   else clearLink(text);
   const own = await readOwn();
-  if (live()) arrive(own, { mode: 'cutting', linkProblem: problem });
+  if (live()) arrive(own, { mode: 'cutting', linkProblem: refused });
 }
 
 /** True once the visitor has done anything to the sheet the page opened with. */
@@ -2193,7 +2183,7 @@ export function connectAutosave(): () => void {
     const text = linkText();
     // The same as on show, or none on show and none asked for: nothing to do.
     if (text === openedLink) return;
-    const refused = text === null ? undefined : (await decodeLink(text)).refused;
+    const refused = text === null ? null : await refusalAway(text, OPEN_REPLAY);
     // The address may have changed again meanwhile; that change has its own event.
     if (!live || linkText() !== text) return;
     const { mode, origin } = useStore.getState();

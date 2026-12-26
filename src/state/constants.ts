@@ -94,13 +94,16 @@ export const LINK_KEY = '#f=';
 /**
  * Replaying a document as the page opens (a shared link, the saved work): cuts are replayed in
  * slices of `sliceMs` of work with a turn for the page between them; a shared flake still
- * replaying after `abandonMs` is given up and the app opens normally. A shared flake is replayed in a
- * worker, which has `startMs` to say that it runs: its file may come over a slow line.
+ * replaying after `abandonMs` is given up and the app opens normally. A shared flake is read and
+ * replayed in a worker, which has `startMs` to say that it runs (its file may come over a slow line)
+ * and `abandonMs` to read the link. It sends the cuts back `partCuts` to a message: eight of the longest
+ * lines a link may hold take a slow phone about 50 ms to unpack.
  */
 export const OPEN_REPLAY = {
   sliceMs: 30,
   abandonMs: 6000,
   startMs: 10_000,
+  partCuts: 8,
 } as const;
 
 /**

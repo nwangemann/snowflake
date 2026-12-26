@@ -78,6 +78,34 @@ export function fnv1a(bytes: Uint8Array, seed: number): number {
   return h;
 }
 
+/** What a document's bytes come to: a hash from each of `NAMING.seeds`, one for the draw, the length. */
+interface Marks {
+  first: number;
+  second: number;
+  drawn: number;
+  length: number;
+}
+
+/**
+ * The marks of the documents asked about, each read once: a page asks for the id and the name of the
+ * same one again and again, and a link can hold a million points. A document is never changed in place.
+ */
+const MARKS = new WeakMap<FlakeDocument, Marks>();
+
+function marksOf(doc: FlakeDocument): Marks {
+  const known = MARKS.get(doc);
+  if (known) return known;
+  const bytes = documentBytes(doc);
+  const marks: Marks = {
+    first: fnv1a(bytes, NAMING.seeds[0]),
+    second: fnv1a(bytes, NAMING.seeds[1]),
+    drawn: fnv1a(bytes, NAMING.draw.seed),
+    length: bytes.length,
+  };
+  MARKS.set(doc, marks);
+  return marks;
+}
+
 export interface FlakeName {
   /** "Quiet Lantern". */
   name: string;
@@ -95,9 +123,8 @@ const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g
  * the same id everywhere; the shelf keeps one flake per id.
  */
 export function documentId(doc: FlakeDocument): string {
-  const bytes = documentBytes(doc);
-  const [h1, h2] = NAMING.seeds.map((seed) => fnv1a(bytes, seed).toString(16));
-  return `${h1}-${h2}-${bytes.length.toString(16)}`;
+  const { first, second, length } = marksOf(doc);
+  return [first, second, length].map((mark) => mark.toString(16)).join('-');
 }
 
 /**
@@ -109,8 +136,7 @@ export function pickOf(
   count: number,
   which: 'first' | 'second' = 'first',
 ): number {
-  const seed = NAMING.seeds[which === 'first' ? 0 : 1];
-  return (fnv1a(documentBytes(doc), seed) >>> NAMING.pickShift) % count;
+  return (marksOf(doc)[which] >>> NAMING.pickShift) % count;
 }
 
 /** Something about how a flake was made that its name may lean toward. */
@@ -184,10 +210,10 @@ export function leaningsOf(doc: FlakeDocument): Leaning[] {
   return leanings;
 }
 
-/** A source of choices for one document: each call gives a whole number from 0 to `count` − 1. */
-function chooser(bytes: Uint8Array): (count: number) => number {
-  const { seed, step, shifts, mixers } = NAMING.draw;
-  let state = fnv1a(bytes, seed);
+/** A source of choices from one hash: each call gives a whole number from 0 to `count` − 1. */
+function chooser(drawn: number): (count: number) => number {
+  const { step, shifts, mixers } = NAMING.draw;
+  let state = drawn;
   return (count) => {
     state = (state + step) >>> 0;
     let z = state;
@@ -219,9 +245,12 @@ export interface NameDraw {
 /** What two words of one root share: "Frosted" and "Frost", "Candlelit" and "Candle". */
 const rootOf = (word: string): string => word.slice(0, NAMING.root);
 
-/** Draw a name from a document and its codec bytes. The order of the draws is file format. */
-function draw(doc: FlakeDocument, bytes: Uint8Array): NameDraw {
-  const choose = chooser(bytes);
+/**
+ * The two words of a document's name, and what each leaned toward. The order of the draws is file
+ * format.
+ */
+export function drawName(doc: FlakeDocument): NameDraw {
+  const choose = chooser(marksOf(doc).drawn);
   const leanings = leaningsOf(doc);
   let adjectiveFrom: NamePoolKey | null = null;
   let nounFrom: NamePoolKey | null = null;
@@ -248,15 +277,9 @@ function draw(doc: FlakeDocument, bytes: Uint8Array): NameDraw {
   return { adjective, noun: nouns[noun]!, adjectiveFrom, nounFrom };
 }
 
-/** The two words of a document's name, and what each leaned toward. */
-export function drawName(doc: FlakeDocument): NameDraw {
-  return draw(doc, documentBytes(doc));
-}
-
 /** The name and number of a document. */
 export function nameOf(doc: FlakeDocument): FlakeName {
-  const bytes = documentBytes(doc);
-  const { adjective, noun } = draw(doc, bytes);
-  const number = 1 + (fnv1a(bytes, NAMING.seeds[1]) % NAMING.numbers);
+  const { adjective, noun } = drawName(doc);
+  const number = 1 + (marksOf(doc).second % NAMING.numbers);
   return { name: `${adjective} ${noun}`, number, label: `No. ${grouped(number)}` };
 }

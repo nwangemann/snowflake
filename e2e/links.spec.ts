@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LINK_FIXTURES } from '../src/core/codec.fixtures.ts';
 import { SLOW_LINKS } from '../src/core/codec.slow.fixtures.ts';
-import { decode, documentBytes, toBase64url } from '../src/core/codec.ts';
-import type { FlakeDocument } from '../src/core/document.ts';
+import { decode, documentBytes, encode, toBase64url } from '../src/core/codec.ts';
+import type { CutSource, FlakeDocument } from '../src/core/document.ts';
 import { currentPaper, historyFromDocument } from '../src/core/history.ts';
 import { nameOf } from '../src/core/naming.ts';
 import { OPEN_REPLAY } from '../src/state/constants.ts';
@@ -156,40 +156,59 @@ test('a link that cannot be read says so and leaves the paper alone', async ({ p
   expect(errors).toEqual([]);
 });
 
-/** What the page noted of a worker of its own, in milliseconds. */
+/** What the page noted of a worker of its own, times in milliseconds. */
 interface Away {
-  /** From the document sent to the worker until the page ended it. */
+  /** From the link sent to the worker until the page ended it. */
   took: number;
-  /** The longest the page has gone without a turn since the document was sent. */
-  held: number;
+  /**
+   * The longest the page has gone without a turn since the worker said that it runs: the link is sent
+   * before the scene starts, which holds the page too. None when it never said so.
+   */
+  held: number | null;
   /** The worker sent the papers back. */
   answered: boolean;
+  /** The most cuts the worker sent in one message. */
+  most: number;
 }
+
+/** How often the page has inflated a link itself, since it was loaded. */
+const inflations = (page: Page): Promise<number> => page.evaluate<number>('window.__inflated');
 
 /** From the next load on, the page notes how its workers fare and its own longest hold since. */
 const watchWorkers = (page: Page): Promise<unknown> =>
   page.addInitScript(`{
     window.__away = [];
+    window.__inflated = 0;
+    window.DecompressionStream = class extends DecompressionStream {
+      constructor(format) {
+        super(format);
+        window.__inflated += 1;
+      }
+    };
+    // The turns go on after the worker, so that work left for the page is seen as well.
+    const watchTurns = (away) => {
+      let last = performance.now();
+      const turns = new MessageChannel();
+      turns.port1.onmessage = () => {
+        const now = performance.now();
+        away.held = Math.max(away.held ?? 0, now - last);
+        last = now;
+        turns.port2.postMessage(0);
+      };
+      turns.port2.postMessage(0);
+    };
     window.Worker = class extends Worker {
       postMessage(message) {
         super.postMessage(message);
         const sent = performance.now();
-        const away = { took: 0, held: 0, answered: false };
+        const away = { took: 0, held: null, answered: false, most: 0 };
         window.__away.push(away);
         this.addEventListener('message', ({ data }) => {
+          if (data.is === 'ready') watchTurns(away);
           if (data.is === 'papers') away.answered = true;
+          if (data.is === 'cuts') away.most = Math.max(away.most, data.cuts.length);
         });
         this.ended = () => (away.took = performance.now() - sent);
-        // The turns go on after the worker, so that work left for the page is seen as well.
-        let last = sent;
-        const turns = new MessageChannel();
-        turns.port1.onmessage = () => {
-          const now = performance.now();
-          away.held = Math.max(away.held, now - last);
-          last = now;
-          turns.port2.postMessage(0);
-        };
-        turns.port2.postMessage(0);
       }
       terminate() {
         this.ended();
@@ -217,7 +236,9 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       expect(away, key).toHaveLength(1);
       const { took, held, answered } = away[0]!;
       // Replayed on the page, the last cut alone would hold it for most of the time.
-      expect(held, key).toBeLessThan(took / 2);
+      expect(held, key).not.toBeNull();
+      expect(held!, key).toBeLessThan(took / 2);
+      expect(await inflations(page), key).toBe(0);
       if ((await read(page, 's.origin')) === 'shared') {
         expect(answered, key).toBe(true);
         expect(await docOf(page), key).toEqual(doc);
@@ -237,6 +258,58 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       ]);
     });
   }
+  expect(errors).toEqual([]);
+});
+
+/** Points in each of the smooth rings below, and how many rings: over a million points, a full link. */
+const RING = { points: 3000, count: 399, center: 30, radius: 3 };
+
+test('a link of a million points is read away from the page, also one put in its address @every-engine', async ({
+  page,
+}) => {
+  test.slow();
+  const { points, count, center, radius } = RING;
+  const ring: CutSource = {
+    tool: 'scissors',
+    closed: true,
+    // Far off the paper: they cut nothing, and are only long to read.
+    points: Array.from({ length: points }, (_, i) => {
+      const turn = (2 * Math.PI * i) / points;
+      return [center + radius * Math.cos(turn), center + radius * Math.sin(turn)] as const;
+    }),
+    keep: 0,
+  };
+  const heart = stampAt('heart', 0.5, 0.2, 0.08);
+  const rings = Array.from({ length: count }, () => ring);
+  const link = (await encode({ version: 1, n: 3, cuts: [...rings, heart] }))!;
+  const doc = (await decode(link))!;
+  await watchWorkers(page);
+  const errors = await openApp(page);
+  const expectOpen = async (): Promise<void> => {
+    await expect(card(page).locator('.card-name')).toHaveText(nameOf(doc).name);
+    expect(await read(page, '[s.origin, s.history.doc.cuts.length]')).toEqual([
+      'shared',
+      count + 1,
+    ]);
+    expect(await paperNow(page)).toEqual(currentPaper(historyFromDocument(doc)));
+    expect(await inflations(page)).toBe(0);
+    const [away] = await page.evaluate<Away[]>('window.__away');
+    expect(away!.answered).toBe(true);
+    expect(away!.most).toBeLessThanOrEqual(OPEN_REPLAY.partCuts);
+  };
+  // In the address of the open page, which reads it in a worker too and is then loaded again.
+  await page.evaluate('window.__first = true');
+  await page.evaluate(`location.hash = 'f=${link}'`);
+  await page.waitForFunction('!window.__first');
+  await whenOpen(page);
+  await expectOpen();
+  await arriveAt(page, linked(link));
+  await expectOpen();
+  // A damaged one leaves the page as it is, and is not read there either.
+  await arriveAt(page, '/?debug');
+  await page.evaluate(`location.hash = 'f=${link.slice(0, -6)}'`);
+  await expect(page.locator('.link-notice')).toHaveText("That link didn't open.");
+  expect(await inflations(page)).toBe(0);
   expect(errors).toEqual([]);
 });
 
