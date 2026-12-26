@@ -2,6 +2,8 @@
 
 Cut a folded paper wedge, then unfold it into a paper snowflake that is yours alone, and turn it in the light. Works on a phone and on a desktop.
 
+**[Cut your own](https://nwangemann.github.io/snowflake/)**, or **[watch a finished one unfold](https://nwangemann.github.io/snowflake/#f=zAUsAtP8BBgQIBJTcAdgHuD0AAKh4yxnvOggG-qgB-gjsIwDsI94-rg_Ca-VM10fMGekjCATidZ4K3B4AlBzSMK0PlhwBBuZMvhTMGYACgAg)**: the whole snowflake is in that link.
+
 It is free and made for fun, and it shows how a few folds and a pair of scissors make a snowflake: every cut in the folded paper comes back on every arm, mirrored and turned, the way it does with real paper.
 
 ![A folded sheet is cut three times with the scissors, then opens fold by fold into a snowflake with six arms](docs/images/snowflake.gif)
@@ -52,7 +54,8 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 
 ## Good to know
 
-- **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. For a snowflake you want to keep, save its picture or its link: both last. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
+- **This is a demo.** An update may change how links and saved snowflakes open, or stop old ones from opening. A saved picture always lasts.
+- **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. For a snowflake you want to keep, save its picture, or keep its link. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
 - A snowflake somebody sent you is not added to your saved ones. It stays through a reload, for as long as its link is in the address, so keep the link.
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
 - If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device, but there is no way to open it again yet.
