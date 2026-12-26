@@ -430,7 +430,8 @@ async function holdPart(page: Page): Promise<() => Promise<void>> {
 test('Decorate is fetched by itself once the page has started', async ({ page }) => {
   const scripts: string[] = [];
   page.on('requestfinished', (request) => {
-    const name = /\/assets\/([^/]*)-[^/]*\.js$/.exec(request.url())?.[1];
+    // the hash is eight characters, and a hyphen may be one of them
+    const name = /\/assets\/([^/]*)-[\w-]{8}\.js$/.exec(request.url())?.[1];
     if (name) scripts.push(name);
   });
   const errors = await openApp(page);
