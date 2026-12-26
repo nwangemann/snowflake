@@ -177,6 +177,7 @@ export const GLYPHS = {
 export const BAR_VARS = {
   '--bar-bottom': `${BARS.bottom}px`,
   '--bar-options': `${BARS.options}px`,
+  '--bar-tiles': `${BARS.tiles}px`,
   '--bar-rail': `${BARS.leftRail}px`,
   '--bar-top': `${BARS.top}px`,
   '--pair-width-wide': `${HISTORY_PAIR.wide.width}px`,
@@ -519,7 +520,7 @@ export const STEPS = {
 } as const;
 
 /**
- * Try a border, the first of the card's group: every decoration as a tile, shelf after
+ * Try a border, in the card's group: every decoration as a tile, shelf after
  * shelf. A press shows the open flake wearing it under a cross-fade of `fadeMs`; `keep` makes it a
  * cut of the paper.
  */

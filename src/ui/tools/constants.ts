@@ -156,8 +156,9 @@ export const DECORATE = {
    * the last holes showing dimmed meanwhile.
    */
   live: { budgetMs: 12, restMs: 140 },
-  /** On a touch screen, with a style pending, each `stepPx` swiped along the tiles moves one style on. */
-  swipe: { stepPx: 44 },
+  /** An upright phone, as the style sheet has it: the tabs over the tiles, and Ideas the first tab. */
+  upright: '(max-width: 899px) and (min-height: 480px)',
+  ideas: { id: 'ideas', label: 'Ideas' },
   /**
    * "Just here": a drag on the paper leaves round patches of `radius` paper units, one
    * every `step` along its way, and the decoration is kept to them. Their outlines
@@ -255,8 +256,20 @@ export const GUIDES = {
 /** The chip's message for a flake that unfolds into `n` pieces. */
 export const piecesText = (n: number): string => `This will unfold into ${n} pieces.`;
 
-/** Surprise: the line strokes on over `drawMs`, then the cut happens. */
-export const SURPRISE_DRAW = { drawMs: 350, width: 2 } as const;
+/**
+ * Surprise: a spark of `spark` px radius flies from the button to where the cut begins over `flyMs`,
+ * bowed by `bow` of the way; the line strokes on over `drawMs`, the cut happens, and its outline
+ * glows, `glowWidth` px wide, and fades over `glowMs`. Another tap need not wait for the glow.
+ */
+export const SURPRISE_DRAW = {
+  flyMs: 280,
+  spark: 5,
+  bow: 0.18,
+  drawMs: 350,
+  width: 2,
+  glowMs: 900,
+  glowWidth: 6,
+} as const;
 
 /**
  * Surprise and Decorate arrive late: their code is fetched when the page is idle, `idleTimeoutMs`

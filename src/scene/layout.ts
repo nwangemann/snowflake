@@ -16,6 +16,8 @@ export const TROUBLE = { tries: 3, lostMs: 3000 } as const;
 export const BARS = {
   bottom: 64,
   options: 44,
+  /** What Decorate's options take more than that on an upright phone, for the row of named tiles. */
+  tiles: 82,
   leftRail: 72,
   top: 56,
   /** The strip along the bottom that Unfold stands in on wide screens. */

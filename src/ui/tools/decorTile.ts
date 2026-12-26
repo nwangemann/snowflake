@@ -64,7 +64,7 @@ export const rowStamp = (chosen: StampId): StampId =>
 export const shelfStyles = (shelf: DecorShelf): DecorStyle[] =>
   DECOR_STYLES.filter((style) => DECOR_STYLE[style].shelf === shelf);
 
-/** Every style, shelf after shelf: the order the arrow keys and a swipe move through. */
+/** Every style, shelf after shelf: the order the arrow keys move through. */
 export const styleOrder = (): DecorStyle[] => DECOR_SHELVES.flatMap(({ id }) => shelfStyles(id));
 
 export interface TilePicture {

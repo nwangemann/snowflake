@@ -153,7 +153,7 @@ test('a slider wears the focus ring @every-engine', async ({ page }) => {
 });
 
 for (const end of ['pointerup', 'pointercancel']) {
-  test(`a key on a tile is heard after a swipe that ends in ${end} @every-engine`, async ({
+  test(`a swipe along the tiles chooses nothing, ended by ${end} @every-engine`, async ({
     page,
   }) => {
     await open(page);
@@ -172,7 +172,7 @@ for (const end of ['pointerup', 'pointercancel']) {
     await page.evaluate(`for (const [type, clientX] of ${JSON.stringify(path)})
       document.querySelector('.decor-tiles > button').dispatchEvent(new PointerEvent(type, {
         bubbles: true, pointerId: 7, pointerType: 'touch', clientX }))`);
-    expect(await page.evaluate(style)).not.toBe(before);
+    expect(await page.evaluate(style)).toBe(before);
     await button(page, 'Discard the decoration').click();
     await expect.poll(() => pending(page)).toBe(false);
     await reach(page, tiles(page).nth(2));

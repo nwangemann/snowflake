@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On a phone, Decorate has tabs across the screen (Ideas, Edges, Borders, Fills) over larger tiles with their names. A swipe along them only scrolls; it no longer changes the decoration.
+- Surprise stands out in amber, and shows where it cuts: a spark flies from the button to the paper and the new cut glows for a moment.
+- The number of points comes first under Play with it.
+- A stamp pulled out of its row on an iPhone follows the finger to the paper.
 - Cutting works in Safari on an iPhone. It took every drag with some height in it for a scroll of the page, so the line vanished as it began.
 - Decorations on a finely cut paper take less time, most of all after a dense pattern or one long line: at best a fifteenth of it.
 - A shared link is read and opened in the background, so the page keeps answering while a detailed snowflake is rebuilt. One that takes longer than six seconds to rebuild is given up with a message.

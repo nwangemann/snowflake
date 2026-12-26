@@ -102,6 +102,7 @@ import {
 } from './reveal.ts';
 import {
   barInsets,
+  isHome,
   cameraDistance,
   fitView,
   NO_INSETS,
@@ -221,6 +222,8 @@ export class Stage {
   private height = 1;
   /** The device's safe areas (notches, rounded corners, the home indicator), in CSS pixels. */
   private safe: Insets = NO_INSETS;
+  /** What the options take over the bars' own room, in CSS pixels (see `setRoom`). */
+  private room = 0;
   /** The card's box while the flake is open, in CSS pixels; the open flake is framed clear of it. */
   private card: Area | null = null;
   /**
@@ -376,6 +379,20 @@ export class Stage {
   }
 
   /**
+   * Room the options take over the bars' own, in CSS pixels at the bottom: the paper at rest is
+   * fitted above it. A view the visitor has zoomed or moved stays where it is.
+   */
+  setRoom(room: number): void {
+    if (room === this.room) return;
+    const { frame, view } = this;
+    const kept = frame && view && !isHome(frame, view) ? view : null;
+    this.room = room;
+    this.refit();
+    if (kept) this.setView(kept);
+    this.invalidate();
+  }
+
+  /**
    * The card's box (CSS pixels from the canvas's top-left), or null for none: the reveal ends
    * with the open flake framed in the larger area the card leaves free (see `openArea`).
    */
@@ -410,7 +427,8 @@ export class Stage {
 
   /** Fits the wedge to the screen less the bars and the safe areas. */
   private fit(plan: FoldPlan): ReturnType<typeof fitView> {
-    return fitView(plan, this.width, this.height, barInsets(this.width, this.height, this.safe));
+    const bars = barInsets(this.width, this.height, this.safe);
+    return fitView(plan, this.width, this.height, { ...bars, bottom: bars.bottom + this.room });
   }
 
   /** The idle turn draws nothing while the page is hidden, and carries on when it is shown. */

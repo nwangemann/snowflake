@@ -60,6 +60,10 @@ async function shelf(page: Page, name: 'Edges' | 'Borders' | 'Fills'): Promise<v
   await choice.click();
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
 }
+/** The sets and the picks for the sheet, which an upright phone keeps under a tab of their own. */
+async function ideas(page: Page): Promise<void> {
+  await page.locator('.decor-options .segment', { hasText: 'Ideas' }).click();
+}
 /** Presses a style's own tile, not one of those picked for the sheet. */
 async function style(page: Page, name: string): Promise<void> {
   await tiles(page).and(button(page, name)).click();
@@ -111,17 +115,18 @@ test('a set is put on in one tap and taken off by one Undo', async ({ page }) =>
   ]);
   await openDecorate(page);
 
-  // Five tiles lead the row, each easy to hit, with room on the sheet for all of them.
+  // Five tiles after the picks for the sheet, each easy to hit, with room on the sheet for all of them.
+  await ideas(page);
   await expect(sets(page)).toHaveCount(5);
-  const row = await page.evaluate<{ first: boolean; small: number }>(`(() => {
+  const row = await page.evaluate<{ after: boolean; small: number }>(`(() => {
     const left = (query) => document.querySelector(query).getBoundingClientRect().left;
     const all = [...document.querySelectorAll('.decor-sets button')];
     return {
-      first: left('.decor-sets') <= left('.decor-tiles') + 1,
+      after: left('.decor-picks') < left('.decor-sets'),
       small: all.filter((b) => b.offsetWidth < ${TARGET_PX} || b.offsetHeight < ${TARGET_PX}).length,
     };
   })()`);
-  expect(row).toEqual({ first: true, small: 0 });
+  expect(row).toEqual({ after: true, small: 0 });
   await expect(page.locator('.decor-sets [aria-disabled]')).toHaveCount(0);
 
   let last = '';
@@ -204,6 +209,7 @@ test('Unfold keeps a set that is still pending, as one step', async ({ page }) =
   const errors = await openApp(page);
   await commitAll(page, WINDOWS);
   await openDecorate(page);
+  await ideas(page);
   await set(page, 'Frost').click();
   await expect.poll(() => holes(page)).not.toBe('');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -268,21 +274,13 @@ test('a border goes round the windows in a second press', async ({ page }) => {
   expect(both.length).toBeGreaterThan(Math.max(rim.length, windows.length));
   await expectApart(page, 'round both');
 
-  // The place stays as the arrows, a swipe along the tiles and a slider change the border.
+  // The place stays as the arrows and a slider change the border.
   await place(page, 'Windows');
   const now = () => read(page, '[s.decorStyle === "beads", s.decorWhereNow]');
   await page.keyboard.press('ArrowRight');
   await expect.poll(now).toEqual([false, 'windows']);
   await page.keyboard.press('ArrowLeft');
   await expect.poll(now).toEqual([true, 'windows']);
-  await page.evaluate(`(() => {
-    const row = document.querySelector('.decor-tiles');
-    const { right, top } = row.getBoundingClientRect();
-    for (const [type, x] of [['pointerdown', 20], ['pointermove', 66], ['pointerup', 66]])
-      row.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7,
-        pointerType: 'touch', clientX: right - x, clientY: top + 20 }));
-  })()`);
-  await expect.poll(now).toEqual([false, 'windows']);
   await page.locator('.decor-slider input').first().focus();
   await page.keyboard.press('ArrowRight');
   await drawn(page);
@@ -349,6 +347,7 @@ test('a border follows the windows as they come and go', async ({ page }) => {
   await style(page, 'Beads');
   await place(page, 'Rim');
   await drop(page);
+  await ideas(page);
   await expect(page.locator('.decor-picks button')).toHaveCount(3);
   await page.locator('.decor-picks button[aria-label*="round the windows"]').first().click();
   await expect(lit(page)).toHaveText('Windows');
@@ -359,6 +358,7 @@ test('a border follows the windows as they come and go', async ({ page }) => {
 
   // Brushed in one spot, it stays there as the place changes.
   const brush = page.locator('.decor-brush');
+  await shelf(page, 'Borders');
   await style(page, 'Beads');
   await brush.click();
   await page.mouse.click(...(await pointOnScreen(page, [0.72, 0.24])));

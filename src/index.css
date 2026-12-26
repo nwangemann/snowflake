@@ -441,6 +441,26 @@ button[data-quiet]:focus-visible {
   font-size: 0.6875rem;
 }
 
+/* Surprise acts at once and opens nothing: it wears the amber of Unfold, where a tool has only a line. */
+.surprise-chip {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 28px;
+  margin: -2px 0;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--night);
+}
+
+.surprise:active .surprise-chip {
+  scale: 0.9;
+}
+
+.surprise[data-resting] .surprise-chip {
+  opacity: 0.45;
+}
+
 /* A phone's tools go without their names once a sheet has been unfolded. */
 @media (max-width: 899px), (max-height: 479px) {
   .app[data-tool-names='false'] .tools .control {
@@ -485,7 +505,7 @@ button[data-quiet]:focus-visible {
   left: 0;
   right: 0;
   bottom: calc(var(--bar-bottom) + var(--safe-bottom));
-  height: var(--bar-options);
+  height: var(--options-height, var(--bar-options));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -576,7 +596,10 @@ button[data-quiet]:focus-visible {
   position: absolute;
   left: calc(var(--safe-left) + 8px);
   right: calc(var(--safe-right) + 8px);
-  bottom: calc(var(--bar-bottom) + var(--bar-options) + var(--safe-bottom) + var(--dock-gap));
+  bottom: calc(
+    var(--bar-bottom) + var(--options-height, var(--bar-options)) + var(--safe-bottom) +
+      var(--dock-gap)
+  );
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2318,11 +2341,6 @@ button[data-quiet]:focus-visible {
   touch-action: pan-x;
 }
 
-/* With a style pending, a swipe along the tiles moves through the styles instead of scrolling. */
-.decor-tiles[data-pending='true'] {
-  touch-action: none;
-}
-
 .decor-tile {
   padding: 0;
   border-radius: 12px;
@@ -2356,14 +2374,128 @@ button[data-quiet]:focus-visible {
   height: 44px;
 }
 
-/* An upright phone: the switch and the strip give the tiles what room they can. */
+/* The row fades out at an end that has more tiles beyond it. Without scroll-driven animations a tile
+   cut off by the edge says so by itself. */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .decor-tiles {
+    --fade-size: 28px;
+
+    scroll-padding-inline: var(--fade-size);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--fade-start),
+      black calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation:
+      fade-start linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range:
+      0 var(--fade-size),
+      calc(100% - var(--fade-size)) 100%;
+  }
+}
+
+/* A tile's name shows where a tile has room for it. */
+.decor-tile-name {
+  display: none;
+}
+
+/* An upright phone: the tabs share the screen's width, and the tiles have the line under them to
+   themselves, each with its name. The row ends in part of a tile, so it is seen to go on. */
 @media (max-width: 899px) and (min-height: 480px) {
+  .app:has(.decor-options) .chrome {
+    --options-height: calc(var(--bar-options) + var(--bar-tiles));
+  }
+
   .options:has(> .decor-options) {
-    padding: 0 calc(var(--safe-right) + 8px) 0 calc(var(--safe-left) + 8px);
+    gap: 0;
+    padding: 6px 0 0;
+  }
+
+  .decor-options {
+    flex: 1;
+    align-self: stretch;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .decor-options > .segmented {
+    margin: 0 calc(var(--safe-right) + 12px) 0 calc(var(--safe-left) + 12px);
   }
 
   .decor-options .segment {
-    padding: 0 8px;
+    padding: 0 4px;
+  }
+
+  .decor-tiles {
+    gap: 4px;
+    flex: 1;
+    align-items: center;
+    padding: 0 calc(var(--safe-right) + 12px) 0 calc(var(--safe-left) + 12px);
+    overscroll-behavior-x: contain;
+  }
+
+  .decor-tiles .decor-sets,
+  .decor-tiles .decor-picks {
+    align-items: center;
+  }
+
+  .decor-tiles .decor-tile,
+  .decor-tiles .decor-spare {
+    width: auto;
+    min-width: 76px;
+    height: 68px;
+  }
+
+  /* As wide as each other and as their empty places: the sets after them never move. */
+  .decor-tiles .decor-pick,
+  .decor-tiles .decor-spare {
+    width: 100px;
+  }
+
+  .decor-tiles .decor-tile {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    padding-top: 6px;
+  }
+
+  .decor-tiles .decor-tile-name {
+    display: block;
+    padding: 0 6px;
+    white-space: nowrap;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    color: var(--ink);
   }
 }
 
@@ -2428,8 +2560,9 @@ button[data-quiet]:focus-visible {
 .decor-slider input {
   width: var(--decor-slider);
   height: 44px;
-  margin: calc(-1 * var(--word)) 0 0;
-  padding: var(--word) 0 0;
+  flex: none;
+  margin: calc(4px - var(--word)) 0 0;
+  padding: 0;
   accent-color: var(--amber);
   touch-action: none;
   cursor: pointer;

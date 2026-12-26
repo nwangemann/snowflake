@@ -25,6 +25,8 @@ export { surprisePalette } from '../../core/surprise/palette.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const num = (v: number): string => (Math.round(v * 100) / 100).toString();
+/** Where the spark stands, as a CSS transform. */
+const moveTo = ([x, y]: Vec2): string => `translate(${num(x)}px, ${num(y)}px)`;
 const clock = (): number => performance.now();
 
 export interface SurpriseDeps {
@@ -47,6 +49,8 @@ export interface SurpriseDeps {
    */
   quietSince?: number | null;
   random?: Random;
+  /** The middle of Surprise's button on the overlay, in CSS pixels, where the spark leaves from. */
+  button?: () => Vec2 | null;
 }
 
 export interface SurpriseControl {
@@ -70,6 +74,9 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   /** The cut's lines, stroked on together: a path each in one group. */
   let drawing: { guide: Vec2[][]; closed: boolean; lines: SVGGElement } | null = null;
   let animation: Animation | null = null;
+  /** The outline of the last cut as it glows, and the spark on its way to the next. */
+  let glow: { guide: Vec2[][]; closed: boolean; lines: SVGGElement } | null = null;
+  let spark: SVGCircleElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cueDots: { at: Vec2; el: SVGCircleElement }[] = [];
 
@@ -85,7 +92,76 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     return `M${pts.map((p) => `${num(p![0])} ${num(p![1])}`).join('L')}${closed ? 'Z' : ''}`;
   };
 
+  /** An outline in amber, `width` px wide, one path for each part. */
+  const outline = (guide: Vec2[][], closed: boolean, width: number): SVGGElement => {
+    const lines = document.createElementNS(NS, 'g');
+    lines.setAttribute('fill', 'none');
+    lines.setAttribute('stroke', colors.amber);
+    lines.setAttribute('stroke-width', String(width));
+    lines.setAttribute('stroke-linecap', 'round');
+    lines.setAttribute('stroke-linejoin', 'round');
+    for (const part of guide) {
+      const line = document.createElementNS(NS, 'path');
+      line.setAttribute('d', pathOf(part, closed));
+      lines.append(line);
+    }
+    root.append(lines);
+    return lines;
+  };
+
+  const clearGlow = (): void => {
+    glow?.lines.remove();
+    glow = null;
+  };
+
+  /** The cut just made shows where it is: its outline glows and fades. */
+  const showCut = (guide: Vec2[][], closed: boolean): void => {
+    clearGlow();
+    const lines = outline(guide, closed, SURPRISE_DRAW.glowWidth);
+    const mine = { guide, closed, lines };
+    glow = mine;
+    const done = (): void => {
+      if (glow === mine) clearGlow();
+    };
+    void lines
+      .animate([{ opacity: 0.9 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }], {
+        duration: SURPRISE_DRAW.glowMs,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+      .finished.then(done, done);
+  };
+
+  /** A spark from the button to where the cut begins; null when there is no button to leave from. */
+  const fly = (guide: Vec2[][]): Animation | null => {
+    const from = deps.button?.();
+    const to = guide[0]?.[0] && toScreen(guide[0][0]);
+    if (!from || !to) return null;
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    const { bow } = SURPRISE_DRAW;
+    const via: Vec2 = [from[0] + dx / 2 - dy * bow, from[1] + dy / 2 + dx * bow];
+    const el = document.createElementNS(NS, 'circle');
+    el.setAttribute('r', String(SURPRISE_DRAW.spark));
+    el.setAttribute('fill', colors.amber);
+    root.append(el);
+    spark = el;
+    return el.animate(
+      [{ transform: moveTo(from) }, { transform: moveTo(via) }, { transform: moveTo(to) }],
+      {
+        duration: SURPRISE_DRAW.flyMs,
+        easing: 'ease-in-out',
+        fill: 'forwards',
+      },
+    );
+  };
+
+  const clearSpark = (): void => {
+    spark?.remove();
+    spark = null;
+  };
+
   const clearLine = (): void => {
+    clearSpark();
     animation?.cancel();
     animation = null;
     drawing?.lines.remove();
@@ -117,36 +193,33 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
     }
     if (deps.reducedMotion()) {
       deps.commit(found.source);
+      showCut(found.guide, found.closed);
       return true;
     }
-    const lines = document.createElementNS(NS, 'g');
-    lines.setAttribute('fill', 'none');
-    lines.setAttribute('stroke', colors.amber);
-    lines.setAttribute('stroke-width', String(SURPRISE_DRAW.width));
-    lines.setAttribute('stroke-linecap', 'round');
-    lines.setAttribute('stroke-linejoin', 'round');
-    for (const guide of found.guide) {
-      const line = document.createElementNS(NS, 'path');
-      // Each line counts as one long, so the group's one offset draws them all in the same time.
+    const lines = outline(found.guide, found.closed, SURPRISE_DRAW.width);
+    // Each line counts as one long, so the group's one offset draws them all in the same time.
+    for (const line of lines.children) {
       line.setAttribute('pathLength', '1');
       line.setAttribute('stroke-dasharray', '1');
-      line.setAttribute('d', pathOf(guide, found.closed));
-      lines.append(line);
     }
-    root.append(lines);
     drawing = { guide: found.guide, closed: found.closed, lines };
+    const flight = fly(found.guide);
     const stroke = lines.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
       duration: SURPRISE_DRAW.drawMs,
+      delay: flight ? SURPRISE_DRAW.flyMs : 0,
       easing: 'ease-out',
-      fill: 'forwards',
+      fill: 'both',
     });
     animation = stroke;
+    void flight?.finished.then(clearSpark, clearSpark);
     void stroke.finished.then(
       () => {
         if (animation !== stroke) return;
         clearLine();
         // The paper may have changed under the animation (an Undo, an Unfold): then no cut.
-        if (deps.enabled() && deps.history() === history) deps.commit(found.source);
+        if (!deps.enabled() || deps.history() !== history) return;
+        deps.commit(found.source);
+        showCut(found.guide, found.closed);
       },
       () => {},
     );
@@ -218,17 +291,20 @@ export function createSurprise(deps: SurpriseDeps): SurpriseControl {
   return {
     run,
     refresh: () => {
-      if (drawing) {
-        for (const [k, guide] of drawing.guide.entries())
-          drawing.lines.children[k]?.setAttribute('d', pathOf(guide, drawing.closed));
-      }
+      for (const shown of [drawing, glow])
+        for (const [k, guide] of (shown?.guide ?? []).entries())
+          shown!.lines.children[k]?.setAttribute('d', pathOf(guide, shown!.closed));
       placeDots();
     },
-    cancel: clearLine,
+    cancel: () => {
+      clearLine();
+      clearGlow();
+    },
     dispose: () => {
       clearTimeout(timer);
       removeListeners();
       clearLine();
+      clearGlow();
       clearCue();
       root.remove();
     },

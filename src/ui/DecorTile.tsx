@@ -6,12 +6,13 @@ import type { TilePicture } from './tools/decorTile.ts';
 /**
  * One decoration, or a set of them, as a button: a small true picture of a plain flake's edge
  * wearing it. It is the same tile wherever a decoration is chosen. `label` is its name for
- * a screen reader where that says more than `name`, its tooltip.
+ * a screen reader where that says more than `name`, its tooltip; `shown` is the short name under it.
  */
 export function DecorTile({
   picture,
   name,
   label = name,
+  shown = name,
   pressed,
   dimmed = false,
   pick = false,
@@ -22,6 +23,7 @@ export function DecorTile({
   picture: TilePicture | null;
   name: string;
   label?: string | undefined;
+  shown?: string | undefined;
   /** Whether it is the one chosen; not said where a tile is only a suggestion. */
   pressed?: boolean | undefined;
   /** There is no room for it on this sheet: a press only says so. */
@@ -47,6 +49,9 @@ export function DecorTile({
       <svg width={side} height={side} viewBox={picture?.viewBox} aria-hidden="true">
         <path d={picture?.d} fill="currentColor" />
       </svg>
+      <span className="decor-tile-name" aria-hidden="true">
+        {shown}
+      </span>
     </button>
   );
 }

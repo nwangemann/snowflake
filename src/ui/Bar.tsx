@@ -90,14 +90,16 @@ export function Bar() {
         <button
           ref={surprise}
           type="button"
-          className="control tool"
+          className="control tool surprise"
           aria-label={SURPRISE.label}
           aria-description={held ? SURPRISE.held : undefined}
           data-resting={held || undefined}
           {...tip(SURPRISE.label, letterKey(SURPRISE.key))}
           onClick={() => SURPRISE.ready && act().surprise()}
         >
-          <SurpriseIcon />
+          <span className="surprise-chip">
+            <SurpriseIcon />
+          </span>
           <span className="label" aria-hidden="true">
             {SURPRISE.label}
           </span>

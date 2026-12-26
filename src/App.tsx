@@ -6,7 +6,7 @@ import { pickOf } from './core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
 import { showTrouble } from './fault.ts';
-import { MAX_PIXEL_RATIO } from './scene/layout.ts';
+import { BARS, MAX_PIXEL_RATIO } from './scene/layout.ts';
 import { createBackdropDriver } from './scene/backdropDriver.ts';
 import { Stage } from './scene/Stage.ts';
 import {
@@ -348,6 +348,10 @@ export function App() {
         settle: () => store().settle(),
         reducedMotion,
         held: () => selectSurpriseReady(store()),
+        button: () => {
+          const box = chrome.current?.querySelector('.surprise')?.getBoundingClientRect();
+          return box ? [box.x + box.width / 2, box.y + box.height / 2] : null;
+        },
         miss: (ready) => {
           if (store().surpriseMissed(ready)) {
             onMiss();
@@ -486,8 +490,19 @@ export function App() {
     };
     const cardObserver = new ResizeObserver(measureCard);
     if (card) cardObserver.observe(card);
+    // Decorate's options stand taller on an upright phone: the paper makes room for them.
+    const makeRoom = () =>
+      view.setRoom(
+        useStore.getState().tool === 'decor' && matchMedia(DECORATE.upright).matches
+          ? BARS.tiles
+          : 0,
+      );
+    const stopRoom = useStore.subscribe((state, prev) => {
+      if (state.tool !== prev.tool) makeRoom();
+    });
     const paint = () => {
       view.setInsets(safeInsets(safeProbe.current));
+      makeRoom();
       measureCard();
       driver?.resize();
       view.resize();
@@ -496,6 +511,7 @@ export function App() {
     window.addEventListener('resize', paint);
     return () => {
       cardObserver.disconnect();
+      stopRoom();
       stopPerf();
       live = false;
       stopRevealFeed();

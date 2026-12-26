@@ -3,6 +3,7 @@ import { STAMP_IDS, stampOutline } from '../core/stamps.ts';
 import { useStore } from '../state/store.ts';
 import { KEYS, SCISSORS_MODES, SPOKEN, TOOLS } from './constants.ts';
 import { chosenTool, keepFocus } from './input/keptFocus.ts';
+import { holdRowForPull } from './input/trayPull.ts';
 import { Segmented } from './Segmented.tsx';
 import { speak } from './spoken.ts';
 import { letterKey, tip } from './tips.ts';
@@ -58,12 +59,17 @@ export function OptionsStrip({
       () => box.querySelector<HTMLElement>('[aria-pressed="true"]') ?? chosenTool(),
     );
   }, []);
+  // The stamps are pulled out of their row, which also scrolls.
+  const tray = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tool === 'stamp' && tray.current) return holdRowForPull(tray.current);
+  }, [tool]);
   const hint = TOOLS.find((t) => t.id === tool)?.hint ?? '';
   return (
     <div ref={strip} className="options" role="group" aria-label="Tool options" aria-busy={waiting}>
       <span>{hint}</span>
       {tool === 'stamp' && (
-        <div className="stamp-tray" role="group" aria-label="Stamps">
+        <div ref={tray} className="stamp-tray" role="group" aria-label="Stamps">
           {STAMP_IDS.map((id) => (
             <button
               key={id}

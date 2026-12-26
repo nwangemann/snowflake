@@ -453,7 +453,6 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
             >
               <summary>{PLAY.title}</summary>
               <div className="card-play">
-                {playing && <TryBorder say={(text) => setMessage({ text })} />}
                 <div className="card-dial" role="group" aria-label={DIAL.label}>
                   <span className="card-dial-label" aria-hidden="true">
                     {DIAL.label}
@@ -480,6 +479,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
                     {DIAL.keep}
                   </button>
                 </div>
+                {playing && <TryBorder say={(text) => setMessage({ text })} />}
                 <Row
                   glyph={<TwinIcon />}
                   label={TWIN_LABEL}

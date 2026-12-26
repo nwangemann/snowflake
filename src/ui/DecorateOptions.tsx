@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { DECOR_SET_IDS, type DecorSetId } from '../core/decorSets.ts';
 import type { DecorStyle } from '../core/decor.ts';
-import { useStore } from '../state/store.ts';
+import { useStore, type DecorShelf } from '../state/store.ts';
 import { DecorTile } from './DecorTile.tsx';
 import { shakeNo } from './missFrames.ts';
 import { Segmented } from './Segmented.tsx';
@@ -32,7 +32,7 @@ function StyleTile({
   const armed = useStore((s) => s.decorStyle === style);
   const stamp = useStore((s) => rowStamp(s.stampId));
   const ref = useRef<HTMLButtonElement>(null);
-  // The armed tile is kept in sight as the keys or a swipe move through the styles.
+  // The armed tile is kept in sight as the keys move through the styles.
   useEffect(() => {
     if (armed && !stillRef.current)
       ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -107,6 +107,7 @@ function SuggestionTile({
       picture={tilePicture(pick.style, pick.stamp)}
       name={name}
       label={`${DECORATE.suggest.label}: ${name}`}
+      shown={decorName(pick.style)}
       pick
       onPress={(tile) => {
         // The tile just pressed stays under the finger: the row does not move to the style's own.
@@ -184,83 +185,76 @@ function PatchTile() {
       >
         <path d={swatchPath(motif)} />
       </svg>
+      <span className="decor-tile-name" aria-hidden="true">
+        {label}
+      </span>
     </button>
   );
 }
 
+/** The first tab on an upright phone, beside the three shelves. */
+type Tab = DecorShelf | typeof DECORATE.ideas.id;
+
+/** Whether the screen is an upright phone's, where the tabs stand on a line of their own. */
+function useUpright(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = matchMedia(DECORATE.upright);
+      query.addEventListener('change', changed);
+      return () => query.removeEventListener('change', changed);
+    },
+    () => matchMedia(DECORATE.upright).matches,
+  );
+}
+
 /**
- * The Decorate tool's options: the three shelves as a switch, then the sets, the decorations
- * picked for this sheet and the tiles of the shelf that shows, the patterns' tile last among the fills. A press on a style shows it on the whole sheet
- * at once, to keep or to drop. On a touch screen, while a style is pending, a swipe along the
- * tiles moves through the styles instead of scrolling them, the sheet following.
+ * The Decorate tool's options: the three shelves as a switch, and a row of tiles that scrolls where it
+ * does not fit. The sets and the decorations picked for this sheet lead the row; on an upright phone
+ * they have a tab of their own, Ideas, and every tile has its name under it. The patterns' tile is the
+ * last of the fills. A press on a style shows it on the whole sheet at once, to keep or to drop. A
+ * swipe only ever scrolls the row, and never chooses.
  */
 export function DecorateOptions({ decorate }: { decorate: Decorate | null }) {
   const shelf = useStore((s) => s.decorShelf);
   const setShelf = useStore((s) => s.setDecorShelf);
-  const pending = useStore((s) => s.decorPending);
-  const swipe = useRef<{ id: number; x: number; moved: boolean } | null>(null);
+  const upright = useUpright();
+  const [ideas, setIdeas] = useState(false);
   const tiles = useRef<HTMLDivElement>(null);
   const stillRef = useRef(false);
-  /** A shelf chosen on the switch brings its first tile to the start of the row where the row scrolls. */
-  const choose = (next: typeof shelf): void => {
-    setShelf(next);
+  // A style reached with the keys shows on its shelf; one pressed among the ideas stays under the finger.
+  const armed = useStore((s) => s.decorStyle);
+  useEffect(() => {
+    if (armed && !stillRef.current) setIdeas(false);
+  }, [armed]);
+  const tabs = upright ? [DECORATE.ideas, ...DECOR_SHELVES] : DECOR_SHELVES;
+  const tab: Tab = upright && ideas ? DECORATE.ideas.id : shelf;
+  /** A tab chosen on the switch brings its first tile to the start of the row where the row scrolls. */
+  const choose = (next: Tab): void => {
+    setIdeas(next === DECORATE.ideas.id);
+    if (next !== DECORATE.ideas.id) setShelf(next);
     requestAnimationFrame(() => {
       const row = tiles.current;
-      const first = row?.querySelector<HTMLElement>(':scope > .decor-tile');
-      if (row && first)
-        row.scrollLeft += first.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      if (!row) return;
+      const first = row.querySelector<HTMLElement>(':scope > .decor-tile');
+      if (upright || !first) row.scrollLeft = 0;
+      else row.scrollLeft += first.getBoundingClientRect().left - row.getBoundingClientRect().left;
     });
   };
-  const label = DECOR_SHELVES.find((s) => s.id === shelf)?.label ?? '';
+  const label = tabs.find((s) => s.id === tab)?.label ?? '';
   return (
     <div className="decor-options">
-      <Segmented label="Shelves" options={DECOR_SHELVES} value={shelf} choose={choose} />
-      <div
-        ref={tiles}
-        className="decor-tiles"
-        role="group"
-        aria-label={label}
-        data-pending={pending}
-        onPointerDown={(e) => {
-          swipe.current =
-            pending && e.pointerType !== 'mouse'
-              ? { id: e.pointerId, x: e.clientX, moved: false }
-              : null;
-        }}
-        onPointerMove={(e) => {
-          const s = swipe.current;
-          if (!s || s.id !== e.pointerId) return;
-          const dx = e.clientX - s.x;
-          const { stepPx } = DECORATE.swipe;
-          if (Math.abs(dx) < stepPx) return;
-          // The styles follow the finger as a scrolled row would: a swipe to the left moves on.
-          s.x += Math.sign(dx) * stepPx;
-          s.moved = true;
-          decorate?.step(dx < 0 ? 1 : -1);
-        }}
-        // A touch the browser took over (a scroll), and a swipe that ended with no click, are over by
-        // the next press of a key.
-        onPointerCancel={() => {
-          swipe.current = null;
-        }}
-        onKeyDownCapture={() => {
-          swipe.current = null;
-        }}
-        onClickCapture={(e) => {
-          // The press that ends a swipe is not a press on the tile under it.
-          if (swipe.current?.moved) {
-            e.stopPropagation();
-            e.preventDefault();
-          }
-          swipe.current = null;
-        }}
-      >
-        <Sets decorate={decorate} />
-        <Suggestions decorate={decorate} stillRef={stillRef} />
-        {shelfStyles(shelf).map((style) => (
-          <StyleTile key={style} style={style} decorate={decorate} stillRef={stillRef} />
-        ))}
-        {shelf === DECORATE.patch.shelf && <PatchTile />}
+      <Segmented<Tab> label="Shelves" options={tabs} value={tab} choose={choose} />
+      <div ref={tiles} className="decor-tiles" role="group" aria-label={label}>
+        {upright && tab === DECORATE.ideas.id && (
+          <Suggestions decorate={decorate} stillRef={stillRef} />
+        )}
+        {(!upright || tab === DECORATE.ideas.id) && <Sets decorate={decorate} />}
+        {!upright && <Suggestions decorate={decorate} stillRef={stillRef} />}
+        {tab !== DECORATE.ideas.id &&
+          shelfStyles(tab).map((style) => (
+            <StyleTile key={style} style={style} decorate={decorate} stillRef={stillRef} />
+          ))}
+        {tab === DECORATE.patch.shelf && <PatchTile />}
       </div>
     </div>
   );

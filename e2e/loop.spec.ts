@@ -102,3 +102,45 @@ test('a finger on the paper never scrolls the page @every-engine', async ({ page
   });
   expect(refused).toBe(true);
 });
+
+test('a pull up from the stamps holds their row, a sideways drag scrolls it @every-engine', async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.getByRole('button', { name: 'Stamps', exact: true }).click();
+  const held = (dx: number, dy: number) =>
+    page.evaluate<boolean>(`(() => {
+      const row = document.querySelector('.stamp-tray');
+      const send = (type, clientX, clientY) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: [{ clientX, clientY }] });
+        row.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      send('touchstart', 100, 700);
+      return send('touchmove', 100 + ${dx}, 700 + ${dy});
+    })()`);
+  expect(await held(10, -40)).toBe(true);
+  expect(await held(-40, -10)).toBe(false);
+});
+
+test('on an upright phone the tabs of Decorate stand over named tiles @every-engine', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Decorate', exact: true }).click();
+  const tabs = page.locator('.decor-options .segment');
+  await expect(tabs).toHaveText(['Ideas', 'Edges', 'Borders', 'Fills']);
+  await expect(page.locator('.decor-tile-name', { hasText: 'Beads' })).toBeVisible();
+  await tabs.first().click();
+  await expect(page.locator('.decor-sets button')).toHaveCount(5);
+  await page.locator('.decor-sets button').first().click();
+  await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true');
+  // A style reached with the keys shows on its own shelf.
+  await tabs.nth(2).click();
+  await page.locator('.decor-tiles > .decor-tile').first().click();
+  await tabs.first().click();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.first()).toHaveAttribute('aria-pressed', 'false');
+});
