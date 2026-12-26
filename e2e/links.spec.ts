@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LINK_FIXTURES } from '../src/core/codec.fixtures.ts';
+import { SLOW_LINKS } from '../src/core/codec.slow.fixtures.ts';
 import { decode, documentBytes, toBase64url } from '../src/core/codec.ts';
 import type { FlakeDocument } from '../src/core/document.ts';
 import { currentPaper, historyFromDocument } from '../src/core/history.ts';
 import { nameOf } from '../src/core/naming.ts';
+import { OPEN_REPLAY } from '../src/state/constants.ts';
 import {
   button,
   card,
@@ -151,6 +153,85 @@ test('a link that cannot be read says so and leaves the paper alone', async ({ p
   // The words go by themselves.
   await expect(notice).toHaveCount(0, { timeout: 7000 });
   await whenSaved(page);
+  expect(errors).toEqual([]);
+});
+
+/** What the page measured while a worker of its own was at work, in milliseconds. */
+interface Away {
+  /** From the document sent to the worker until the page ended it. */
+  took: number;
+  /** The longest the page went without a turn in that time. */
+  held: number;
+}
+
+/** From the next load on, the page notes how long its workers run and its own longest hold beside them. */
+const watchWorkers = (page: Page): Promise<unknown> =>
+  page.addInitScript(`{
+    window.__away = [];
+    window.Worker = class extends Worker {
+      held = 0;
+      turns = new MessageChannel();
+      turn() {
+        const now = performance.now();
+        this.held = Math.max(this.held, now - this.last);
+        this.last = now;
+      }
+      postMessage(message) {
+        super.postMessage(message);
+        this.sent = this.last = performance.now();
+        this.turns.port1.onmessage = () => {
+          this.turn();
+          this.turns.port2.postMessage(0);
+        };
+        this.turns.port2.postMessage(0);
+      }
+      terminate() {
+        this.turn();
+        this.turns.port1.close();
+        window.__away.push({ took: this.last - this.sent, held: this.held });
+        super.terminate();
+      }
+    };
+  }`);
+
+/** Six links of up to six seconds each, and Node's own replay of those that open. */
+const SLOW_LINKS_TIMEOUT_MS = 180_000;
+
+// Whether one of these opens or is given up depends on how fast the machine and the engine are.
+test('a link that opens slowly leaves the page free, and opens whole or not at all @every-engine', async ({
+  page,
+}) => {
+  test.setTimeout(SLOW_LINKS_TIMEOUT_MS);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  await watchWorkers(page);
+  for (const { key, link } of SLOW_LINKS) {
+    await test.step(key, async () => {
+      const doc = (await decode(link))!;
+      await arriveAt(page, linked(link));
+      const away = await page.evaluate<Away[]>('window.__away');
+      expect(away, key).toHaveLength(1);
+      const { took, held } = away[0]!;
+      // Replayed on the page, the last cut alone would hold it for most of the time.
+      expect(held, key).toBeLessThan(took / 2);
+      if ((await read(page, 's.origin')) === 'shared') {
+        expect(await docOf(page), key).toEqual(doc);
+        expect(await paperNow(page), key).toEqual(currentPaper(historyFromDocument(doc)));
+        await expect(card(page).locator('.card-name'), key).toHaveText(nameOf(doc).name);
+        return;
+      }
+      expect(took, key).toBeGreaterThanOrEqual(OPEN_REPLAY.abandonMs);
+      await expect(page.locator('.link-notice'), key).toHaveText(
+        'That snowflake was too detailed to open.',
+      );
+      expect(hash(page), key).toBe('');
+      expect(await read(page, '[s.mode, s.origin, s.history.doc.cuts.length]'), key).toEqual([
+        'cutting',
+        'work',
+        0,
+      ]);
+    });
+  }
   expect(errors).toEqual([]);
 });
 
