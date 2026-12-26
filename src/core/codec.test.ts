@@ -268,6 +268,8 @@ function everyStyle(edge: DecorStyle): CutSource[] {
 const WORN_TIMEOUT_MS = 60_000;
 /** Every pattern and stamp at every order: under 1 s on a quiet machine, 5 on a very busy one. */
 const REFUSED_TIMEOUT_MS = 20_000;
+/** Ten tangled documents, each weighed, sent and read: 2 s on a quiet machine, 15 on a very busy one. */
+const TANGLED_TIMEOUT_MS = 60_000;
 
 // Lines that cross themselves.
 let state = 1;
@@ -727,51 +729,57 @@ describe('codec', () => {
       expect(encodeBytes(flake(scribble(30), hatching(30, 0.007), line(loops)))).not.toBeNull();
     });
 
-    it('is refused from its points alone when cutting it would hold the page still', async () => {
-      state = 1;
-      const tooMuch: [string, FlakeDocument][] = [
-        ['4000 points over the paper', flake(knot(4000, 0.4))],
-        ['the same, open', flake(knot(4000, 0.4, false))],
-        ['1000 points', flake(knot(1000, 0.4))],
-        ['a small knot', flake(knot(200, 0.004))],
-        ['a fine hatching', flake(hatching(100, 0.003))],
-        [
-          'the same stretch over and over',
-          flake(line(Array.from({ length: 4000 }, (_, i) => [0.5 + 0.2 * (i % 2), 0.1]))),
-        ],
-        [
-          'a fine comb',
-          flake(
-            line(Array.from({ length: 4000 }, (_, i) => [0.4 + i / 10_000, 0.05 + 0.2 * (i % 2)])),
-          ),
-        ],
-        [
-          'far off the paper',
-          flake(
-            line([
-              [-100_000, 9],
-              [100_000, 7],
-              [3, 100_000],
-            ]),
-          ),
-        ],
-        ['many', flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(4000, 0.4)))],
-        [
-          'many a little tangled',
-          flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(60, 0.2))),
-        ],
-      ];
-      for (const [name, tangled] of tooMuch) {
-        const start = performance.now();
-        expect(workOf(tangled.cuts), name).toBeGreaterThan(SHARE_LIMITS.work);
-        // a few milliseconds; the rest is room for a busy machine
-        expect(performance.now() - start, name).toBeLessThan(1000);
-        expect(await decodeLink(rawLink(tangled)), name).toEqual({ doc: null, refused: 'heavy' });
-        expect(await encode(tangled), name).toBeNull();
-        // saved work has no such limit
-        expect(validateDocument(tangled), name).not.toBeNull();
-      }
-    });
+    it(
+      'is refused from its points alone when cutting it would hold the page still',
+      { timeout: TANGLED_TIMEOUT_MS },
+      async () => {
+        state = 1;
+        const tooMuch: [string, FlakeDocument][] = [
+          ['4000 points over the paper', flake(knot(4000, 0.4))],
+          ['the same, open', flake(knot(4000, 0.4, false))],
+          ['1000 points', flake(knot(1000, 0.4))],
+          ['a small knot', flake(knot(200, 0.004))],
+          ['a fine hatching', flake(hatching(100, 0.003))],
+          [
+            'the same stretch over and over',
+            flake(line(Array.from({ length: 4000 }, (_, i) => [0.5 + 0.2 * (i % 2), 0.1]))),
+          ],
+          [
+            'a fine comb',
+            flake(
+              line(
+                Array.from({ length: 4000 }, (_, i) => [0.4 + i / 10_000, 0.05 + 0.2 * (i % 2)]),
+              ),
+            ),
+          ],
+          [
+            'far off the paper',
+            flake(
+              line([
+                [-100_000, 9],
+                [100_000, 7],
+                [3, 100_000],
+              ]),
+            ),
+          ],
+          ['many', flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(4000, 0.4)))],
+          [
+            'many a little tangled',
+            flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(60, 0.2))),
+          ],
+        ];
+        for (const [name, tangled] of tooMuch) {
+          const start = performance.now();
+          expect(workOf(tangled.cuts), name).toBeGreaterThan(SHARE_LIMITS.work);
+          // a few milliseconds; the rest is room for a busy machine
+          expect(performance.now() - start, name).toBeLessThan(1000);
+          expect(await decodeLink(rawLink(tangled)), name).toEqual({ doc: null, refused: 'heavy' });
+          expect(await encode(tangled), name).toBeNull();
+          // saved work has no such limit
+          expect(validateDocument(tangled), name).not.toBeNull();
+        }
+      },
+    );
 
     it('counts crossings the same whichever way the line runs, at corners and between them', () => {
       const plus: [number, number][] = [
