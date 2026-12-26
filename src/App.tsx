@@ -112,6 +112,7 @@ const missed = (line?: string) => (): void => {
 };
 const onMiss = missed();
 const onNothing = missed(SPOKEN.nothing);
+const onNoStroke = missed(SPOKEN.noStroke);
 
 /** The four screen layers, back to front: backdrop, stage, overlay, controls. */
 export function App() {
@@ -328,7 +329,7 @@ export function App() {
           mode: () => store().scissorsMode,
           notify: setNotice,
           reducedMotion,
-          onMiss: missed(SPOKEN.noStroke),
+          onMiss: (tangled) => (tangled ? onMiss : onNoStroke)(),
         }),
         stamp,
         pattern: late.pattern,

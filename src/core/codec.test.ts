@@ -38,6 +38,7 @@ import { MOTIFS, PATTERN } from './patterns.ts';
 import { STARTING_SHAPES, shapeSource, startingShape } from './shapes.ts';
 import { STAMP_IDS } from './stamps.ts';
 import type { SymmetryOrder } from './symmetry.ts';
+import { tangleOf } from './tangle.ts';
 
 /** The least and the greatest of a range, in paper units or as a ratio. */
 type Ends = [number, number];
@@ -265,6 +266,53 @@ function everyStyle(edge: DecorStyle): CutSource[] {
 
 /** Four papers wearing a dozen rows each take seconds on a quiet machine, more on a busy one. */
 const WORN_TIMEOUT_MS = 60_000;
+
+// Lines that cross themselves.
+let state = 1;
+const random = (): number => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+const line = (points: [number, number][], closed = true): CutSource => ({
+  tool: 'scissors',
+  closed,
+  points,
+  keep: 0,
+});
+const flake = (...lines: CutSource[]): FlakeDocument => ({ version: 1, n: 6, cuts: lines });
+/** Random points in a box: every stretch crosses a third of the others. */
+const knot = (count: number, width: number, closed = true): CutSource =>
+  line(
+    Array.from({ length: count }, () => [0.5 + width * random(), 0.05 + width * random()]),
+    closed,
+  );
+/** Rows, and rows across them: `(rows - 1)²` crossings, `gap` apart. */
+const hatching = (rows: number, gap: number): CutSource => {
+  const wide = gap * (rows - 1);
+  const across = (i: number, turned: boolean): [number, number][] =>
+    [i % 2, (i + 1) % 2].map((side): [number, number] =>
+      turned ? [0.5 + i * gap, 0.05 + side * wide] : [0.5 + side * wide, 0.05 + i * gap],
+    );
+  const row = Array.from({ length: rows }, (_, i) => i);
+  return line([...row.flatMap((i) => across(i, false)), ...row.flatMap((i) => across(i, true))]);
+};
+/** A hand going round and round over the paper for `seconds`, 60 points a second. */
+const scribble = (seconds: number): CutSource =>
+  line(
+    Array.from({ length: seconds * 60 }, (_, i) => {
+      const t = i / 60;
+      return [
+        0.55 + 0.3 * Math.sin(t * 5.1) * Math.cos(t * 0.37),
+        0.17 + 0.16 * Math.sin(t * 7.3 + 1) * Math.cos(t * 0.23),
+      ];
+    }),
+  );
+
+/** The crossings `tangleOf` counts in a line. */
+const crossingsOf = (points: [number, number][]) =>
+  tangleOf(
+    points.map(([x, y]) => [Math.round(x * 16384), Math.round(y * 16384)]),
+    false,
+    WORK.tangle.cell,
+    () => false,
+  ).crossed;
 
 describe('codec', () => {
   it(
@@ -649,6 +697,89 @@ describe('codec', () => {
     expect(await decode(rawLink(past))).toBeNull();
     expect(await decodeLink(rawLink(past))).toEqual({ doc: null, refused: 'heavy' });
     expect(validateDocument(past)).not.toBeNull();
+  });
+
+  describe('a line that crosses itself', () => {
+    it('weighs what a plain one does when it only loops, and is still sent when long', () => {
+      // the weights are part of the link format, as the others are
+      expect(WORK.tangle).toEqual({
+        cell: 96,
+        crossed: { free: 64, per: 40, long: 500 },
+        beside: { free: 10_000, per: 1000, long: 100_000 },
+      });
+      const loops = Array.from({ length: 200 }, (_, i): [number, number] => {
+        const t = i * 0.2;
+        return [0.4 + 0.002 * i + 0.03 * Math.cos(t), 0.1 + 0.03 * Math.sin(t)];
+      });
+      for (const closed of [true, false]) expect(workOfCut(line(loops, closed))).toBe(3);
+      expect(workOfCut(hatching(10, 0.02))).toBe(4);
+      expect(workOfCut(hatching(30, 0.007))).toBe(61);
+      expect(workOfCut(scribble(10))).toBe(8);
+      expect(workOfCut(scribble(30))).toBe(701);
+      expect(encodeBytes(flake(scribble(30), hatching(30, 0.007), line(loops)))).not.toBeNull();
+    });
+
+    it('is refused from its points alone when cutting it would hold the page still', async () => {
+      state = 1;
+      const tooMuch: [string, FlakeDocument][] = [
+        ['4000 points over the paper', flake(knot(4000, 0.4))],
+        ['the same, open', flake(knot(4000, 0.4, false))],
+        ['1000 points', flake(knot(1000, 0.4))],
+        ['a small knot', flake(knot(200, 0.004))],
+        ['a fine hatching', flake(hatching(100, 0.003))],
+        [
+          'the same stretch over and over',
+          flake(line(Array.from({ length: 4000 }, (_, i) => [0.5 + 0.2 * (i % 2), 0.1]))),
+        ],
+        [
+          'a fine comb',
+          flake(
+            line(Array.from({ length: 4000 }, (_, i) => [0.4 + i / 10_000, 0.05 + 0.2 * (i % 2)])),
+          ),
+        ],
+        [
+          'far off the paper',
+          flake(
+            line([
+              [-100_000, 9],
+              [100_000, 7],
+              [3, 100_000],
+            ]),
+          ),
+        ],
+        ['many', flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(4000, 0.4)))],
+        [
+          'many a little tangled',
+          flake(...Array.from({ length: SHARE_LIMITS.cuts }, () => knot(60, 0.2))),
+        ],
+      ];
+      for (const [name, tangled] of tooMuch) {
+        const start = performance.now();
+        expect(workOf(tangled.cuts), name).toBeGreaterThan(SHARE_LIMITS.work);
+        // a few milliseconds; the rest is room for a busy machine
+        expect(performance.now() - start, name).toBeLessThan(1000);
+        expect(await decodeLink(rawLink(tangled)), name).toEqual({ doc: null, refused: 'heavy' });
+        expect(await encode(tangled), name).toBeNull();
+        // saved work has no such limit
+        expect(validateDocument(tangled), name).not.toBeNull();
+      }
+    });
+
+    it('counts crossings the same whichever way the line runs, at corners and between them', () => {
+      const plus: [number, number][] = [
+        [0.4, 0.1],
+        [0.6, 0.1],
+        [0.6, 0.2],
+        [0.5, 0.2],
+        [0.5, 0.05],
+      ];
+      expect(crossingsOf(plus)).toBe(1);
+      expect(crossingsOf(plus.toReversed())).toBe(1);
+      // the same crossing with a corner of each stretch on it
+      const cornered = plus.toSpliced(4, 0, [0.5, 0.1]).toSpliced(1, 0, [0.5, 0.1]);
+      expect(crossingsOf(cornered)).toBe(1);
+      expect(crossingsOf(plus.slice(0, 4))).toBe(0);
+    });
   });
 
   // Links already sent must open for good: these texts were written by the codec and are never

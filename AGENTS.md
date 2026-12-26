@@ -8,7 +8,7 @@ three.js and zustand change quickly. Do not code from memory: read the installed
 
 - Use npm. Node 24+.
 - Layers:
-  - `src/core` is pure TypeScript: no React, three or DOM imports, so it runs in the browser, in a worker and in Node, and is unit-tested. Modules: `geom`, `constants`, `symmetry`, `paper`, `fit`, `stroke`, `stamps`, `patterns`, `decor`, `decorSets`, `shapes`, `document`, `engine`, `history`, `warp`, `calm`, `surprise`, `formatLimits`, `codec`, `traits`, `names`, `naming`, `drawing`.
+  - `src/core` is pure TypeScript: no React, three or DOM imports, so it runs in the browser, in a worker and in Node, and is unit-tested. Modules: `geom`, `constants`, `symmetry`, `paper`, `fit`, `stroke`, `stamps`, `patterns`, `decor`, `decorSets`, `shapes`, `tangle`, `document`, `engine`, `history`, `warp`, `calm`, `surprise`, `formatLimits`, `codec`, `traits`, `names`, `naming`, `drawing`.
   - `src/scene` is imperative three.js: one `Stage` class, rendered on demand. Nothing per frame goes through React, and the render loop allocates nothing.
   - `src/ui` is React DOM controls and an SVG overlay.
   - `src/state` is one zustand store.

@@ -33,6 +33,7 @@ import { FORMAT_LIMITS } from './formatLimits.ts';
 import { MOTIFS, patternPlaces, type Patch, type PatternSpec } from './patterns.ts';
 import { STAMP_IDS, type StampPlacement } from './stamps.ts';
 import type { FoldPlan, SymmetryOrder, Vec2 } from './symmetry.ts';
+import { tangleOf, type Tangle } from './tangle.ts';
 
 export type CutSource =
   | { tool: 'scissors'; closed: boolean; points: Vec2[]; keep: 0 | 1 } // the fitted path, ends already carried
@@ -237,6 +238,16 @@ export const SHARE_LIMITS: DocumentLimits = {
  * What replaying a cut costs, in units of about a millisecond on a laptop: the weights a link's
  * `work` limit is counted with. They are measured, not exact, and lean high.
  * - A scissors or stamp cut costs the same wherever it is.
+ * - A scissors line that is tangled costs far more: each crossing leaves a small hole, and the
+ *   clean-up holds every hole against those near it. So a line also weighs by its crossings, the
+ *   square of those in a cell summed over the cells (`tangle.ts`), and by how much of it runs
+ *   beside itself, summed likewise. `cell` is in steps of the grid: 0.006, the reach of the
+ *   clean-up. What `free` holds weighs nothing, so a line with a few loops weighs what a plain
+ *   one does. Past it a unit is `per` of the sum for a small sum, and the weight doubles at
+ *   `long`: one cut is one step that nothing can interrupt, so a long one weighs more than its
+ *   time. Measured in Node on a laptop, a crossing in the sum costs 3 to 40 millionths of a
+ *   second by the kind of line, a stretch 0.1 to 6; the most a link can hold in one line, sums of
+ *   about 8,700 and 590,000, takes up to 0.7 s.
  * - A decoration is worked out from the whole paper, whatever was asked.
  * - A row of a stamp is a decoration whose holes have a stamp's many corners, and the cut after
  *   it is the dearer for them: it weighs twice the others.
@@ -249,6 +260,11 @@ export const SHARE_LIMITS: DocumentLimits = {
  */
 export const WORK = {
   cut: 3,
+  tangle: {
+    cell: 96,
+    crossed: { free: 64, per: 40, long: 500 },
+    beside: { free: 10_000, per: 1000, long: 100_000 },
+  },
   decoration: 100,
   stamps: 200,
   pattern: {
@@ -263,10 +279,35 @@ export const WORK = {
   } satisfies Record<PatternSpec['motif'], { made: number; tried: number }>,
 } as const;
 
-/** The work of replaying one cut, a whole number of `WORK`'s units. */
-export function workOfCut(source: CutSource): number {
+/** What one sum of a line's tangle weighs, by its row in `WORK.tangle`. */
+function weighed(sum: number, row: { free: number; per: number; long: number }): number {
+  const past = Math.max(0, sum - row.free);
+  return (past / row.per) * (1 + past / row.long);
+}
+
+/**
+ * What a scissors line weighs for its tangle, over the weight of a plain cut. The count stops
+ * as soon as it is past `most`, so a very tangled line takes no longer to weigh than one at it.
+ */
+function workOfTangle(points: readonly Vec2[], closed: boolean, most: number): number {
+  const { cell, crossed, beside } = WORK.tangle;
+  const steps = points.map((p): Vec2 => [
+    Math.round(p[0] * QUANT.length),
+    Math.round(p[1] * QUANT.length),
+  ]);
+  const weight = (sum: Tangle): number =>
+    Math.floor(weighed(sum.crossed, crossed) + weighed(sum.beside, beside));
+  return weight(tangleOf(steps, closed, cell, (sum) => weight(sum) > most));
+}
+
+/**
+ * The work of replaying one cut, a whole number of `WORK`'s units. A tangled line that weighs
+ * more than `most` is not counted to its end: the answer is then some number above `most`.
+ */
+export function workOfCut(source: CutSource, most: number = SHARE_LIMITS.work): number {
   switch (source.tool) {
     case 'scissors':
+      return WORK.cut + workOfTangle(source.points, source.closed, most);
     case 'stamp':
       return WORK.cut;
     case 'decor':
@@ -280,10 +321,16 @@ export function workOfCut(source: CutSource): number {
   }
 }
 
-/** The work of replaying these cuts: what a link's `work` limit is held against. */
-export function workOf(cuts: readonly CutSource[]): number {
+/**
+ * The work of replaying these cuts: what a link's `work` limit is held against. The count stops
+ * once it is past `most`, and the answer is then some number above it.
+ */
+export function workOf(cuts: readonly CutSource[], most: number = SHARE_LIMITS.work): number {
   let work = 0;
-  for (const source of cuts) work += workOfCut(source);
+  for (const source of cuts) {
+    work += workOfCut(source, most - work);
+    if (work > most) break;
+  }
   return work;
 }
 
@@ -419,7 +466,7 @@ export function validateCuts(
     for (const source of cuts) if (source.tool === 'decor') decorations++;
     if (decorations > limits.decorations) return null;
   }
-  if (limits.work < Infinity && workOf(cuts) > limits.work) return null;
+  if (limits.work < Infinity && workOf(cuts, limits.work) > limits.work) return null;
   return cuts;
 }
 

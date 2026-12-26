@@ -33,6 +33,8 @@ The version is always the first byte, so any release can tell a link from a newe
 
 A link holds at most 400 cuts, 4000 points in a stroke, 64 patches in a pattern, 24 decorations and 4000 units of work, counted before anything is replayed (`SHARE_LIMITS`, `WORK`). Saved snowflakes have no such limits.
 
+A unit of work is about a millisecond on a laptop: 3 for a scissors or stamp cut, 100 for a decoration, 200 for a row of a stamp, and for a pattern a share for every place its patches cover. A scissors line that is tangled weighs more. The sheet is laid out in square cells 96 steps wide, and two sums are taken over them (`src/core/tangle.ts`): the square of the crossings in a cell, and the square of the stretches of the line in it. What a sum has past its free part (64 and 10,000) is divided by 40 and by 1000, and counts more the longer it is, twice at 500 and at 100,000 (`WORK.tangle`). A line with a few loops weighs 3, one that scribbles over the whole paper for half a minute about 700, and one that does so for a minute is too much for a link.
+
 ## On the device
 
 - **IndexedDB, database `snowflake`, version 1.** The store `work` holds the paper on the table with its undone cuts (`current`), the highest number given to a snowflake (`highest`), and work that was put aside (`rescue`, `rescue-2`, `rescue-3`). The store `flakes` holds one record for each saved snowflake or folded paper: its document, name, number, date, picture and a few optional marks (`ShelfFlake` in `src/state/db.ts`).

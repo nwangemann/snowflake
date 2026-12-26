@@ -3,9 +3,11 @@
 // runs the quick cut to see which pieces would fall; the overlay draws the raw line, the
 // fitted amber line and the shaded pieces. On release it runs the full cut: a change is
 // committed to the store; no change shakes the line, and the first misses of a session also
-// show a hint. A cut that left a choice offers "Keep the other piece".
+// show a hint. A line too tangled to be cut without holding the page still is not tried: it
+// shakes as a miss does, and the hint says why. A cut that left a choice offers "Keep the other
+// piece".
 
-import type { CutSource } from '../../core/document.ts';
+import { workOfCut, type CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import { applyCut, type Region } from '../../core/paper.ts';
@@ -26,16 +28,23 @@ export interface ScissorsDeps {
   mode: () => StrokeMode;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
-  /** A stroke that cut nothing (it shook instead). */
-  onMiss?: () => void;
+  /** A stroke that cut nothing (it shook instead); `tangled` when the hint has said why. */
+  onMiss?: (tangled: boolean) => void;
 }
 
 /** What a stroke would do, at the current view. */
 export interface Fitted {
   cut: StrokeCut;
+  source: CutSource;
   /** The pieces to shade: those that would fall, or the hole a closed loop would open. */
   shaded: Region[];
+  /** The line is too tangled to be cut (`SCISSORS.tangled`): nothing is shaded. */
+  tangled: boolean;
 }
+
+/** True for a line whose cut would hold the page still. */
+const isTangled = (source: CutSource): boolean =>
+  workOfCut(source, SCISSORS.tangled.work) > SCISSORS.tangled.work;
 
 /** The scissors hold nothing pending: `settle` does nothing, `cancel` drops a stroke in progress. */
 export function createScissors(deps: ScissorsDeps): Tool {
@@ -68,10 +77,12 @@ export function createScissors(deps: ScissorsDeps): Tool {
       h.plan.omega / 2,
     );
     if (!cut) return null;
+    const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };
+    if (isTangled(source)) return { cut, source, shaded: [], tangled: true };
     const outcome = applyCut(h.plan, currentPaper(h), cut.removal, { quick: true });
-    if (!outcome.changed) return { cut, shaded: [] };
+    if (!outcome.changed) return { cut, source, shaded: [], tangled: false };
     const shaded = outcome.fallen.length > 0 ? outcome.fallen : cut.closed ? [cut.removal] : [];
-    return { cut, shaded };
+    return { cut, source, shaded, tangled: false };
   };
 
   const draw = (): void => {
@@ -103,9 +114,13 @@ export function createScissors(deps: ScissorsDeps): Tool {
     }
   };
 
-  const miss = (): void => {
+  const miss = (tangled = false): void => {
     overlay.shake(deps.reducedMotion());
-    deps.onMiss?.();
+    deps.onMiss?.(tangled);
+    if (tangled) {
+      deps.notify({ kind: 'hint', text: SCISSORS.tangled.text });
+      return;
+    }
     misses += 1;
     if (misses <= SCISSORS.hint.count) deps.notify({ kind: 'hint', text: SCISSORS.hint.text });
   };
@@ -121,16 +136,15 @@ export function createScissors(deps: ScissorsDeps): Tool {
       raw = [];
       return;
     }
-    const { cut } = fitted;
-    const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };
-    const out = tryCut(deps.history(), source);
-    if (out.changed) {
+    const { cut, source, tangled } = fitted;
+    const out = tangled ? null : tryCut(deps.history(), source);
+    if (out?.changed) {
       overlay.set(null);
       deps.commit(source, out);
       if (out.choices >= 2) deps.notify({ kind: 'keep', history: deps.history() });
     } else {
       overlay.set({ raw, fitted: cut.path, closed: cut.closed, shaded: [] });
-      miss();
+      miss(tangled);
     }
     raw = [];
   };

@@ -108,6 +108,23 @@ test('the scissors cut across the paper, miss halfway, and are taken back @every
   expect(errors).toEqual([]);
 });
 
+test('a line scribbled over one spot is not cut, and the page goes on', async ({ page }) => {
+  const errors = await openApp(page);
+  const [x, y] = await pointOnScreen(page, [0.6, 0.12]);
+  // Smooth would make a clean ring of it; Exact follows every stroke of the hand.
+  await page.keyboard.press('e');
+  const scribble = Array.from({ length: 160 }, (_, i): Vec2 => [
+    x + 14 * Math.sin(i * 2.399),
+    y + 14 * Math.sin(i * 1.731 + 1),
+  ]);
+  await drag(page, scribble);
+  await expect(page.getByText('Too detailed to cut.')).toBeVisible();
+  expect(await cutCount(page)).toBe(0);
+  await drag(page, await toScreen(page, line(...ACROSS, 30)));
+  await expect.poll(() => cutCount(page)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test('a reload brings back the paper with cuts of every tool, and the undone cut @every-engine', async ({
   page,
 }) => {

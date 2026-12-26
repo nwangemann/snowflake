@@ -16,6 +16,12 @@ export const SCISSORS = {
   shake: { distance: 6, times: 2, ms: 240 },
   /** The hint after a miss: shown for this long, for the first this many misses of a session. */
   hint: { ms: 3000, count: 2, text: 'Cut all the way across, or close a loop.' },
+  /**
+   * A line so tangled that cutting it would hold the page still is not cut: the most work it may
+   * weigh (`workOfCut`), about half a second of cutting on a laptop, and the hint that says so.
+   * Far more than a link holds, and far more than a few loops or a hatching weigh.
+   */
+  tangled: { work: 300_000, text: 'Too detailed to cut.' },
   /** "Keep the other piece" stays for this long after a cut with a choice. */
   keepChip: { ms: 4000, text: 'Keep the other piece' },
 } as const;

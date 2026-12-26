@@ -30,7 +30,7 @@ What makes the paper:
 
 What decides whether it opens, and as what:
 
-- `FORMAT_LIMITS` and `SHARE_LIMITS` may be widened, never narrowed. The weights in `WORK`, `PATTERN.wholePatch` and the way a pattern's places are counted may make a link lighter, never heavier.
+- `FORMAT_LIMITS` and `SHARE_LIMITS` may be widened, never narrowed. The weights in `WORK`, `PATTERN.wholePatch` and the way a pattern's places and a line's tangle (`tangle.ts`) are counted may make a link lighter, never heavier.
 - The plain checks in `document.ts`: an amount and a density from 0 to 1, and at least two points in a scissors path. They may not become stricter.
 - The link's bytes and its two prefixes, with the version always the first byte; the `#f=` in the address; and the order of the lists of tools, patch shapes, stamps, motifs, styles, places and lattices. A list grows at its end only.
 - The orders a document may have.
