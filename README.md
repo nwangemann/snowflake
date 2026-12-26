@@ -4,6 +4,8 @@ Cut a folded paper wedge, then unfold it into a paper snowflake that is yours al
 
 It is free and made for fun, and it shows how a few folds and a pair of scissors make a snowflake: every cut in the folded paper comes back on every arm, mirrored and turned, the way it does with real paper.
 
+![A folded sheet is cut three times with the scissors, then opens fold by fold into a snowflake with six arms](docs/images/snowflake.gif)
+
 ![The folded paper on a dark table, with four cuts in it and a fifth under way](docs/images/cutting.jpg)
 
 ![The same paper unfolded into a snowflake with six arms, beside a card with its name, Smitten Devotion](docs/images/snowflake.jpg)

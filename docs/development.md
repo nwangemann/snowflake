@@ -56,7 +56,7 @@ Run it again after a change to `favicon.svg`, to the paper's look or to the nigh
 
 ## Pictures of the README
 
-`node scripts/readme-pictures.mjs` draws the three pictures in `docs/images/` by using the app in headless Chromium: the paper with a stroke under way, the same paper unfolded, and that snowflake on a phone. The cuts are at the top of the script. Run it again when one of these views has changed. `--out <dir>` writes somewhere else, for a look first.
+`node scripts/readme-pictures.mjs` draws the three pictures in `docs/images/` by using the app in headless Chromium: the paper with a stroke under way, the same paper unfolded, and that snowflake on a phone. The cuts are at the top of the script. Run it again when one of these views has changed. `node scripts/readme-clip.mjs` films `snowflake.gif` beside them, a sheet cut and unfolded in the running app, and needs a Mac: Swift writes the GIF. `--out <dir>` writes somewhere else, for a look first.
 
 ## Fixture
 
