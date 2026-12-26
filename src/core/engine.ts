@@ -41,6 +41,13 @@ export interface Engine {
   applyCut: (plan: FoldPlan, paper: Region, removal: Region, options?: CutOptions) => CutOutcome;
 }
 
+/**
+ * What a decoration's holes left of the paper when it was tried on a copy, by the holes: that is
+ * the cut itself, so it is not worked out a second time. It changes how long a cut takes and never
+ * what it gives.
+ */
+const TRIED = new WeakMap<Region, { plan: FoldPlan; paper: Region; outcome: CutOutcome }>();
+
 const ENGINES: Readonly<Record<EngineVersion, Engine>> = {
   1: {
     foldPlan,
@@ -53,11 +60,19 @@ const ENGINES: Readonly<Record<EngineVersion, Engine>> = {
           return outlineRegion([placeStamp(source.placement)]);
         case 'pattern':
           return patternRegion(paperBefore, source.spec);
-        case 'decor':
-          return decorate(plan, paperBefore, source.spec).removal;
+        case 'decor': {
+          const { removal, tried } = decorate(plan, paperBefore, source.spec);
+          if (tried) TRIED.set(removal, { plan, paper: paperBefore, outcome: tried });
+          return removal;
+        }
       }
     },
-    applyCut,
+    applyCut: (plan, paper, removal, options = {}) => {
+      const had = TRIED.get(removal);
+      if (had?.plan === plan && had.paper === paper && !options.keep && !options.quick)
+        return had.outcome;
+      return applyCut(plan, paper, removal, options);
+    },
   },
 };
 

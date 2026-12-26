@@ -10,6 +10,7 @@ import {
   rowPlaces,
   trueEdges,
   turn,
+  type Contour,
   type DecorSpec,
   type DecorStyle,
 } from './decor.ts';
@@ -25,6 +26,7 @@ import {
   toRegion,
   toRings,
   type Region,
+  type Ring,
 } from './paper.ts';
 import { PATTERN } from './patterns.ts';
 import { STARTING_SHAPES } from './shapes.ts';
@@ -159,6 +161,18 @@ function everyAsk(): DecorSpec[] {
   }
   return out;
 }
+
+/** A square window, or the crumb in one, on the grid. */
+const square = (x: number, y: number, half: number, hole = false): Ring => {
+  const ring = [
+    [x - half, y - half],
+    [x + half, y - half],
+    [x + half, y + half],
+    [x - half, y + half],
+  ].map(([u, v]) => ({ x: Math.round(u! * GRID), y: Math.round(v! * GRID) }));
+  return hole ? ring.toReversed() : ring;
+};
+const lengthOf = (found: Contour[]): number => found.reduce((s, c) => s + c.length, 0);
 
 describe('decorations', () => {
   it('rounds to the document grid and leaves the bridge patterns leave', () => {
@@ -616,6 +630,54 @@ describe('decorations', () => {
         expect(cut.fallen).toHaveLength(0);
         expect(RANK[joined(plan, cut.paper)]).toBeGreaterThanOrEqual(RANK[joined(plan, paper)]);
       }
+    }
+  });
+
+  it('grows a window with a crumb of paper in it with its own crumb, beside any others', () => {
+    const { plan } = newHistory(6);
+    const crumbed = [square(0.6, 0.15, 0.05), square(0.6, 0.15, 0.03, true)];
+    const lengths = (windows: Region, depth: number): number[] =>
+      contours({ plan, outside: [], windows }, 'windows', depth)
+        .map((c) => c.length)
+        .toSorted((a, b) => a - b);
+    // round the window, and round the inside of what is left of the crumb
+    const [inner, outer] = lengths(crumbed, 0.01);
+    expect(inner).toBeCloseTo(8 * 0.02, 4);
+    expect(outer).toBeCloseTo(8 * 0.05 + 2 * Math.PI * 0.01, 2);
+    // a crumb narrower than twice the depth has no line in it
+    expect(lengths(crumbed, 0.035)).toHaveLength(1);
+    // the same beside a window on either side of it in the list
+    const alone = lengths([square(0.8, 0.15, 0.02)], 0.01);
+    for (const windows of [
+      [square(0.8, 0.15, 0.02), ...crumbed],
+      [...crumbed, square(0.8, 0.15, 0.02)],
+    ])
+      expect(lengths(windows, 0.01)).toEqual([inner, ...alone, outer].toSorted((a, b) => a! - b!));
+  });
+
+  it('joins very many windows a few at a time to the outline one call would give', () => {
+    const { plan } = newHistory(3);
+    const windows: Region = [];
+    for (let i = 0; i < 24; i++)
+      for (let j = 0; j < 16; j++) {
+        const [x, y] = [0.25 + i * 0.02, 0.02 + j * 0.02].map((v) => Math.round(v * GRID));
+        const r = 0.004 * GRID;
+        windows.push([
+          { x: x! + r, y: y! },
+          { x: x!, y: y! + r },
+          { x: x! - r, y: y! },
+          { x: x!, y: y! - r },
+        ]);
+      }
+    expect(windows.length).toBeGreaterThan(DECOR.joinAtOnce.from);
+    const once = { ...DECOR, joinAtOnce: { from: Infinity, of: 1 } };
+    // apart, some of them run together, all of them one
+    for (const depth of [0.003, 0.0062, 0.03]) {
+      const lines = (numbers: typeof DECOR): Contour[] =>
+        contours({ plan, outside: [], windows }, 'windows', depth, numbers);
+      const [few, all] = [lines(DECOR), lines(once)];
+      expect(few.length).toBe(all.length);
+      expect(Math.abs(lengthOf(few) - lengthOf(all)) / lengthOf(all)).toBeLessThan(1e-4);
     }
   });
 

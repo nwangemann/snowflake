@@ -89,7 +89,8 @@
 //   across a fold. Leaves stand to the edge's side and away from it in turn.
 // - The voids are grown one at a time and joined afterward (`grown`), for every contour and every
 //   keep-out alike; a mirror image holds only the voids within reach of its fold line and
-//   `DECOR.row.beside`.
+//   `DECOR.row.beside`. A void with a crumb of paper in it is grown with its own crumbs, and more
+//   grown outlines than `DECOR.joinAtOnce.from` are joined a few at a time.
 // - A row of a stamp takes its unit from the stamp's own outline (`stamps.ts`), first rounded to
 //   `DECOR.stamps.fine` steps of its unit square, its top toward the edge. Nothing else is kept
 //   for a stamp here, so a stamp added to the end of the stamp list has its row at once.
@@ -164,6 +165,11 @@ export interface DecorNumbers {
    * the thin-neck test, so they join the paper across the fold lines.
    */
   readonly lap: number;
+  /**
+   * Up to `from` grown outlines are joined in one call; more of them `of` at a time, in the order
+   * they come, until that many are left.
+   */
+  readonly joinAtOnce: { readonly from: number; readonly of: number };
   /** The least and the greatest depth a contour is worked out at; outside them there is none. */
   readonly depths: readonly [number, number];
   /** Sizes and places are rounded to this many steps a paper unit: the document's length grid. */
@@ -406,6 +412,7 @@ export const DECOR: DecorNumbers = {
   shortest: 0.002,
   miter: 2,
   lap: 2,
+  joinAtOnce: { from: 300, of: 40 },
   depths: [0.0005, 0.25],
   grid: 16384,
   tie: 1 / 1048576,
@@ -790,6 +797,16 @@ function around(
   return out;
 }
 
+/** The voids one by one, each an outer ring and the holes that follow it, as `trueEdges` lists them. */
+function withHoles(voids: Region): Region[] {
+  const out: Region[] = [];
+  for (const ring of voids) {
+    if (out.length > 0 && ringArea(ring) < 0) out[out.length - 1]!.push(ring);
+    else out.push([ring]);
+  }
+  return out;
+}
+
 /**
  * The voids grown by `depth` all round, with round corners. `reach` is how far from the wedge
  * the result will be asked about, when that is farther than the depth.
@@ -797,9 +814,11 @@ function around(
  * It is worked out a void at a time: each ring is grown alone and the grown rings are joined in
  * one call afterward, and a void too far from a fold to be met from its mirror image is left
  * out of that image. Growing many windows in one call costs the library every crossing of every
- * raw outline with every other: seconds on a paper that wears rows of a many-pointed stamp. A
- * void with a hole in it cannot be grown ring by ring, so then they are all grown together. How
- * it is done is part of the file format: another way moves points, most by a grid unit or so.
+ * raw outline with every other: seconds on a paper that wears rows of a many-pointed stamp, or a
+ * pattern and one fine line. A void with a hole in it (a crumb of paper left standing in a window)
+ * cannot be grown ring by ring, so on such a paper each void is grown with its own holes and its
+ * own images. How it is done is part of the file format: another way moves points, most by a grid
+ * unit or so.
  */
 function grown(
   plan: FoldPlan,
@@ -818,11 +837,29 @@ function grown(
       numbers.miter,
       numbers.arc * GRID,
     );
-  if (voids.some((ring) => ringArea(ring) < 0)) return grow(around(plan, voids, reach, numbers));
-  const parts: Region = [];
-  for (const ring of around(plan, voids, reach, numbers, reach + numbers.row.beside))
-    parts.push(...grow([ring]));
-  return union(parts, FillRule.Positive);
+  const parts: Region[] = [];
+  const beside = reach + numbers.row.beside;
+  if (voids.some((ring) => ringArea(ring) < 0)) {
+    for (const one of withHoles(voids)) parts.push(grow(around(plan, one, reach, numbers, beside)));
+  } else {
+    for (const ring of around(plan, voids, reach, numbers, beside)) parts.push(grow([ring]));
+  }
+  return joinOutlines(parts, numbers);
+}
+
+/**
+ * Grown outlines joined into one region. Outlines that lie over one another cost the library
+ * every crossing of each with each, so more than `joinAtOnce.from` of them are joined `of` at a
+ * time, each with its own holes, and what comes of that is joined again. Where that begins is part
+ * of the file format.
+ */
+function joinOutlines(parts: readonly Region[], numbers: DecorNumbers): Region {
+  const { from, of } = numbers.joinAtOnce;
+  if (parts.length <= from) return union(parts.flat(), FillRule.Positive);
+  const next: Region[] = [];
+  for (let i = 0; i < parts.length; i += of)
+    next.push(union(parts.slice(i, i + of).flat(), FillRule.Positive));
+  return joinOutlines(next, numbers);
 }
 
 /**
@@ -1322,6 +1359,20 @@ function shrunk(job: Job, region: Region): Region {
   return shrunkBy(job, region, job.numbers.bridge / 2);
 }
 
+/**
+ * The paper without the holes that stand farther than a bridge from a fold line: what its
+ * mirror image needs for a shrinking of half a bridge, seen from the wedge. A hole farther off
+ * cannot reach over the fold.
+ */
+function nearFold(job: Job, region: Region, fold: 'a' | 'b'): Region {
+  const near = job.numbers.bridge * GRID;
+  return region.filter(
+    (ring) =>
+      ringArea(ring) > 0 ||
+      ring.some((p) => (fold === 'a' ? p.y : p.x * job.sin - p.y * job.cos) <= near),
+  );
+}
+
 /** The paper beside its mirror images, shrunk by `by` all round and cut back to the wedge. */
 function shrunkBy(job: Job, region: Region, by: number): Region {
   const { plan, numbers } = job;
@@ -1330,7 +1381,10 @@ function shrunkBy(job: Job, region: Region, by: number): Region {
   let had = kept.get(region);
   if (!had) {
     const images = inflatePaths(
-      [...copyTo(plan, region, 1, numbers), ...copyTo(plan, region, plan.layers - 1, numbers)],
+      [
+        ...copyTo(plan, nearFold(job, region, 'b'), 1, numbers),
+        ...copyTo(plan, nearFold(job, region, 'a'), plan.layers - 1, numbers),
+      ],
       numbers.lap * ON_EDGE,
       JoinType.Miter,
       EndType.Polygon,
@@ -1387,7 +1441,8 @@ function partsOf(job: Job, region: Region, share: number): number {
 function fine(job: Job, cut: { paper: Region }): boolean {
   const { shrinks } = job.numbers.edge;
   const most = Math.max(...shrinks);
-  return shrinks.every((share) => {
+  // Every share has to pass, so the order is free: the least first, where a row fails most often.
+  return shrinks.toReversed().every((share) => {
     const now = partsOf(job, cut.paper, share);
     // What is left of the paper shrunk the most is still there shrunk less: one part at least.
     if (now <= 1 && partsOf(job, job.paper, most) >= 1) return true;
