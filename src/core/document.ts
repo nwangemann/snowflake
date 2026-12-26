@@ -238,16 +238,22 @@ export const SHARE_LIMITS: DocumentLimits = {
  * What replaying a cut costs, in units of about a millisecond on a laptop: the weights a link's
  * `work` limit is counted with. They are measured, not exact, and lean high.
  * - A scissors or stamp cut costs the same wherever it is.
- * - A scissors line that is tangled costs far more: each crossing leaves a small hole, and the
- *   clean-up holds every hole against those near it. So a line also weighs by its crossings, the
- *   square of those in a cell summed over the cells (`tangle.ts`), and by how much of it runs
- *   beside itself, summed likewise. `cell` is in steps of the grid: 0.006, the reach of the
- *   clean-up. What `free` holds weighs nothing, so a line with a few loops weighs what a plain
- *   one does. Past it a unit is `per` of the sum for a small sum, and the weight doubles at
- *   `long`: one cut is one step that nothing can interrupt, so a long one weighs more than its
- *   time. Measured in Node on a laptop, a crossing in the sum costs 3 to 40 millionths of a
- *   second by the kind of line, a stretch 0.1 to 6; the most a link can hold in one line, sums of
- *   about 8,700 and 590,000, takes up to 0.7 s.
+ * - A scissors line that is tangled costs far more, in three ways (`tangle.ts`). `crossed`: each
+ *   crossing leaves a small hole, and the clean-up holds every hole against those near it; the
+ *   crossings in a cell, squared and summed over the cells. An open line is cut as a gap with two
+ *   edges, so its crossings count `gap` times. `beside`: the stretches of the line in a cell,
+ *   likewise. `across`: the points at the heights each stretch spans, since the library passes
+ *   every stretch at every height; a comb of tall teeth is dear with no two of them near. `cell`
+ *   is in steps of the grid: 0.006, the reach of the clean-up.
+ *   What `free` holds weighs nothing, so a line with a few loops weighs what a plain one does.
+ *   Past it a unit is `per` of the sum for a small sum, and the weight doubles at `long`: one cut
+ *   is one step that nothing can interrupt, so a long one weighs more than its time.
+ *   The margins, one line in a link: `crossed` up to 8,800 (4,400 open), `beside` 149,000 and
+ *   `across` 156,000. Half a minute of scribbling by hand comes to 3,600, 55,000 and 55,000 (or
+ *   145,000 zoomed in ten times). The lightest lines found to hold a page well over three seconds
+ *   at a fourth of a laptop's speed come to 7,400 (open, over a pattern), 310,000 and 400,000.
+ *   The dearest that weighs less than a link holds, of some 12,000 lines tried, takes 0.9 s in
+ *   Node on a laptop, and about three seconds in a page so slowed.
  * - A decoration is worked out from the whole paper, whatever was asked.
  * - A row of a stamp is a decoration whose holes have a stamp's many corners, and the cut after
  *   it is the dearer for them: it weighs twice the others.
@@ -262,8 +268,10 @@ export const WORK = {
   cut: 3,
   tangle: {
     cell: 96,
+    gap: 2,
     crossed: { free: 64, per: 40, long: 500 },
-    beside: { free: 10_000, per: 1000, long: 100_000 },
+    beside: { free: 10_000, per: 1000, long: 5000 },
+    across: { free: 130_000, per: 50, long: 4000 },
   },
   decoration: 100,
   stamps: 200,
@@ -290,13 +298,17 @@ function weighed(sum: number, row: { free: number; per: number; long: number }):
  * as soon as it is past `most`, so a very tangled line takes no longer to weigh than one at it.
  */
 function workOfTangle(points: readonly Vec2[], closed: boolean, most: number): number {
-  const { cell, crossed, beside } = WORK.tangle;
+  const { cell, gap, crossed, beside, across } = WORK.tangle;
   const steps = points.map((p): Vec2 => [
     Math.round(p[0] * QUANT.length),
     Math.round(p[1] * QUANT.length),
   ]);
   const weight = (sum: Tangle): number =>
-    Math.floor(weighed(sum.crossed, crossed) + weighed(sum.beside, beside));
+    Math.floor(
+      weighed(sum.crossed * (closed ? 1 : gap), crossed) +
+        weighed(sum.beside, beside) +
+        weighed(sum.across, across),
+    );
   return weight(tangleOf(steps, closed, cell, (sum) => weight(sum) > most));
 }
 

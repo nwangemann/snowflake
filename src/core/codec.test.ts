@@ -297,6 +297,47 @@ const hatching = (rows: number, gap: number): CutSource => {
   const row = Array.from({ length: rows }, (_, i) => i);
   return line([...row.flatMap((i) => across(i, false)), ...row.flatMap((i) => across(i, true))]);
 };
+/** 4000 points up and down, a cell apart, every end at a height of its own; lengths in steps. */
+const teeth = (tall: number, uneven: number): CutSource =>
+  line(
+    Array.from({ length: 4000 }, (_, i) => {
+      const height = random() * uneven + (i % 2 ? uneven + tall : 0);
+      return [0.2 + (i * 96) / QUANT.length, 0.02 + height / QUANT.length];
+    }),
+    false,
+  );
+/** An open line that winds round 70 times, its turns as far apart as a blade is wide. */
+const spiral = line(
+  Array.from({ length: 4000 }, (_, i) => {
+    const turn = 6 + 8.7 * Math.sqrt(i);
+    const reach = (0.002 * turn) / (2 * Math.PI);
+    return [0.5 + reach * Math.cos(turn), 0.4 + reach * Math.sin(turn)];
+  }),
+  false,
+);
+const ripples: CutSource = {
+  tool: 'pattern',
+  keep: 0,
+  spec: {
+    motif: 'ripples',
+    density: 1,
+    angle: 0,
+    patches: [{ shape: 'square', x: 0.5, y: 0.4, size: PATTERN.wholePatch }],
+  },
+};
+/** A line turned about its first point. */
+const turned = (source: CutSource, angle: number): CutSource => {
+  if (source.tool !== 'scissors') return source;
+  const [x, y] = source.points[0]!;
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return {
+    ...source,
+    points: source.points.map((p) => [
+      x + (p[0] - x) * c - (p[1] - y) * s,
+      y + (p[0] - x) * s + (p[1] - y) * c,
+    ]),
+  };
+};
 /** A hand going round and round over the paper for `seconds`, 60 points a second. */
 const scribble = (seconds: number): CutSource =>
   line(
@@ -714,8 +755,10 @@ describe('codec', () => {
       // the weights are part of the link format, as the others are
       expect(WORK.tangle).toEqual({
         cell: 96,
+        gap: 2,
         crossed: { free: 64, per: 40, long: 500 },
-        beside: { free: 10_000, per: 1000, long: 100_000 },
+        beside: { free: 10_000, per: 1000, long: 5000 },
+        across: { free: 130_000, per: 50, long: 4000 },
       });
       const loops = Array.from({ length: 200 }, (_, i): [number, number] => {
         const t = i * 0.2;
@@ -725,7 +768,7 @@ describe('codec', () => {
       expect(workOfCut(hatching(10, 0.02))).toBe(4);
       expect(workOfCut(hatching(30, 0.007))).toBe(61);
       expect(workOfCut(scribble(10))).toBe(8);
-      expect(workOfCut(scribble(30))).toBe(701);
+      expect(workOfCut(scribble(30))).toBe(733);
       expect(encodeBytes(flake(scribble(30), hatching(30, 0.007), line(loops)))).not.toBeNull();
     });
 
@@ -752,6 +795,13 @@ describe('codec', () => {
               ),
             ),
           ],
+          ['tall teeth', flake(teeth(960, 4000))],
+          ['low teeth', flake(teeth(20, 1000))],
+          ['tall teeth lying down', flake(turned(teeth(960, 4000), Math.PI / 2))],
+          // level on the sheet, upright on its mirror image at 6 points
+          ['low teeth on the mirror image', flake(turned(teeth(20, 1000), Math.PI / 3))],
+          ['a spiral a blade apart', flake(spiral)],
+          ['ripples, a spiral and teeth', flake(ripples, spiral, teeth(960, 4000))],
           [
             'far off the paper',
             flake(

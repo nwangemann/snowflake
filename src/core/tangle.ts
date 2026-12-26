@@ -8,6 +8,14 @@
 // the stretches of the line in it, and the crossings in it. Both are summed as squares, since the
 // cost grows with pairs: `beside` and `crossed`.
 //
+// The library also passes over the paper from one point's height to the next, and at each looks at
+// every stretch that spans it, however far apart they lie: a comb of tall teeth whose ends are all
+// at heights of their own is dear with no two of them near. `across` counts that: for every
+// stretch, the line's points at heights between its two ends. The clean-up works on the paper and
+// on its mirror image beyond the second fold together, so what is height depends on the number of
+// points of the snowflake, and what is level in one is steep in another: the count is taken in
+// each of those directions, and the greatest stands.
+//
 // THE COUNT IS PART OF THE LINK FORMAT (`WORK.tangle` in `document.ts` weighs it), so it uses
 // only sums, products, quotients and whole-number rounding, which every engine works alike.
 //
@@ -21,6 +29,47 @@ export interface Tangle {
   crossed: number;
   /** The square of the stretches of line in a cell, summed over the cells. */
   beside: number;
+  /** The points at heights a stretch spans, summed over the stretches, in the worst direction. */
+  across: number;
+}
+
+/**
+ * The directions that are height in some clean-up, each as what x and y count for, in 1024ths:
+ * the sheet's own, then its mirror image's at 3, 4, 5, 6, 8 and 12 points.
+ */
+const HEIGHTS: readonly (readonly [x: number, y: number])[] = [
+  [0, 1024],
+  [887, 512],
+  [1024, 0],
+  [974, -316],
+  [887, -512],
+  [724, -724],
+  [512, -887],
+];
+/** Heights are told apart to this many bands of the line's own; a stretch spans whole bands. */
+const BANDS = 4096;
+
+/** For every stretch of the line, the points in the bands it spans, summed, in one direction. */
+function spanned(points: readonly Vec2[], stretches: number, x: number, y: number): number {
+  const heights = points.map((p) => p[0] * x + p[1] * y);
+  let least = Infinity;
+  let most = -Infinity;
+  for (const h of heights) {
+    least = Math.min(least, h);
+    most = Math.max(most, h);
+  }
+  const bands = heights.map((h) => Math.floor(((h - least) * BANDS) / (most - least + 1)));
+  /** The points below each band. */
+  const below = new Int32Array(BANDS + 1);
+  for (const band of bands) below[band + 1]!++;
+  for (let i = 0; i < BANDS; i++) below[i + 1]! += below[i]!;
+  let sum = 0;
+  for (let i = 0; i < stretches; i++) {
+    const a = bands[i]!;
+    const b = bands[i + 1 === bands.length ? 0 : i + 1]!;
+    sum += below[Math.max(a, b) + 1]! - below[Math.min(a, b)]!;
+  }
+  return sum;
 }
 
 /** No cell, or the end of a cell's list. */
@@ -90,8 +139,13 @@ export function tangleOf(
   cell: number,
   tooMuch: (sum: Tangle) => boolean,
 ): Tangle {
+  const count = closed ? points.length : points.length - 1;
+  const sum: Tangle = { crossed: 0, beside: 0, across: 0 };
+  for (const [x, y] of HEIGHTS) {
+    sum.across = Math.max(sum.across, spanned(points, count, x, y));
+    if (tooMuch(sum)) return sum;
+  }
   const cells = new Cells();
-  const sum: Tangle = { crossed: 0, beside: 0 };
   const after = (i: number): Vec2 => points[i + 1 === points.length ? 0 : i + 1]!;
 
   /** Adds stretch `i` to a cell; false once there is no more room. */
@@ -130,7 +184,6 @@ export function tangleOf(
     return true;
   };
 
-  const count = closed ? points.length : points.length - 1;
   for (let i = 0; i < count; i++) {
     const a = points[i]!;
     const b = after(i);
