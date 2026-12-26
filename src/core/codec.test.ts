@@ -899,8 +899,9 @@ describe('codec', () => {
     },
   );
 
-  // A known limit (ADR 0007): the weight does not see what fine teeth cost a decoration. Nothing
-  // is replayed here, since one of these takes seconds. A cure by weight changes this test.
+  // The weight does not see what fine teeth cost a decoration (ADR 0007), so a link is replayed in a
+  // worker (ADR 0012). Nothing is replayed here, since one of these takes seconds. A cure by weight
+  // changes this test.
   it.each(SLOW_LINKS.map((slow) => [slow.key, slow] as const))(
     'accepts the slow link %s of fine teeth and an Echo, at a weight that does not show its cost',
     async (_key, slow) => {

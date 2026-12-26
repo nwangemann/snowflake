@@ -101,7 +101,7 @@ import {
 import { atOrder } from './dial.ts';
 import { keepWatch } from './keeping.ts';
 import { paperLock } from './paperLock.ts';
-import { historyInSlices } from './replay.ts';
+import { historyAway, historyInSlices } from './replay.ts';
 import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
 import {
   forgetFound,
@@ -1468,7 +1468,7 @@ async function openPage(
   let problem: LinkProblem = refused ?? 'heavy';
   if (doc && live()) {
     try {
-      shared = await historyInSlices(doc, [], { ...OPEN_REPLAY, live });
+      shared = await historyAway(doc, { ...OPEN_REPLAY, live });
     } catch {
       problem = 'bad';
     }
