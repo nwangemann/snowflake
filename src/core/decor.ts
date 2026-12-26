@@ -170,11 +170,6 @@ export interface DecorNumbers {
    * they come, until that many are left.
    */
   readonly joinAtOnce: { readonly from: number; readonly of: number };
-  /**
-   * An outline of more than `from` corners is grown `of` corners at a time: grown whole, its round
-   * corners all cross one another within the depth, which costs the square of their number.
-   */
-  readonly growAtOnce: { readonly from: number; readonly of: number };
   /** The least and the greatest depth a contour is worked out at; outside them there is none. */
   readonly depths: readonly [number, number];
   /** Sizes and places are rounded to this many steps a paper unit: the document's length grid. */
@@ -224,11 +219,6 @@ export interface DecorNumbers {
     readonly facing: number;
     /** The shares of the depth tried in turn when a row of bites would harm the flake. */
     readonly tries: readonly number[];
-    /**
-     * The shares on a paper of more corners than `over`, the first that holds. Each try cuts and
-     * cleans the whole paper, so its cost goes by the tries times the corners.
-     */
-    readonly fewer: readonly { readonly over: number; readonly tries: readonly number[] }[];
   };
   /** What the edge treatments after Scallops share. */
   readonly edge: {
@@ -423,7 +413,6 @@ export const DECOR: DecorNumbers = {
   miter: 2,
   lap: 2,
   joinAtOnce: { from: 300, of: 40 },
-  growAtOnce: { from: 400, of: 16 },
   depths: [0.0005, 0.25],
   grid: 16384,
   tie: 1 / 1048576,
@@ -441,10 +430,6 @@ export const DECOR: DecorNumbers = {
     chord: 1.6,
     facing: 1,
     tries: [1, 0.5, 0.25],
-    fewer: [
-      { over: 11_000, tries: [1] },
-      { over: 6000, tries: [1, 0.5] },
-    ],
   },
   edge: { over: 0.004, probe: 0.0005, speck: 1e-6, shrinks: [0.5, 0.45, 0.4] },
   pinking: { pitch: [0.08, 0.04], corner: 0.9 },
@@ -843,23 +828,15 @@ function grown(
   reach: number = depth,
 ): Region {
   if (voids.length === 0) return [];
-  const grow = (region: Region): Region => {
-    const inflate = (paths: Region, end: EndType): Region =>
-      inflatePaths(paths, depth * GRID, JoinType.Round, end, numbers.miter, numbers.arc * GRID);
-    const { from, of } = numbers.growAtOnce;
-    const ofBands = numbers.joinAtOnce.of;
-    if (region.reduce((sum, ring) => sum + ring.length, 0) <= from)
-      return inflate(region, EndType.Polygon);
-    // What lies within the depth of an outline, a stretch at a time, and the void itself.
-    const bands: Region[] = [region];
-    for (const ring of region)
-      for (let i = 0; i < ring.length; i += of) {
-        const stretch = ring.slice(i, i + of + 1);
-        if (i + of >= ring.length) stretch.push(ring[0]!);
-        bands.push(inflate([stretch], EndType.Round));
-      }
-    return joinOutlines(bands, { ...numbers, joinAtOnce: { from: ofBands, of: ofBands } });
-  };
+  const grow = (region: Region): Region =>
+    inflatePaths(
+      region,
+      depth * GRID,
+      JoinType.Round,
+      EndType.Polygon,
+      numbers.miter,
+      numbers.arc * GRID,
+    );
   const parts: Region[] = [];
   const beside = reach + numbers.row.beside;
   if (voids.some((ring) => ringArea(ring) < 0)) {
@@ -2704,13 +2681,6 @@ export function laidOut(
   return rowOf(job, spec, rounded(spec.depth, numbers), spec.amount, 1);
 }
 
-/** The shares of its depth an edge treatment is tried at on this paper. */
-function sharesFor(paper: Region, numbers: DecorNumbers): readonly number[] {
-  const { tries, fewer } = numbers.scallops;
-  const corners = paper.reduce((sum, ring) => sum + ring.length, 0);
-  return fewer.find((row) => corners > row.over)?.tries ?? tries;
-}
-
 /**
  * Work a decoration out on a paper. Nothing is cut here: the holes come back as a region for
  * `applyCut`, and they never leave the flake looser than it was. Hand `edges` in when the same
@@ -2760,7 +2730,7 @@ export function decorate(
   // Only a border of small outlines is thinned past its least amount.
   const thin = isStrung(spec.style) ? numbers.row.thin : [];
   let harmed = false;
-  for (const share of edge ? sharesFor(paper, numbers) : [1]) {
+  for (const share of edge ? numbers.scallops.tries : [1]) {
     const depth = rounded(spec.depth * share, numbers);
     for (let amount = spec.amount, wider = 0; ;) {
       const row = rowOf(job, spec, depth, amount, wider > 0 ? thin[wider - 1]! : 1);

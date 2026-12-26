@@ -681,30 +681,6 @@ describe('decorations', () => {
     }
   });
 
-  it('grows a window of very many corners in stretches to the outline one call would give', () => {
-    const { plan } = newHistory(3);
-    const [x, y] = [0.55, 0.3];
-    const windows: Region = [
-      Array.from({ length: 600 }, (_corner, i) => {
-        const reach = 0.1 + (i % 2 ? 0.002 : -0.002);
-        const angle = (2 * Math.PI * i) / 600;
-        return {
-          x: Math.round((x + reach * Math.cos(angle)) * GRID),
-          y: Math.round((y + reach * Math.sin(angle)) * GRID),
-        };
-      }),
-    ];
-    expect(windows[0]!.length).toBeGreaterThan(DECOR.growAtOnce.from);
-    const once = { ...DECOR, growAtOnce: { from: Infinity, of: 1 } };
-    for (const depth of [0.003, 0.03, 0.09]) {
-      const lines = (numbers: typeof DECOR): Contour[] =>
-        contours({ plan, outside: [], windows }, 'windows', depth, numbers);
-      const [stretches, all] = [lines(DECOR), lines(once)];
-      expect(stretches.length).toBe(all.length);
-      expect(Math.abs(lengthOf(stretches) - lengthOf(all)) / lengthOf(all)).toBeLessThan(1e-3);
-    }
-  });
-
   it('has no contour at a depth that is nothing, next to nothing, negative or not a number', () => {
     const { plan, paper } = cutByHand(6);
     const edges = trueEdges(plan, paper);
