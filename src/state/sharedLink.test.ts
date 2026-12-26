@@ -13,6 +13,9 @@ import {
 } from './db.fixtures.ts';
 import type { ShelfFlake } from './db.ts';
 
+/** Seventy visits, the page loaded afresh for each: 4 s on a quiet machine, 5 on a very busy one. */
+const VISITS_TIMEOUT_MS = 30_000;
+
 // A snowflake opened from a link: it is shown again for as long as its link is in the address, and
 // never costs, hides or doubles anything of the visitor's own.
 
@@ -201,41 +204,45 @@ describe('a shared snowflake', () => {
     expect(location.hash).toBe('');
   });
 
-  it('costs a paper cut just before it nothing, however often it is loaded and wherever it ends', async () => {
-    const link = await linkTo(gift);
-    for (let steps = 0; steps < 14; steps += 1) {
-      db.stores.work.set('current', mine);
-      db.stores.flakes.clear();
-      local.clear();
-      await open('');
-      s().commitCut(snip(0.7));
-      page.dispatchEvent(new Event('pagehide'));
-      for (const more of [0, steps, steps]) {
-        db.closesAt = db.steps + more;
-        await wait(100);
+  it(
+    'costs a paper cut just before it nothing, however often it is loaded and wherever it ends',
+    { timeout: VISITS_TIMEOUT_MS },
+    async () => {
+      const link = await linkTo(gift);
+      for (let steps = 0; steps < 14; steps += 1) {
+        db.stores.work.set('current', mine);
+        db.stores.flakes.clear();
+        local.clear();
+        await open('');
+        s().commitCut(snip(0.7));
+        page.dispatchEvent(new Event('pagehide'));
+        for (const more of [0, steps, steps]) {
+          db.closesAt = db.steps + more;
+          await wait(100);
+          close();
+          crash();
+          db.reopen();
+          await open(link);
+          expect(s().origin).toBe('shared');
+        }
+        revealed();
+        s().makeYourOwn();
+        db.closesAt = db.steps + steps;
+        s().foldedBack();
+        await wait(AUTOSAVE_MS + 50);
+        page.dispatchEvent(new Event('pagehide'));
         close();
         crash();
         db.reopen();
-        await open(link);
-        expect(s().origin).toBe('shared');
+        await open();
+        await wait(LONG_MS);
+        expect(s().history.doc, `${steps} steps`).toEqual(paperOf(0.3, 0.7));
+        expect(current(), `${steps} steps`).toEqual(paperOf(0.3, 0.7));
+        expect(records(), `${steps} steps`).toEqual([]);
+        expect([...local.keys()].filter((key) => key.includes('unsaved'))).toEqual([]);
       }
-      revealed();
-      s().makeYourOwn();
-      db.closesAt = db.steps + steps;
-      s().foldedBack();
-      await wait(AUTOSAVE_MS + 50);
-      page.dispatchEvent(new Event('pagehide'));
-      close();
-      crash();
-      db.reopen();
-      await open();
-      await wait(LONG_MS);
-      expect(s().history.doc, `${steps} steps`).toEqual(paperOf(0.3, 0.7));
-      expect(current(), `${steps} steps`).toEqual(paperOf(0.3, 0.7));
-      expect(records(), `${steps} steps`).toEqual([]);
-      expect([...local.keys()].filter((key) => key.includes('unsaved'))).toEqual([]);
-    }
-  });
+    },
+  );
 
   it('in a second tab, loaded again and again, neither saves nor doubles the paper of the first', async () => {
     const link = await linkTo(gift);

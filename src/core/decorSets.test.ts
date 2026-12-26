@@ -6,8 +6,10 @@ import { joined, regionArea, sheetRegion } from './paper.ts';
 import { STARTING_SHAPES } from './shapes.ts';
 import { chooseSurprise } from './surprise.ts';
 
-/** The seeded papers take some seconds on a quiet machine and many times that on a busy one. */
-const SEEDED_TIMEOUT_MS = 300_000;
+/** The seeded papers: 40 s on a quiet machine, 2.5 min on a busy one, longer on a very busy one. */
+const SEEDED_TIMEOUT_MS = 900_000;
+/** Every set tried on every plain sheet: under 1 s on a quiet machine, 5 on a very busy one. */
+const OFFERED_TIMEOUT_MS = 20_000;
 
 /** Papers of 2 to 13 cuts by Surprise, each wearing every set; the amounts walk their range. */
 const SEEDED = { seeds: 14, seedScale: 1000, taps: 2, tapSpread: 12 };
@@ -71,14 +73,18 @@ describe('sets of decorations', () => {
     SEEDED_TIMEOUT_MS,
   );
 
-  it('are offered on every plain sheet, and not on one that wears them', () => {
-    for (const n of [4, 5, 6, 8, 12] as const)
-      for (const set of DECOR_SET_IDS) {
-        const once = dress(newHistory(n), set);
-        expect(isDressed(once), `${set} at ${n}`).toBe(true);
-        expect(DECOR_SETS[set].length).toBeGreaterThanOrEqual(once.parts);
-        const twice = dress(once.history, set);
-        expect(isDressed(twice), `${set} at ${n} again`).toBe(false);
-      }
-  });
+  it(
+    'are offered on every plain sheet, and not on one that wears them',
+    { timeout: OFFERED_TIMEOUT_MS },
+    () => {
+      for (const n of [4, 5, 6, 8, 12] as const)
+        for (const set of DECOR_SET_IDS) {
+          const once = dress(newHistory(n), set);
+          expect(isDressed(once), `${set} at ${n}`).toBe(true);
+          expect(DECOR_SETS[set].length).toBeGreaterThanOrEqual(once.parts);
+          const twice = dress(once.history, set);
+          expect(isDressed(twice), `${set} at ${n} again`).toBe(false);
+        }
+    },
+  );
 });

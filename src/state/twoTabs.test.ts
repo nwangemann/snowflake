@@ -14,6 +14,9 @@ import {
 import type { ShelfFlake } from './db.ts';
 import type { AppState } from './store.ts';
 
+/** Many visits in several tabs: about 1 s on a quiet machine, 4 to 5 on a very busy one. */
+const VISITS_TIMEOUT_MS = 20_000;
+
 // The page open in several tabs at once, on one storage and one set of locks. Every tab loads the
 // store's module afresh, as a page does.
 
@@ -729,31 +732,36 @@ it('without locks every tab saves, as the last to cut', async () => {
   expect(second.s().otherTab).toBe(false);
 });
 
-it('a browser that closes at any moment of the handover loses no paper', async () => {
-  let steps = Infinity;
-  for (let at = 0; at <= steps; at++) {
-    db = memoryDb();
-    locks = memoryLocks();
-    tabs = [];
-    vi.stubGlobal('indexedDB', db.indexedDB);
-    db.stores.work.set('current', saved);
-    const first = await openTab();
-    const second = await openTab();
-    await wait(LONG_MS);
-    const mine = first.cut(0.8);
-    const theirs = second.cut(0.6);
-    await wait(SAVED_MS);
-    db.closesAt = db.steps + at;
-    first.crash();
-    await wait(LONG_MS);
-    if (db.steps < db.closesAt) steps = at;
-    second.crash();
-    for (const paper of [mine, theirs]) expect(places(paper), `closed at ${at}`).toBeGreaterThan(0);
-    db.reopen();
-    expect(await nextVisit(), `closed at ${at}`).toEqual(ids(mine, theirs));
-  }
-  expect(steps).toBeGreaterThan(3);
-});
+it(
+  'a browser that closes at any moment of the handover loses no paper',
+  { timeout: VISITS_TIMEOUT_MS },
+  async () => {
+    let steps = Infinity;
+    for (let at = 0; at <= steps; at++) {
+      db = memoryDb();
+      locks = memoryLocks();
+      tabs = [];
+      vi.stubGlobal('indexedDB', db.indexedDB);
+      db.stores.work.set('current', saved);
+      const first = await openTab();
+      const second = await openTab();
+      await wait(LONG_MS);
+      const mine = first.cut(0.8);
+      const theirs = second.cut(0.6);
+      await wait(SAVED_MS);
+      db.closesAt = db.steps + at;
+      first.crash();
+      await wait(LONG_MS);
+      if (db.steps < db.closesAt) steps = at;
+      second.crash();
+      for (const paper of [mine, theirs])
+        expect(places(paper), `closed at ${at}`).toBeGreaterThan(0);
+      db.reopen();
+      expect(await nextVisit(), `closed at ${at}`).toEqual(ids(mine, theirs));
+    }
+    expect(steps).toBeGreaterThan(3);
+  },
+);
 
 it('a paper that is the same in both tabs outlives an undo in the one that saves', async () => {
   const first = await openTab();
@@ -827,7 +835,7 @@ function dice(seed: number): (sides: number) => number {
 it.each([
   ['any mix of cuts, new sheets, papers taken up, and tabs coming and going', false],
   ['the same mix, with pages that go before their last change is stored', true],
-])('%s', async (_, sudden) => {
+])('%s', { timeout: VISITS_TIMEOUT_MS }, async (_, sudden) => {
   for (let seed = 1; seed <= SEEDS; seed++) {
     const roll = dice(seed * 7919);
     db = memoryDb();

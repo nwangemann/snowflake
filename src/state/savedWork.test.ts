@@ -6,6 +6,9 @@ import { documentId } from '../core/naming.ts';
 import { AUTOSAVE_MS } from './constants.ts';
 import { memoryDb, memoryLocks, type MemoryDb } from './db.fixtures.ts';
 
+/** The page closed at each step in turn: about 1 s on a quiet machine, 4 to 5 on a very busy one. */
+const VISITS_TIMEOUT_MS = 20_000;
+
 /** A 12-point document stands for one that passes its check and cannot be replayed. */
 const BROKEN_ORDER = 12;
 
@@ -625,32 +628,37 @@ describe('the page closed at any moment', () => {
     ['that was saved', saved, false],
     ['that cannot be read', strange, false],
     ['that was not read at first', saved, true],
-  ])('loses no folded paper taken up in place of work %s', async (_, record, failsFirst) => {
-    for (const undone of [false, true]) {
-      let steps = Infinity;
-      for (let at = 0; at <= steps; at++) {
-        db.stores.work = new Map([['current', record]]);
-        db.stores.flakes = new Map([[otherId, folded(other)]]);
-        const answers = failsFirst ? readFails() : () => {};
-        await openPage();
-        answers();
-        db.closesAt = db.steps + at;
-        void s().openFlake(otherId);
-        await wait(AUTOSAVE_MS + 50);
-        if (undone) s().undoNew();
-        await wait(LONG_MS);
-        const when = `closed at step ${at}, undone ${undone}`;
-        expect(isKept(other), when).toBe(true);
-        expect(isKept(record), when).toBe(true);
-        if (db.steps < db.closesAt) steps = at;
-        await openPage();
-        expect((inMenu(otherId) ?? 0) + Number(documentId(s().history.doc) === otherId), when).toBe(
-          1,
-        );
+  ])(
+    'loses no folded paper taken up in place of work %s',
+    { timeout: VISITS_TIMEOUT_MS },
+    async (_, record, failsFirst) => {
+      for (const undone of [false, true]) {
+        let steps = Infinity;
+        for (let at = 0; at <= steps; at++) {
+          db.stores.work = new Map([['current', record]]);
+          db.stores.flakes = new Map([[otherId, folded(other)]]);
+          const answers = failsFirst ? readFails() : () => {};
+          await openPage();
+          answers();
+          db.closesAt = db.steps + at;
+          void s().openFlake(otherId);
+          await wait(AUTOSAVE_MS + 50);
+          if (undone) s().undoNew();
+          await wait(LONG_MS);
+          const when = `closed at step ${at}, undone ${undone}`;
+          expect(isKept(other), when).toBe(true);
+          expect(isKept(record), when).toBe(true);
+          if (db.steps < db.closesAt) steps = at;
+          await openPage();
+          expect(
+            (inMenu(otherId) ?? 0) + Number(documentId(s().history.doc) === otherId),
+            when,
+          ).toBe(1);
+        }
+        expect(steps).toBeGreaterThan(3);
       }
-      expect(steps).toBeGreaterThan(3);
-    }
-  });
+    },
+  );
 });
 
 /** Storage has no room for a record with a picture from here on. */

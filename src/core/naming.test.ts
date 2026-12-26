@@ -10,6 +10,9 @@ import { shapeSource, type StartingShape } from './shapes.ts';
 import { STAMP_IDS, type StampId } from './stamps.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './symmetry.ts';
 
+/** Five thousand documents named: 1 s on a quiet machine, 8 on a very busy one. */
+const DRAWN_TIMEOUT_MS = 30_000;
+
 const doc: FlakeDocument = {
   version: 1,
   n: 6,
@@ -519,13 +522,19 @@ describe('the name draw', () => {
     expect(leaningsOf(sheet(6, filler(NAMING.many - 1, 0)))).toEqual([]);
   });
 
-  it(`gives ${DRAWN.seeded.documents} seeded documents names that seldom repeat`, () => {
-    const names = Array.from({ length: DRAWN.seeded.documents }, (_, seed) => nameOf(dealt(seed)));
-    const counts = tally(names.map((named) => named.name));
-    expect(counts.size).toBeGreaterThanOrEqual(DRAWN.seeded.different);
-    expect(Math.max(...counts.values())).toBeLessThanOrEqual(DRAWN.seeded.most);
-    for (const named of names) expect(named.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
-  });
+  it(
+    `gives ${DRAWN.seeded.documents} seeded documents names that seldom repeat`,
+    { timeout: DRAWN_TIMEOUT_MS },
+    () => {
+      const names = Array.from({ length: DRAWN.seeded.documents }, (_, seed) =>
+        nameOf(dealt(seed)),
+      );
+      const counts = tally(names.map((named) => named.name));
+      expect(counts.size).toBeGreaterThanOrEqual(DRAWN.seeded.different);
+      expect(Math.max(...counts.values())).toBeLessThanOrEqual(DRAWN.seeded.most);
+      for (const named of names) expect(named.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+    },
+  );
 
   it.each(LEANING.map((kind) => [kind.key, kind] as const))(
     `gives ${DRAWN.sharing.flakes} flakes with %s names of their own, leaning as often as the table says`,

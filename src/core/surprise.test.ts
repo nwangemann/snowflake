@@ -233,8 +233,10 @@ function afterThree(n: (typeof OFFERED_ORDERS)[number]): number {
   return surpriseProgress(history.plan, currentPaper(history), history);
 }
 
-/** Runs of many taps over the orders: seconds on a quiet machine, more on a busy one. */
+/** Runs of many taps over the orders: 1 to 1.5 s on a quiet machine, up to 10 on a very busy one. */
 const HEAVY_TIMEOUT_MS = 20_000;
+/** The longest such runs: 3 to 4 s on a quiet machine, up to 20 on a very busy one. */
+const LONGEST_TIMEOUT_MS = 60_000;
 
 describe('chooseSurprise', () => {
   it(
@@ -298,7 +300,7 @@ describe('chooseSurprise', () => {
         }
       }
     },
-    HEAVY_TIMEOUT_MS,
+    LONGEST_TIMEOUT_MS,
   );
 
   it('cuts away from three hand cuts crowded in one third of the sheet', () => {
@@ -330,7 +332,7 @@ describe('chooseSurprise', () => {
     expect(checked).toBeGreaterThanOrEqual(OFFERED_ORDERS.length * 2 * 3);
   });
 
-  it('cuts the rim of every sheet before it starts to adorn', () => {
+  it('cuts the rim of every sheet before it starts to adorn', { timeout: HEAVY_TIMEOUT_MS }, () => {
     // A trim or a stamp hung on the rim goes before any other cut while a sheet is being shaped,
     // so none of these keeps the plain outline it started from (an adorning cut leaves the rim).
     for (const n of OFFERED_ORDERS) {
@@ -400,24 +402,28 @@ describe('chooseSurprise', () => {
         else expect(followed, name).toBeGreaterThan(OFFERED_ORDERS.length);
       }
     },
-    HEAVY_TIMEOUT_MS,
+    LONGEST_TIMEOUT_MS,
   );
 
-  it('builds a trim on a pointed sheet without leaving its rim', () => {
-    // A trim follows the rim by angle; on a narrow pointed sheet the angle once ran past the fold.
-    for (const n of OFFERED_ORDERS) {
-      for (const seed of [5, 9, 10]) {
-        const random = seeded(seed);
-        let history = newHistory(n, 'pointed');
-        for (let tap = 0; tap < 12; tap++) {
-          const found = chooseSurprise(history.plan, currentPaper(history), random, history);
-          if (typeof found === 'string') continue;
-          expect(found.guide.flat(2).every(Number.isFinite)).toBe(true);
-          history = commit(history, found.source);
+  it(
+    'builds a trim on a pointed sheet without leaving its rim',
+    { timeout: HEAVY_TIMEOUT_MS },
+    () => {
+      // A trim follows the rim by angle; on a narrow pointed sheet the angle once ran past the fold.
+      for (const n of OFFERED_ORDERS) {
+        for (const seed of [5, 9, 10]) {
+          const random = seeded(seed);
+          let history = newHistory(n, 'pointed');
+          for (let tap = 0; tap < 12; tap++) {
+            const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+            if (typeof found === 'string') continue;
+            expect(found.guide.flat(2).every(Number.isFinite)).toBe(true);
+            history = commit(history, found.source);
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   it('refuses a stamp on a fold edge that leaves a tongue of paper along the fold', () => {
     // A crescent hung on fold edge A with one horn curling back to 0.003 from the fold. Unfolded,
@@ -478,28 +484,32 @@ describe('chooseSurprise', () => {
     expect(surpriseRefusal(history.plan, currentPaper(history), source, history)).toBe('apart');
   });
 
-  it('cuts no pattern whose holes stand closer than the bridge', () => {
-    let patterns = 0;
-    for (const n of OFFERED_ORDERS) {
-      for (const seed of [11, 23, 59]) {
-        const random = seeded(seed * 1000 + n);
-        let history = newHistory(n);
-        for (let tap = 0; tap < 8; tap++) {
-          const paper = currentPaper(history);
-          const found = chooseSurprise(history.plan, paper, random, history);
-          if (typeof found === 'string') continue;
-          if (found.kind === 'pattern') {
-            patterns++;
-            const holes = toRings(removalOf(found.source, paper, history.plan));
-            const { bridge } = SURPRISE.guards;
-            expect(bridgeWithin(holes, bridge)).toBeGreaterThanOrEqual(bridge);
+  it(
+    'cuts no pattern whose holes stand closer than the bridge',
+    { timeout: HEAVY_TIMEOUT_MS },
+    () => {
+      let patterns = 0;
+      for (const n of OFFERED_ORDERS) {
+        for (const seed of [11, 23, 59]) {
+          const random = seeded(seed * 1000 + n);
+          let history = newHistory(n);
+          for (let tap = 0; tap < 8; tap++) {
+            const paper = currentPaper(history);
+            const found = chooseSurprise(history.plan, paper, random, history);
+            if (typeof found === 'string') continue;
+            if (found.kind === 'pattern') {
+              patterns++;
+              const holes = toRings(removalOf(found.source, paper, history.plan));
+              const { bridge } = SURPRISE.guards;
+              expect(bridgeWithin(holes, bridge)).toBeGreaterThanOrEqual(bridge);
+            }
+            history = commit(history, found.source);
           }
-          history = commit(history, found.source);
         }
       }
-    }
-    expect(patterns).toBeGreaterThan(0);
-  });
+      expect(patterns).toBeGreaterThan(0);
+    },
+  );
 
   it('still adorns a sheet whose earlier cut meets the rim', () => {
     // A cut made in full shifts the corner where an older cut meets the rim by a hair. On this
@@ -581,20 +591,26 @@ describe('chooseSurprise', () => {
     }
   });
 
-  it('takes less with each cut the further a sheet is on its arc', () => {
-    const { shape, detail, adorn } = SURPRISE.arc;
-    const shaping = shares(0, shape.until);
-    const detailing = shares(shape.until, detail.until);
-    const adorning = shares(detail.until, Infinity);
-    expect(Math.min(shaping.length, detailing.length, adorning.length)).toBeGreaterThan(10);
-    expect(mean(shaping)).toBeGreaterThan(mean(detailing));
-    expect(mean(detailing)).toBeGreaterThan(mean(adorning));
-    // No cut takes more than its stage's most, nor less than the least of any stage.
-    expect(Math.max(...shaping)).toBeLessThanOrEqual(shape.share[1]);
-    expect(Math.max(...detailing)).toBeLessThanOrEqual(detail.share[1]);
-    expect(Math.max(...adorning)).toBeLessThanOrEqual(adorn.share[1]);
-    expect(Math.min(...shaping, ...detailing, ...adorning)).toBeGreaterThanOrEqual(adorn.share[0]);
-  });
+  it(
+    'takes less with each cut the further a sheet is on its arc',
+    { timeout: HEAVY_TIMEOUT_MS },
+    () => {
+      const { shape, detail, adorn } = SURPRISE.arc;
+      const shaping = shares(0, shape.until);
+      const detailing = shares(shape.until, detail.until);
+      const adorning = shares(detail.until, Infinity);
+      expect(Math.min(shaping.length, detailing.length, adorning.length)).toBeGreaterThan(10);
+      expect(mean(shaping)).toBeGreaterThan(mean(detailing));
+      expect(mean(detailing)).toBeGreaterThan(mean(adorning));
+      // No cut takes more than its stage's most, nor less than the least of any stage.
+      expect(Math.max(...shaping)).toBeLessThanOrEqual(shape.share[1]);
+      expect(Math.max(...detailing)).toBeLessThanOrEqual(detail.share[1]);
+      expect(Math.max(...adorning)).toBeLessThanOrEqual(adorn.share[1]);
+      expect(Math.min(...shaping, ...detailing, ...adorning)).toBeGreaterThanOrEqual(
+        adorn.share[0],
+      );
+    },
+  );
 
   it('only adorns from the last stage on: the reach stays and no piece falls', () => {
     const adorning = arcTaps().filter((tap) => tap.p >= SURPRISE.arc.detail.until);
@@ -622,40 +638,45 @@ describe('chooseSurprise', () => {
     }
   });
 
-  it('gives a sheet shaped by nine hand cuts adornments only, within their numbers', () => {
-    const made = new Set<string>();
-    for (const [i, n] of OFFERED_ORDERS.entries()) {
-      for (const seed of [11, 23]) {
-        const shape = SHAPES[(i + seed) % SHAPES.length]!;
-        const where = `${n} points, ${shape}, seed ${seed}`;
-        let history = newHistory(n, shape);
-        for (let third = 0; third < THIRDS; third++)
-          for (const cut of crowdedCuts(history.plan, shape, third)) history = commit(history, cut);
-        const hand = history.doc.cuts.length;
-        expect(hand, where).toBe(shape === 'plain' ? 9 : 10);
-        const random = seeded(seed * 1000 + n);
-        for (let tap = 0; tap < 12; tap++) {
-          const found = chooseSurprise(history.plan, currentPaper(history), random, history);
-          if (typeof found === 'string') break;
-          expect(found.source.tool, where).toBe('decor');
-          made.add(found.kind);
-          history = commit(history, found.source);
+  it(
+    'gives a sheet shaped by nine hand cuts adornments only, within their numbers',
+    { timeout: HEAVY_TIMEOUT_MS },
+    () => {
+      const made = new Set<string>();
+      for (const [i, n] of OFFERED_ORDERS.entries()) {
+        for (const seed of [11, 23]) {
+          const shape = SHAPES[(i + seed) % SHAPES.length]!;
+          const where = `${n} points, ${shape}, seed ${seed}`;
+          let history = newHistory(n, shape);
+          for (let third = 0; third < THIRDS; third++)
+            for (const cut of crowdedCuts(history.plan, shape, third))
+              history = commit(history, cut);
+          const hand = history.doc.cuts.length;
+          expect(hand, where).toBe(shape === 'plain' ? 9 : 10);
+          const random = seeded(seed * 1000 + n);
+          for (let tap = 0; tap < 12; tap++) {
+            const found = chooseSurprise(history.plan, currentPaper(history), random, history);
+            if (typeof found === 'string') break;
+            expect(found.source.tool, where).toBe('decor');
+            made.add(found.kind);
+            history = commit(history, found.source);
+          }
+          const worn = history.doc.cuts.flatMap((cut) => (cut.tool === 'decor' ? [cut.spec] : []));
+          expect(worn.length, where).toBeGreaterThan(0);
+          expect(worn.filter((spec) => shelf(spec) === 'edges').length, where).toBeLessThan(2);
+          expect(
+            worn.filter((spec) => shelf(spec) === 'borders' && spec.where === 'rim').length,
+            where,
+          ).toBeLessThan(2);
+          expect(worn.filter((spec) => shelf(spec) === 'fills').length, where).toBeLessThan(3);
+          // Each is a decoration anyone could have asked for: the document is one the app opens.
+          expect(validateDocument(history.doc), where).toEqual(history.doc);
+          expect(joined(history.plan, currentPaper(history)), where).toBe('whole');
         }
-        const worn = history.doc.cuts.flatMap((cut) => (cut.tool === 'decor' ? [cut.spec] : []));
-        expect(worn.length, where).toBeGreaterThan(0);
-        expect(worn.filter((spec) => shelf(spec) === 'edges').length, where).toBeLessThan(2);
-        expect(
-          worn.filter((spec) => shelf(spec) === 'borders' && spec.where === 'rim').length,
-          where,
-        ).toBeLessThan(2);
-        expect(worn.filter((spec) => shelf(spec) === 'fills').length, where).toBeLessThan(3);
-        // Each is a decoration anyone could have asked for: the document is one the app opens.
-        expect(validateDocument(history.doc), where).toEqual(history.doc);
-        expect(joined(history.plan, currentPaper(history)), where).toBe('whole');
       }
-    }
-    expect(made.size).toBeGreaterThan(2);
-  });
+      expect(made.size).toBeGreaterThan(2);
+    },
+  );
 
   it('allows an adorning cut in the rim only as an edge treatment, and never a shorter reach', () => {
     const still = { left: 0.8, reach: 1, rim: 0.9, crossing: Infinity, neck: Infinity };

@@ -266,6 +266,8 @@ function everyStyle(edge: DecorStyle): CutSource[] {
 
 /** Four papers wearing a dozen rows each take seconds on a quiet machine, more on a busy one. */
 const WORN_TIMEOUT_MS = 60_000;
+/** Every pattern and stamp at every order: under 1 s on a quiet machine, 5 on a very busy one. */
+const REFUSED_TIMEOUT_MS = 20_000;
 
 // Lines that cross themselves.
 let state = 1;
@@ -459,62 +461,68 @@ describe('codec', () => {
     expect(decodeBytes(Uint8Array.from([1, 6, 1, 2, 0, 0, 0, 65]))).toBeNull(); // 65 patches
   });
 
-  it("refuses patches and stamps outside the format's limits, saved work and links alike", async () => {
-    const orders: SymmetryOrder[] = [3, 4, 5, 6, 8, 12];
-    const step = 1 / QUANT.length;
-    const ratioStep = 1 / QUANT.ratio;
-    const [minPatch, maxPatch] = FORMAT_LIMITS.patchSize.map((v) => v / QUANT.length) as Ends;
-    const [minSize, maxSize] = FORMAT_LIMITS.stampSize.map((v) => v / QUANT.length) as Ends;
-    const [minStretch, maxStretch] = FORMAT_LIMITS.stampStretch.map((v) => v / QUANT.ratio) as Ends;
+  it(
+    "refuses patches and stamps outside the format's limits, saved work and links alike",
+    { timeout: REFUSED_TIMEOUT_MS },
+    async () => {
+      const orders: SymmetryOrder[] = [3, 4, 5, 6, 8, 12];
+      const step = 1 / QUANT.length;
+      const ratioStep = 1 / QUANT.ratio;
+      const [minPatch, maxPatch] = FORMAT_LIMITS.patchSize.map((v) => v / QUANT.length) as Ends;
+      const [minSize, maxSize] = FORMAT_LIMITS.stampSize.map((v) => v / QUANT.length) as Ends;
+      const [minStretch, maxStretch] = FORMAT_LIMITS.stampStretch.map(
+        (v) => v / QUANT.ratio,
+      ) as Ends;
 
-    // a heavy patch that once froze (size 5, 50) or crashed (size 1000) the tab
-    const outside: CutSource[] = [
-      patch(5),
-      patch(50),
-      patch(1000),
-      patch(maxPatch + step),
-      patch(minPatch - step),
-      patch(0),
-      starStamp(maxSize + step, 1),
-      starStamp(minSize - step, 1),
-      starStamp(1000, 1),
-      starStamp(0.14, maxStretch + ratioStep),
-      starStamp(0.14, minStretch - ratioStep),
-      starStamp(0.14, 0),
-    ];
-    for (const source of outside) {
-      const d = one(source);
-      expect(validateDocument(d), JSON.stringify(source)).toBeNull();
-      expect(validateCuts(d.cuts)).toBeNull();
-      expect(encodeBytes(d)).toBeNull();
-      expect(await encode(d)).toBeNull();
-      const bytes = documentBytes(d);
-      expect(decodeBytes(bytes)).toBeNull();
-      expect(await decode('r' + toBase64url(bytes))).toBeNull();
-    }
+      // a heavy patch that once froze (size 5, 50) or crashed (size 1000) the tab
+      const outside: CutSource[] = [
+        patch(5),
+        patch(50),
+        patch(1000),
+        patch(maxPatch + step),
+        patch(minPatch - step),
+        patch(0),
+        starStamp(maxSize + step, 1),
+        starStamp(minSize - step, 1),
+        starStamp(1000, 1),
+        starStamp(0.14, maxStretch + ratioStep),
+        starStamp(0.14, minStretch - ratioStep),
+        starStamp(0.14, 0),
+      ];
+      for (const source of outside) {
+        const d = one(source);
+        expect(validateDocument(d), JSON.stringify(source)).toBeNull();
+        expect(validateCuts(d.cuts)).toBeNull();
+        expect(encodeBytes(d)).toBeNull();
+        expect(await encode(d)).toBeNull();
+        const bytes = documentBytes(d);
+        expect(decodeBytes(bytes)).toBeNull();
+        expect(await decode('r' + toBase64url(bytes))).toBeNull();
+      }
 
-    // the largest and smallest the format allows, at every offered order
-    const inside: CutSource[] = [
-      patch(maxPatch),
-      patch(minPatch),
-      starStamp(maxSize, maxStretch),
-      starStamp(maxSize, minStretch),
-      starStamp(minSize, maxStretch),
-      starStamp(minSize, minStretch),
-    ];
-    for (const n of orders) {
-      for (const source of inside) {
-        const d = one(source, n);
-        const expected = validateDocument(d);
-        expect(expected, JSON.stringify(source)).not.toBeNull();
-        for (const compress of [true, false]) {
-          const back = await decode((await encode(d, { compress }))!);
-          expect(back).toEqual(expected);
-          expect(replayDocument(back!).papers).toEqual(replayDocument(expected!).papers);
+      // the largest and smallest the format allows, at every offered order
+      const inside: CutSource[] = [
+        patch(maxPatch),
+        patch(minPatch),
+        starStamp(maxSize, maxStretch),
+        starStamp(maxSize, minStretch),
+        starStamp(minSize, maxStretch),
+        starStamp(minSize, minStretch),
+      ];
+      for (const n of orders) {
+        for (const source of inside) {
+          const d = one(source, n);
+          const expected = validateDocument(d);
+          expect(expected, JSON.stringify(source)).not.toBeNull();
+          for (const compress of [true, false]) {
+            const back = await decode((await encode(d, { compress }))!);
+            expect(back).toEqual(expected);
+            expect(replayDocument(back!).papers).toEqual(replayDocument(expected!).papers);
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   it('refuses a decoration one step past each of its limits, saved work and links alike', async () => {
     const step = 1 / QUANT.length;

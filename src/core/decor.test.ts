@@ -88,11 +88,13 @@ function toLine([px, py]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): number {
 
 const RANK = { whole: 2, pairs: 1, loose: 0 } as const;
 
-/** The seeded papers take some seconds on a quiet machine and many times that on a busy one. */
-const SEEDED_TIMEOUT_MS = 300_000;
+/** The seeded papers: over 1 min on a quiet machine, 4 on a busy one, longer on a very busy one. */
+const SEEDED_TIMEOUT_MS = 900_000;
 
-/** Every ask on three hand-cut papers: a second or more on a quiet machine, several on a busy one. */
-const HEAVY_TIMEOUT_MS = 20_000;
+/** Every ask on three hand-cut papers: 3 to 4 s on a quiet machine, up to 20 on a very busy one. */
+const LONGEST_TIMEOUT_MS = 60_000;
+/** The same asks worked out twice: about 1 s on a quiet machine, up to 11 on a very busy one. */
+const HEAVY_TIMEOUT_MS = 30_000;
 
 /** A small seeded random source (mulberry32), the same numbers for the same seed. */
 function seeded(seed: number): () => number {
@@ -187,7 +189,7 @@ describe('decorations', () => {
       }
       expect(cut).toBeGreaterThan(40);
     },
-    HEAVY_TIMEOUT_MS,
+    LONGEST_TIMEOUT_MS,
   );
 
   it(
@@ -461,24 +463,28 @@ describe('decorations', () => {
       }
   });
 
-  it('works the same decoration out twice', () => {
+  it('works the same decoration out twice', { timeout: HEAVY_TIMEOUT_MS }, () => {
     const { plan, paper } = cutByHand(6);
     for (const ask of everyAsk())
       expect(decorate(plan, paper, ask).removal).toEqual(decorate(plan, paper, ask).removal);
   });
 
-  it('cuts the same holes from work kept for a paper as from none', () => {
-    for (const n of [5, 12] as const) {
-      const { plan, paper } = cutByHand(n);
-      const edges = trueEdges(plan, paper);
-      const asks = everyAsk();
-      const cold = asks.map((ask) => decorate(plan, paper, ask));
-      // Twice through on one paper's edges, the second time backward: every answer is the cold one.
-      for (const order of [asks.keys(), [...asks.keys()].toReversed()])
-        for (const i of order)
-          expect(decorate(plan, paper, asks[i]!, DECOR, edges)).toEqual(cold[i]);
-    }
-  });
+  it(
+    'cuts the same holes from work kept for a paper as from none',
+    { timeout: HEAVY_TIMEOUT_MS },
+    () => {
+      for (const n of [5, 12] as const) {
+        const { plan, paper } = cutByHand(n);
+        const edges = trueEdges(plan, paper);
+        const asks = everyAsk();
+        const cold = asks.map((ask) => decorate(plan, paper, ask));
+        // Twice through on one paper's edges, the second time backward: every answer is the cold one.
+        for (const order of [asks.keys(), [...asks.keys()].toReversed()])
+          for (const i of order)
+            expect(decorate(plan, paper, asks[i]!, DECOR, edges)).toEqual(cold[i]);
+      }
+    },
+  );
 
   it(
     'works a border out a window at a time on a paper that wears rows of a stamp',

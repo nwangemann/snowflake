@@ -49,8 +49,11 @@ const doc = validateDocument({
   ],
 } satisfies FlakeDocument)!;
 
-/** One paper for each edge treatment, each replayed at every order: longer than the usual limit. */
-const WORN_TIMEOUT_MS = 60_000;
+/**
+ * One paper for each edge treatment, each replayed at every order: 13 s on a quiet
+ * machine, over 80 on a very busy one.
+ */
+const WORN_TIMEOUT_MS = 180_000;
 /** A second border on one paper stands this much deeper in than the first. */
 const INNER_STEP = 0.035;
 

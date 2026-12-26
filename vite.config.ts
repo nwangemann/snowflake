@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+import type { Reporter } from 'vitest/node';
 import { licenses } from './scripts/licenses.ts';
 
 const { version } = JSON.parse(
@@ -86,6 +87,19 @@ function appFiles(): Plugin {
   };
 }
 
+/** Names the tests that failed once more, last of all, where the end of a long output still has them. */
+const failedLast: Reporter = {
+  onTestRunEnd(files) {
+    const failed = files.flatMap((file) => [
+      ...(file.errors().length > 0 ? [file.relativeModuleId] : []),
+      ...[...file.children.allTests('failed')].map(
+        (test) => `${file.relativeModuleId} > ${test.fullName}`,
+      ),
+    ]);
+    if (failed.length > 0) console.error(`\nFailed:\n  ${failed.join('\n  ')}`);
+  },
+};
+
 export default defineConfig({
   base: site?.pathname ?? '/',
   plugins: [react(), appFiles(), linkPreview(), licenses()],
@@ -96,5 +110,6 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    reporters: [...configDefaults.reporters, failedLast],
   },
 });
