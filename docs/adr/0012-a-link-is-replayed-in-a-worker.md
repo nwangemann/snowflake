@@ -20,6 +20,7 @@ A shared snowflake is replayed from its list of cuts as the page opens. On the p
 ## Consequences
 
 - On a page slowed to a fourth of a laptop's speed, the longest hold while one of the slow links of ADR 0007 opens is 0.7 s, which is the page's own start, against 5 to 25 s.
+- A link is still decoded, checked and weighed on the page, and copied to the worker from there. For a link of 399 smooth lines of 3,000 points each (39,000 characters at most, weight 3,195 of 4,000) that holds the slowed page for up to 3.9 s and again for up to 1.8 s, and a page at full speed for about a second. The limits on a link bound this, and decoding could move to the worker too without a change to the format.
 - More links open: the worker is not slowed by the page, and one that takes less than 6 s is shown.
 - The worker is a file of its own, about 129 kB before compression, fetched only when a link is opened. It holds a second copy of the core and the polygon library.
 - In a browser where no worker starts, such a link still holds the page.

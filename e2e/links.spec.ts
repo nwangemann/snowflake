@@ -156,39 +156,43 @@ test('a link that cannot be read says so and leaves the paper alone', async ({ p
   expect(errors).toEqual([]);
 });
 
-/** What the page measured while a worker of its own was at work, in milliseconds. */
+/** What the page noted of a worker of its own, in milliseconds. */
 interface Away {
   /** From the document sent to the worker until the page ended it. */
   took: number;
-  /** The longest the page went without a turn in that time. */
+  /** The longest the page has gone without a turn since the document was sent. */
   held: number;
+  /** The worker sent the papers back. */
+  answered: boolean;
 }
 
-/** From the next load on, the page notes how long its workers run and its own longest hold beside them. */
+/** From the next load on, the page notes how its workers fare and its own longest hold since. */
 const watchWorkers = (page: Page): Promise<unknown> =>
   page.addInitScript(`{
     window.__away = [];
     window.Worker = class extends Worker {
-      held = 0;
-      turns = new MessageChannel();
-      turn() {
-        const now = performance.now();
-        this.held = Math.max(this.held, now - this.last);
-        this.last = now;
-      }
       postMessage(message) {
         super.postMessage(message);
-        this.sent = this.last = performance.now();
-        this.turns.port1.onmessage = () => {
-          this.turn();
-          this.turns.port2.postMessage(0);
+        const sent = performance.now();
+        const away = { took: 0, held: 0, answered: false };
+        window.__away.push(away);
+        this.addEventListener('message', ({ data }) => {
+          if (data.is === 'papers') away.answered = true;
+        });
+        this.ended = () => (away.took = performance.now() - sent);
+        // The turns go on after the worker, so that work left for the page is seen as well.
+        let last = sent;
+        const turns = new MessageChannel();
+        turns.port1.onmessage = () => {
+          const now = performance.now();
+          away.held = Math.max(away.held, now - last);
+          last = now;
+          turns.port2.postMessage(0);
         };
-        this.turns.port2.postMessage(0);
+        turns.port2.postMessage(0);
       }
       terminate() {
-        this.turn();
-        this.turns.port1.close();
-        window.__away.push({ took: this.last - this.sent, held: this.held });
+        this.ended();
         super.terminate();
       }
     };
@@ -211,10 +215,11 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       await arriveAt(page, linked(link));
       const away = await page.evaluate<Away[]>('window.__away');
       expect(away, key).toHaveLength(1);
-      const { took, held } = away[0]!;
+      const { took, held, answered } = away[0]!;
       // Replayed on the page, the last cut alone would hold it for most of the time.
       expect(held, key).toBeLessThan(took / 2);
       if ((await read(page, 's.origin')) === 'shared') {
+        expect(answered, key).toBe(true);
         expect(await docOf(page), key).toEqual(doc);
         expect(await paperNow(page), key).toEqual(currentPaper(historyFromDocument(doc)));
         await expect(card(page).locator('.card-name'), key).toHaveText(nameOf(doc).name);
