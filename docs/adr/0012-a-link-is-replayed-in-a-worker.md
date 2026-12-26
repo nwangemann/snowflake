@@ -15,15 +15,19 @@ A shared snowflake is replayed from its list of cuts as the page opens. On the p
 - Where no worker starts (none in the browser, its file is missing after a release, `OPEN_REPLAY.startMs` has passed), the link is replayed on the page in slices, as before. Once a worker has said that it runs, its failure is final: the document may be the cause, and must not get a second try on the page.
 - While a link opens, the page shows the folded sheet without its controls (mode `opening`), and no action of the store changes the paper.
 
+- Everything else is still replayed on the page in slices: the visitor's saved work, a saved snowflake that is opened, the picture of a folded paper and the other numbers of points on the dial. These hold only what was cut on this device, since a shared snowflake never becomes the visitor's work, and no cut made by hand is known to take long.
+
 ## Consequences
 
 - On a page slowed to a fourth of a laptop's speed, the longest hold while one of the slow links of ADR 0007 opens is 0.7 s, which is the page's own start, against 5 to 25 s.
 - More links open: the worker is not slowed by the page, and one that takes less than 6 s is shown.
 - The worker is a file of its own, about 129 kB before compression, fetched only when a link is opened. It holds a second copy of the core and the polygon library.
 - In a browser where no worker starts, such a link still holds the page.
+- A dense paper of one's own takes turns with the page. With the densest ripples, dashes, half-minute scribbles and up to three sets of decorations, the longest hold on a page slowed to a fourth of a laptop's speed was 1.4 s as the page opened, 1.3 s for a saved snowflake and 0.7 s for the dial. All the orders of the dial together took up to 8 s there, in short holds while the open snowflake is on show.
 
 ## Rejected
 
+- **A worker for the visitor's own work too.** A worker starts in 10 to 45 ms, so time does not speak against it. But own work may never be given up, so every failure of a worker, a silent one too, would need a way back to the page, to cure holds of about a second.
 - **Weighing or thinning what makes such a cut slow.** ADR 0007 has what was tried: it moved papers and refused links that hands can make.
 - **Keeping the worker for the next replay.** A visit opens one link.
 - **Packing the papers into one array of numbers.** The plain copy is quick enough, and packing would lose what a point carries besides its place.

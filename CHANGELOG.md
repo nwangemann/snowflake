@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Decorations on a finely cut paper take less time, most of all after a dense pattern or one long line: at best a fifteenth of it. A link to such a snowflake no longer holds the page for ten seconds.
+- Decorations on a finely cut paper take less time, most of all after a dense pattern or one long line: at best a fifteenth of it.
 - A shared link opens in the background, so the page keeps answering however detailed the snowflake is. One that takes longer than six seconds is given up with a message.
 - The license texts of the libraries the app is built with are published with it, in `licenses.txt`.
 - The label at the point of a first visitor's paper reads "center", in the American spelling of every other word on the page.
