@@ -35,6 +35,9 @@
 // first, and a third that already holds most of the sheet's cuts is left alone, even for the
 // rim's sake. The rim is cut once at most.
 //
+// Some sheets open with a bay (`SURPRISE.bay`): one large cut between two arms, held to a share
+// range of its own. It is the sheet's rim cut, and does not count in the paper taken.
+//
 // The parts, each a module in `surprise/`: `table` (the kinds' names and every number),
 // `palette` (the sheet's stamps and motif, and what they measure), `sheet` (reading the document
 // and the starting sheet), `kinds` (one entry a kind: its builder, when it fits, its weights),
@@ -49,8 +52,8 @@ import type { CutSource } from './document.ts';
 import { toRings, type Region } from './paper.ts';
 import { sheetRim } from './shapes.ts';
 import type { FoldPlan, Vec2 } from './symmetry.ts';
-import { heldTo, surpriseProgress, surpriseStage } from './surprise/arc.ts';
-import { finishingRange, groundOf, judge } from './surprise/guards.ts';
+import { heldAs, heldTo, surpriseProgress, surpriseStage } from './surprise/arc.ts';
+import { finishingRange, groundOf, judge, opens, type Ground } from './surprise/guards.ts';
 import {
   KINDS,
   drawKind,
@@ -199,6 +202,8 @@ export function chooseSurprise(
   const ground = groundOf(plan, paper, shape, map.outline, held, stage.adorning);
   // The smallest cut allowed would already pass the floor: no candidate is worth building.
   if (ground.before.left - finishingRange(held)[0] < SURPRISE.guards.floor) return 'ready';
+  // A bay is judged by its own share range, every other cut by its stage's.
+  const groundFor = (kind: SurpriseKind): Ground => ({ ...ground, range: heldAs(kind, held) });
   const style = styleOf(plan, shape, context, random);
   let most = 0;
   for (let k = 0; k < map.room.length; k++) if (map.on[k]) most = Math.max(most, map.room[k]!);
@@ -262,12 +267,19 @@ export function chooseSurprise(
   const passes = (aim: Aim, built: SurpriseKind, made: Candidate): boolean => {
     // The cut is named as the sheet will remember it, so the next tap knows what it follows.
     const { cut } = made;
-    // An open stroke Surprise builds is a notch in a fold edge or a trim, which runs off the rim.
-    cut.kind = kindOf(plan, shape, cut.source, style.stamps, () => true) ?? built;
+    // An open stroke Surprise builds is a notch in a fold edge, or runs off the rim.
+    const stroke = built === 'bay' ? 'bay' : 'trim';
+    cut.kind = kindOf(plan, shape, cut.source, style.stamps, () => stroke) ?? built;
     if (cut.kind === style.lastKind) return true;
     const key = JSON.stringify(cut.source);
     if (spent.has(key)) return false;
-    const verdict = judge(ground, cut.source, KINDS[built].onPaper, true, made.removal);
+    const verdict = judge(
+      groundFor(cut.kind),
+      cut.source,
+      KINDS[built].onPaper,
+      true,
+      made.removal,
+    );
     if (verdict.refused) return false;
     const lengths = spreadOf(verdict.outline);
     passed.push({
@@ -329,13 +341,20 @@ export function chooseSurprise(
       const { onPaper } = KINDS[cut.kind];
       const sure = p.confirm?.();
       const removal = sure ? sure.removal : p.removal;
-      if (!judge(ground, cut.source, onPaper, false, removal, sure?.tried).refused)
+      if (!judge(groundFor(cut.kind), cut.source, onPaper, false, removal, sure?.tried).refused)
         return sure ? { ...cut, guide: toRings(sure.removal) } : cut;
       spent.add(key);
     }
     passed.length = 0;
     return null;
   };
+  // Some sheets open with a bay, which gives the flake its arms.
+  if (!range && opens(ground, cuts.length) && random() < SURPRISE.bay.chance) {
+    const aim = takeAim(common, most, mostRoom(map, 1)[0]!);
+    for (let i = 0; i < SURPRISE.bay.tries && passed.length === 0; i++) attempt(aim, 'bay');
+    const cut = settle();
+    if (cut) return cut;
+  }
   for (let round = 0; round < SURPRISE.rounds; round++) {
     const aims: { aim: Aim; kinds: [SurpriseKind, number][] }[] = [];
     for (let t = 0; t < SURPRISE.targets; t++) {

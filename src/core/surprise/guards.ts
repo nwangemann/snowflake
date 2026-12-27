@@ -20,8 +20,15 @@ import { applyCut, joined, regionArea, toRings } from '../paper.ts';
 import type { CutOutcome, Region } from '../paper.ts';
 import { startingShape, type StartingShape } from '../shapes.ts';
 import type { FoldPlan } from '../symmetry.ts';
-import { heldTo, surpriseProgress, surpriseStage } from './arc.ts';
-import { startingSheet, type Sheet, type SurpriseContext } from './sheet.ts';
+import { heldAs, heldTo, surpriseProgress, surpriseStage } from './arc.ts';
+import {
+  kindOf,
+  madeOn,
+  rimStroke,
+  startingSheet,
+  type Sheet,
+  type SurpriseContext,
+} from './sheet.ts';
 import { SURPRISE, type ShareRange } from './table.ts';
 
 export const RANK = { whole: 0, pairs: 1, loose: 2 } as const;
@@ -244,9 +251,14 @@ export function groundOf(
   return { plan, paper, shape, sheet, outline, before, rankBefore, range, adorning };
 }
 
+/** True when the next cut opens the sheet: none is made on it and all of its paper is there. */
+export const opens = (ground: Ground, cuts: number): boolean =>
+  cuts === 0 && ground.before.left > 1 - EPS;
+
 /**
  * The guard that refuses `source` on this paper, or null when Surprise may make it. `range` is
- * the share of the sheet one cut may take; by default what the sheet's stage holds a cut to.
+ * the share of the sheet one cut may take; by default what the sheet's stage holds a cut to, or
+ * a bay's own for a bay that opens the sheet.
  */
 export function surpriseRefusal(
   plan: FoldPlan,
@@ -259,5 +271,11 @@ export function surpriseRefusal(
   const outline = paperOutline(plan, paper, shape, SURPRISE.calm.onSheet);
   const stage = surpriseStage(surpriseProgress(plan, paper, context));
   const ground = groundOf(plan, paper, shape, outline, range ?? heldTo(stage), stage.adorning);
+  if (!range && opens(ground, context ? madeOn(context.doc, shape).length : 0)) {
+    const after = (): Region =>
+      applyCut(plan, paper, removalOf(source, paper, plan), { keep: source.keep }).paper;
+    const kind = kindOf(plan, shape, source, [], () => rimStroke(plan, shape, paper, after()));
+    ground.range = heldAs(kind, ground.range);
+  }
   return judge(ground, source, false, false).refused;
 }

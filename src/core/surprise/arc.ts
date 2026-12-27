@@ -7,7 +7,7 @@ import type { Region } from '../paper.ts';
 import { startingShape } from '../shapes.ts';
 import type { FoldPlan } from '../symmetry.ts';
 import { KINDS } from './kinds.ts';
-import { madeOn, startingSheet, type SurpriseContext } from './sheet.ts';
+import { bayTaken, madeOn, startingSheet, type SurpriseContext } from './sheet.ts';
 import {
   SURPRISE,
   SURPRISE_KINDS,
@@ -50,14 +50,20 @@ const arcCuts = (points: number): number =>
 /**
  * How far a sheet is on its arc, 0 to 1: the larger of its cuts over its order's
  * `SURPRISE.arc.cuts` (every cut made on it after its starting shape, whoever made it) and the
- * paper taken over `SURPRISE.arc.taken` of the sheet.
+ * paper taken over `SURPRISE.arc.taken` of the sheet. What a bay took is left out of the paper
+ * taken: it is one cut toward the end, and the cuts after it have as far to go as on any sheet.
  */
 export function surpriseProgress(plan: FoldPlan, paper: Region, context?: SurpriseContext): number {
   const shape = context ? startingShape(context.doc) : 'plain';
   const cuts = context ? madeOn(context.doc, shape).length : 0;
-  const taken = 1 - regionArea(paper) / startingSheet(plan, shape).area;
+  const bay = context ? bayTaken(plan, shape, context) : 0;
+  const taken = 1 - bay - regionArea(paper) / startingSheet(plan, shape).area;
   return Math.min(1, Math.max(cuts / arcCuts(plan.layers / 2), taken / SURPRISE.arc.taken, 0));
 }
 
 /** The share one cut is held to at a stage: no less than any stage's least, at most its own. */
 export const heldTo = (stage: Stage): ShareRange => [SURPRISE.share[0], stage.share[1]];
+
+/** The share a cut of this kind is held to: a bay has a range of its own at any stage. */
+export const heldAs = (kind: SurpriseKind | null, range: ShareRange): ShareRange =>
+  kind === 'bay' ? SURPRISE.bay.share : range;

@@ -76,7 +76,7 @@ export interface Style {
   sizes: ReadonlyMap<StampId, number>;
   /** The stamps cut clear of the sheet's edges, oldest first: what a row may carry on from. */
   stamps: readonly StampPlacement[];
-  /** How many cuts the sheet has in its rim: trims, stamps hung on the rim, an edge treatment. */
+  /** How many cuts the sheet has in its rim: trims, a bay, stamps hung on the rim, an edge treatment. */
   rimCuts: number;
   /** The decorations it wears. */
   worn: readonly DecorSpec[];
@@ -110,14 +110,14 @@ function offRim(plan: FoldPlan, shape: StartingShape, at: Vec2): number {
   return Math.abs(hypot(at[0], at[1]) - sheetRim(plan, shape)(angle));
 }
 
-/** True when a cut of this kind is in the sheet's rim: a trim, an edging, a stamp hung on it. */
+/** True when a cut of this kind is in the sheet's rim: a trim, a bay, an edging, a stamp hung on it. */
 export function cutsRim(
   plan: FoldPlan,
   shape: StartingShape,
   source: CutSource,
   kind: SurpriseKind | null,
 ): boolean {
-  if (kind === 'trim' || kind === 'edging') return true;
+  if (kind === 'trim' || kind === 'bay' || kind === 'edging') return true;
   if (kind !== 'edge' || source.tool !== 'stamp') return false;
   return offRim(plan, shape, [source.placement.x, source.placement.y]) < SURPRISE.palette.onEdge;
 }
@@ -134,6 +134,41 @@ function tookRim(plan: FoldPlan, shape: StartingShape, before: Region, after: Re
   return kept(before) - kept(after) >= SURPRISE.notchFloor;
 }
 
+/** What an open stroke that is no notch did to the paper: a trim, a bay, or neither (null). */
+export type RimStroke = 'trim' | 'bay' | null;
+
+/** Reads that from the paper before and after it: a bay takes more than any other cut may. */
+export function rimStroke(
+  plan: FoldPlan,
+  shape: StartingShape,
+  before: Region,
+  after: Region,
+): RimStroke {
+  if (!tookRim(plan, shape, before, after)) return null;
+  const share = (regionArea(before) - regionArea(after)) / startingSheet(plan, shape).area;
+  return share > SURPRISE.share[1] ? 'bay' : 'trim';
+}
+
+/**
+ * The share of the sheet its bays took, at most what one of Surprise's own may: a person who cut
+ * most of the sheet away has not left it as far to go as a whole one.
+ */
+export function bayTaken(plan: FoldPlan, shape: StartingShape, context: SurpriseContext): number {
+  const { cuts } = context.doc;
+  let papers = context.papers;
+  let taken = 0;
+  for (let at = shape === 'plain' ? 0 : 1; at < cuts.length; at++) {
+    const cut = cuts[at]!;
+    if (cut.tool !== 'scissors' || cut.closed) continue;
+    papers ??= replayDocument(context.doc).papers;
+    const before = papers[at]!;
+    const after = papers[at + 1]!;
+    if (kindOf(plan, shape, cut, [], () => rimStroke(plan, shape, before, after)) === 'bay')
+      taken += (regionArea(before) - regionArea(after)) / startingSheet(plan, shape).area;
+  }
+  return Math.min(SURPRISE.bay.share[1], taken);
+}
+
 /** The kind a decoration is: by its shelf, and a border by whether it goes round windows alone. */
 function decorKind({ style, where }: DecorSpec): SurpriseKind {
   const { shelf } = DECOR_STYLE[style];
@@ -146,15 +181,15 @@ function decorKind({ style, where }: DecorSpec): SurpriseKind {
 /**
  * The kind of cut a stored source is, as Surprise names them; null for one it does not make: a
  * closed outline, or an open stroke that is no notch and leaves the rim whole (a snip across the
- * center). `earlier` holds the stamps cut clear of the edges before it; `inRim` says whether the
- * cut took any of the sheet's rim, and is asked only for a stroke that may be a trim.
+ * center). `earlier` holds the stamps cut clear of the edges before it; `inRim` says what the
+ * cut did to the sheet's rim, and is asked only for a stroke that may be a trim or a bay.
  */
 export function kindOf(
   plan: FoldPlan,
   shape: StartingShape,
   source: CutSource,
   earlier: readonly StampPlacement[],
-  inRim: () => boolean,
+  inRim: () => RimStroke,
 ): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
   if (source.tool === 'decor') return decorKind(source.spec);
@@ -166,14 +201,14 @@ export function kindOf(
     return carriesOn(source.placement, earlier) ? 'row' : 'interior';
   }
   if (source.closed || source.points.length === 0) return null;
-  // A notch starts and ends outside the same fold edge. Any other open stroke is a trim if it cut
-  // the rim: its shape alone does not say, since a stroke from fold to fold frees either side.
+  // A notch starts and ends outside the same fold edge. Any other open stroke is a trim or a bay
+  // if it cut the rim: its shape alone does not say, since a stroke from fold to fold frees either side.
   const first = source.points[0]!;
   const last = source.points[source.points.length - 1]!;
   const out = SURPRISE.overshoot / 2;
   const notch = [pastA, pastB].some((past) => past(first) > out && past(last) > out);
   if (notch) return 'notch';
-  return inRim() ? 'trim' : null;
+  return inRim();
 }
 
 /** What the sheet already has: its palette, the kinds cut so far and the stamps' last sizes. */
@@ -195,14 +230,14 @@ export function styleOf(
   let rimCuts = 0;
   // The paper before and after each cut: the history's own, or replayed when there is none.
   let papers = context?.papers;
-  const tookRimAt = (index: number): boolean => {
-    if (!context) return false;
+  const rimStrokeAt = (index: number): RimStroke => {
+    if (!context) return null;
     papers ??= replayDocument(context.doc).papers;
     const at = context.doc.cuts.length - cuts.length + index;
-    return tookRim(plan, shape, papers[at]!, papers[at + 1]!);
+    return rimStroke(plan, shape, papers[at]!, papers[at + 1]!);
   };
   for (const [index, cut] of cuts.entries()) {
-    lastKind = kindOf(plan, shape, cut, stamps, () => tookRimAt(index));
+    lastKind = kindOf(plan, shape, cut, stamps, () => rimStrokeAt(index));
     if (lastKind) counts[lastKind]++;
     if (cutsRim(plan, shape, cut, lastKind)) rimCuts++;
     if (cut.tool !== 'stamp') continue;

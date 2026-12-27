@@ -594,7 +594,7 @@ describe('decorations', () => {
     // Twelve points, five cuts of Surprise: the edges are long for so small a wedge, and a row
     // round all of them at the least depth passes its share even at the least amount.
     let history: History = newHistory(12, 'plain');
-    const random = seeded(3012);
+    const random = seeded(3003);
     for (let i = 0; i < 5; i++) {
       const found = chooseSurprise(history.plan, currentPaper(history), random, history);
       if (typeof found === 'string') break;

@@ -324,6 +324,48 @@ function trimCandidate(aim: Aim, random: Random): Candidate | null {
   };
 }
 
+/**
+ * A bay: a stroke in from the rim to the fold the middle of a side lies on, straight or bowed.
+ * Unfolded, it opens a wide notch between two arms. It is sized by the sheet, not by the target:
+ * it is made only while the sheet is whole.
+ */
+function bayCandidate(aim: Aim, random: Random): Candidate {
+  const { plan, shape } = aim;
+  const { depth, width, bow } = SURPRISE.bay;
+  const { bEnd } = sheetMarks(plan, shape);
+  const inward = 1 - between(random, depth);
+  const p: Vec2 = [bEnd[0] * inward, bEnd[1] * inward];
+  const angle = plan.omega * (1 - between(random, width));
+  const rim = sheetRim(plan, shape)(angle);
+  const q = polar(rim, angle);
+  const dx = q[0] - p[0];
+  const dy = q[1] - p[1];
+  const l = hypot(dx, dy);
+  // The unit normal of the side, toward the corner cut off, and how far off that corner is.
+  const side = ((bEnd[0] - p[0]) * -dy + (bEnd[1] - p[1]) * dx) / l;
+  const toward = Math.sign(side) / l;
+  const bulge = Math.abs(side) * between(random, bow);
+  const e = SURPRISE.overshoot;
+  // Both ends run past the paper's edge, square to the fold and out along the ray at the rim.
+  const path: Vec2[] = [[p[0] - Math.sin(plan.omega) * e, p[1] + Math.cos(plan.omega) * e]];
+  for (let i = 0; i <= SURPRISE.arcPoints; i++) {
+    const t = i / SURPRISE.arcPoints;
+    const k = Math.sin(t * Math.PI) * bulge * toward;
+    path.push([p[0] + dx * t - dy * k, p[1] + dy * t + dx * k]);
+  }
+  path.push(polar(rim + e, angle));
+  return {
+    cut: {
+      source: { tool: 'scissors', closed: false, points: path, keep: 0 },
+      guide: [path],
+      closed: false,
+      kind: 'bay',
+      target: aim.target,
+    },
+    use: 1,
+  };
+}
+
 /** The largest patch the room at the target holds with a bridge to spare round its holes. */
 const patchRoom = (aim: Aim): number => aim.room - SURPRISE.guards.bridge;
 
@@ -473,6 +515,13 @@ export const KINDS: Readonly<Record<SurpriseKind, Kind>> = {
       !rimDone(aim.style) &&
       reachIn(aim.stage, aim.corner.room) >= SURPRISE.trimFloor,
     build: trimCandidate,
+  },
+  // Never drawn by weight: whether a sheet opens with one is a draw of its own (`SURPRISE.bay`).
+  bay: {
+    weights: { shape: 0, detail: 0, adorn: 0 },
+    onPaper: false,
+    fits: () => true,
+    build: bayCandidate,
   },
   pattern: {
     weights: { shape: 0.1, detail: 0.2, adorn: 0 },

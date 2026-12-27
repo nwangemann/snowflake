@@ -25,8 +25,8 @@ import {
 test.use({ viewport: DESKTOP });
 
 const READY = 'This one is ready. Unfold it.';
-/** What a cut may take of the sheet, and what of it must be left, as shares of the uncut sheet. */
-const GUARD = { most: 0.06, left: 0.5, reach: 0.9, rim: 0.35, slack: 1e-3 };
+/** What a cut, and the one that opens a sheet, may take of it, and what of it must be left, as shares of the uncut sheet. */
+const GUARD = { most: 0.06, opening: 0.26, left: 0.5, reach: 0.9, rim: 0.35, slack: 1e-3 };
 /** Taps after which a sheet has long been ready. */
 const MOST_TAPS = 32;
 /** How far from the crowd of cuts by hand Surprise cuts first, in paper units. */
@@ -113,7 +113,9 @@ function expectGuarded({ plan, papers, doc }: History, from = 0): void {
     const took = (regionArea(papers[i]!) - regionArea(paper)) / whole.area;
     expect(joined(plan, paper), what).toBe('whole');
     expect(took, `${what}: taken`).toBeGreaterThan(0);
-    expect(took, `${what}: taken`).toBeLessThanOrEqual(GUARD.most + GUARD.slack);
+    expect(took, `${what}: taken`).toBeLessThanOrEqual(
+      (i === 0 ? GUARD.opening : GUARD.most) + GUARD.slack,
+    );
     expect(regionArea(paper) / whole.area, `${what}: left`).toBeGreaterThanOrEqual(GUARD.left);
     expect(reachOf(paper) / whole.reach, `${what}: reach`).toBeGreaterThanOrEqual(
       GUARD.reach - GUARD.slack,

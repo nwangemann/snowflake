@@ -10,6 +10,7 @@ export const SURPRISE_KINDS = [
   'edge',
   'notch',
   'trim',
+  'bay',
   'pattern',
   'row',
   'edging',
@@ -228,6 +229,27 @@ export const SURPRISE = {
   trimFloor: 0.06,
   trimArcShare: 0.4,
   trimBulge: 0.18,
+  /**
+   * The bay: the one large cut, made between two arms of the flake. It runs in from the rim to the
+   * fold where the middle of a side lies, and only ever opens a sheet, so nothing already cut
+   * falls with it. It has a share range of its own; every other cut keeps to its stage's.
+   */
+  bay: {
+    /** The share of sheets that open with one, and how many are built for one a guard lets by. */
+    chance: 0.45,
+    tries: 6,
+    /** The share of the sheet it takes. An open stroke that took rim and more than a cut may
+     * otherwise (`share`) is read as a bay, whoever made it. */
+    share: [0.1, 0.26],
+    /** How far in along the fold it runs, and the part of the rim it takes, as shares of each. */
+    depth: [0.38, 0.62],
+    width: [0.38, 0.62],
+    /**
+     * How far its side bows, as a share of the distance from that side to the corner cut off:
+     * out toward the corner (a petal) or, below 0, into the arm (a slimmer one).
+     */
+    bow: [-0.35, 0.4],
+  },
   /** Pattern density (held to what leaves the bridge between holes), and the guide's corners. */
   density: [0.4, 0.9],
   patchCorners: 40,
