@@ -499,11 +499,12 @@ export async function numberFlakes(): Promise<number | null> {
     next(all, (values) =>
       next<unknown>(work.get(HIGHEST), (stored) => {
         const was = isOrdinal(stored) ? stored : 0;
-        const read = values.map(toFlake).filter((flake) => flake !== null);
+        const checked = values.map(toFlake);
+        const read = checked.filter((flake) => flake !== null);
         const result = numbering(read, was);
         // The record as it is stored gains the number: nothing else in it is touched.
-        const numbered = values.flatMap((value) => {
-          const ordinal = result.given.get(toFlake(value)?.id ?? '');
+        const numbered = values.flatMap((value, at) => {
+          const ordinal = result.given.get(checked[at]?.id ?? '');
           return ordinal === undefined ? [] : [{ ...(value as object), ordinal }];
         });
         inTurn([

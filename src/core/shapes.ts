@@ -127,12 +127,29 @@ function sameOutline(a: CutSource, b: CutSource): boolean {
   });
 }
 
+/**
+ * The cut of each starting shape at each order, for telling a first cut by: worked out once, since
+ * it takes a fold plan and every saved snowflake is asked what it started as. Never handed out, so
+ * no document shares it.
+ */
+const MADE = new Map<string, CutSource | null>();
+
+function madeShape(n: SymmetryOrder, shape: StartingShape): CutSource | null {
+  const key = `${n} ${shape}`;
+  let made = MADE.get(key);
+  if (made === undefined) {
+    made = shapeSource(n, shape);
+    MADE.set(key, made);
+  }
+  return made;
+}
+
 /** The shape `source` makes on a sheet of order `n` when it is that sheet's first cut. */
 export function shapeOfSource(n: SymmetryOrder, source: CutSource | undefined): StartingShape {
   if (source?.tool !== 'scissors' || !source.closed) return 'plain';
   const q = quantise(source);
   for (const shape of STARTING_SHAPES) {
-    const made = shapeSource(n, shape);
+    const made = madeShape(n, shape);
     if (made && sameOutline(q, made)) return shape;
   }
   return 'plain';
