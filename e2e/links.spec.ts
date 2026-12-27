@@ -278,9 +278,9 @@ const TRACED = ['toplevel', 'blink.user_timing'];
 
 /**
  * Traces what `open` does, and tells the longest the page itself worked at one go from its worker's end
- * on, in milliseconds. Nearly all of the hold there is the wait for the first picture from the graphics
- * process, which every page on the machine shares: it says how busy the machine is, not whether the
- * page replays. Only Chromium tells the two apart; null in the others.
+ * on, in milliseconds. Nearly all of the hold there is the wait for the first picture, which tells
+ * nothing of a replay (`drawControl` is what that wait is held to). Only Chromium tells the two apart;
+ * null in the others.
  */
 async function workedAfter(page: Page, name: string, open: () => Promise<void>) {
   if (name !== 'chromium') {
@@ -311,6 +311,53 @@ async function workedAfter(page: Page, name: string, open: () => Promise<void>) 
   return Math.max(...worked);
 }
 
+/** The control's picture: so many times over the whole canvas, each pixel worked on for `turns` rounds. */
+const CONTROL = { width: 1280, height: 800, draws: 8, turns: 100 };
+/**
+ * The most the page may be held after a slow link's worker, as a multiple of the control. It is 0.7 to
+ * 1.4 times the control on a quiet machine, and up to twice on a busy one.
+ */
+const FIRST_PICTURE = 4;
+
+/**
+ * How long a fixed picture takes to be drawn and read back on a blank page, in milliseconds. Headless
+ * Chromium draws in software, so a busy machine holds this up as it does the app's own picture; and
+ * nothing the app does can, so that a first picture which became slow does not hide in its own measure.
+ */
+const drawControl = (blank: Page): Promise<number> =>
+  blank.evaluate<number>(`(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = ${CONTROL.width};
+    canvas.height = ${CONTROL.height};
+    const start = performance.now();
+    const gl = canvas.getContext('webgl2');
+    const program = gl.createProgram();
+    const add = (kind, source) => {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, '#version 300 es\\n' + source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    };
+    add(gl.VERTEX_SHADER, \`void main() {
+      gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0);
+    }\`);
+    add(gl.FRAGMENT_SHADER, \`precision highp float;
+    out vec4 color;
+    void main() {
+      float x = gl_FragCoord.x;
+      for (int i = 0; i < ${CONTROL.turns}; i++) x = sin(x * 1.01 + gl_FragCoord.y);
+      color = vec4(x);
+    }\`);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('the control has no program');
+    gl.useProgram(program);
+    for (let i = 0; i < ${CONTROL.draws}; i++) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const took = performance.now() - start;
+    gl.getExtension('WEBGL_lose_context').loseContext();
+    return took;
+  })()`);
+
 // Whether one of these opens or is given up depends on how fast the machine and the engine are.
 test('a link that opens slowly leaves the page free, and opens whole or not at all @every-engine', async ({
   page,
@@ -322,14 +369,17 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
   await watchWorkers(page);
   const own = await heldAlone(page);
   expect(own).toBeGreaterThan(0);
+  const blank = browserName === 'chromium' ? await page.context().newPage() : null;
   for (const { key, link } of SLOW_LINKS) {
     await test.step(key, async () => {
       const doc = (await decode(link))!;
       let away: Away[] = [];
+      const before = blank && (await drawControl(blank));
       const worked = await workedAfter(page, browserName, async () => {
         await arriveAt(page, linked(link));
         away = await page.evaluate<Away[]>('window.__away');
       });
+      const control = blank && Math.max(before!, await drawControl(blank));
       expect(away, key).toHaveLength(1);
       const { took, held, after, answered } = away[0]!;
       // Replayed on the page, the last cut alone would hold it for most of the time. The scene's own
@@ -337,6 +387,8 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       expect(held, key).not.toBeNull();
       expect(held!, key).toBeLessThan(own + took / 2);
       if (!drawsSlowly(browserName)) expect(worked ?? after, key).toBeLessThan(own + took / 2);
+      // The first picture is not slow to draw either.
+      if (control) expect(after, key).toBeLessThan(FIRST_PICTURE * control);
       expect(await inflations(page), key).toBe(0);
       if ((await read(page, 's.origin')) === 'shared') {
         expect(answered, key).toBe(true);
