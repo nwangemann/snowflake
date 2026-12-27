@@ -238,6 +238,30 @@ for (const [size, viewport] of Object.entries(SIZES))
       await expect(here).toHaveAttribute('data-open', 'true');
       await expect(button(here, 'Keep cutting')).toBeFocused();
 
+      // By a drag: down on its top, up on the small handle, and one too short that is let go still.
+      const drag = async (on: Locator, dy: number) => {
+        const at = (await on.boundingBox())!;
+        const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + dy / 2);
+        await page.mouse.move(x, y + dy);
+        await page.waitForTimeout(300);
+        await page.mouse.up();
+      };
+      const handle = page.locator('.card-reopen');
+      await expect(here).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+      await drag(button(here, 'Hide card'), 90);
+      await expect(here).toHaveAttribute('data-open', 'false');
+      await expect(handle).toHaveCSS('opacity', '1');
+      await drag(handle, -30);
+      await expect(handle).toHaveAttribute('data-dragging', 'false');
+      await expect(here).toHaveAttribute('data-open', 'false');
+      await expect(handle).toHaveCSS('transform', 'none');
+      await drag(handle, -90);
+      await expect(here).toHaveAttribute('data-open', 'true');
+      await expect(button(here, 'Keep cutting')).toBeFocused();
+
       await playWithIt(page);
       await expect(here.locator('.card-dial .points-tile')).toHaveCount(5);
       await expect(button(here, '6 points')).toHaveAttribute('aria-pressed', 'true');

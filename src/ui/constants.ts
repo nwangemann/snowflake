@@ -398,9 +398,12 @@ export const MENU_VARS = {
 
 /** The card with the open flake: how far, or how fast, a downward swipe must go to hide it. */
 export const CARD = {
-  /** A drag on the card's top that travels this many pixels down hides it on release. */
-  swipeClosePx: 64,
-  /** A shorter drag still hides it when released moving down at least this fast (px per ms). */
+  /**
+   * A drag this many pixels down on the card's top hides it on release, and one as far up on the
+   * small handle brings it back. The handle follows the finger no further than this.
+   */
+  swipePx: 64,
+  /** A shorter drag still counts when released moving its way at least this fast (px per ms). */
   swipeFlingPxPerMs: 0.5,
   /** Travel under this many pixels is a tap on the handle, not a drag. */
   slopPx: 6,

@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { currentPaper, hasUserCuts } from '../core/history.ts';
 import { startingShape, userCuts } from '../core/shapes.ts';
 import { documentId, nameOf, type FlakeName } from '../core/naming.ts';
@@ -127,8 +136,8 @@ function Row({
  * the group "Play with it". It is a non-modal panel, so the flake behind it stays turnable. A
  * bottom sheet on a phone, a panel at the right on a wide screen or a phone on its side. The top
  * (`.card-grip`: the handle, the sound switch in its corner and the label) stays put, and only what
- * is under it (`.card-body`) scrolls. Swiping the top down (or the handle) hides the card; a small
- * handle brings it back. A sheet with nothing cut but its starting shape gets a short line and
+ * is under it (`.card-body`) scrolls. Swiping the top down (or the handle) hides the card; a tap or a
+ * swipe up on the small handle left brings it back. A sheet with nothing cut but its starting shape gets a short line and
  * Keep cutting alone. Focus moves to Keep cutting when it opens. Share sends the flake's link
  * (made as the card opens, so the tap shares at once) and says "Link copied" when it went to the
  * clipboard, or that the flake is too detailed for a link. A flake opened from someone's link
@@ -183,6 +192,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const [hidden, setHidden] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
+  const [liftY, setLiftY] = useState<number | null>(null);
   const grip = useRef<HTMLDivElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const reopen = useRef<HTMLButtonElement>(null);
@@ -346,14 +356,31 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   useEffect(() => {
     const el = grip.current;
     if (!el) return;
-    return attachSwipe(el, {
-      move: (dy) => setDragY(dy),
-      end: (hide) => {
+    return attachSwipe(el, 'down', {
+      move: setDragY,
+      end: (hides) => {
         setDragY(null);
-        if (hide) setHidden(true);
+        if (hides) setHidden(true);
       },
     });
   }, []);
+
+  const show = useCallback(() => {
+    setHidden(false);
+    requestAnimationFrame(() => keep.current?.focus({ preventScroll: true }));
+  }, []);
+
+  useEffect(() => {
+    const el = reopen.current;
+    if (!el) return;
+    return attachSwipe(el, 'up', {
+      move: (travel) => setLiftY(Math.min(travel, CARD.swipePx)),
+      end: (shows) => {
+        setLiftY(null);
+        if (shows) show();
+      },
+    });
+  }, [show]);
 
   useEffect(() => (body.current ? attachMoreBelow(body.current) : undefined), []);
 
@@ -361,10 +388,6 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     setHidden(true);
     // The handle that brings it back takes focus, so the keyboard is never stranded.
     requestAnimationFrame(() => reopen.current?.focus({ preventScroll: true }));
-  };
-  const show = () => {
-    setHidden(false);
-    requestAnimationFrame(() => keep.current?.focus({ preventScroll: true }));
   };
 
   const shown = open && !hidden;
@@ -523,6 +546,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
         type="button"
         className="card-reopen"
         data-open={open && hidden}
+        data-dragging={liftY !== null}
+        style={liftY !== null ? { transform: `translateY(${-liftY}px)` } : undefined}
         inert={!(open && hidden)}
         aria-label="Show card"
         onClick={show}

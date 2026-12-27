@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A swipe up on the small handle brings a card that was swiped down back, as a tap on it does.
 - On a phone, Decorate has tabs across the screen (Ideas, Edges, Borders, Fills) over larger tiles with their names. A swipe along them only scrolls; it no longer changes the decoration.
 - Surprise stands out in amber, and shows where it cuts: a spark flies from the button to the paper and the new cut glows for a moment.
 - The number of points comes first under Play with it.

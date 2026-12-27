@@ -1747,10 +1747,14 @@ button[data-quiet]:focus-visible {
   background: var(--panel);
   backdrop-filter: blur(14px);
   pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   cursor: pointer;
   opacity: 0;
   visibility: hidden;
   transition:
+    transform 160ms ease-out,
     opacity 160ms ease-out,
     visibility 0s linear 160ms;
 }
@@ -1758,7 +1762,13 @@ button[data-quiet]:focus-visible {
 .card-reopen[data-open='true'] {
   opacity: 1;
   visibility: visible;
-  transition: opacity 160ms ease-out 240ms;
+  transition:
+    transform 160ms ease-out,
+    opacity 160ms ease-out 240ms;
+}
+
+.card-reopen[data-dragging='true'] {
+  transition: none;
 }
 
 @media (min-width: 900px), (max-height: 479px) {
