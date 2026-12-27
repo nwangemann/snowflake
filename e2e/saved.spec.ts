@@ -9,6 +9,7 @@ import {
   card,
   commit,
   copied,
+  cutCount,
   DESKTOP,
   docOf,
   freshSheet,
@@ -232,3 +233,37 @@ for (const side of ['folded', 'unfolded']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('a paper is kept when a new sheet is taken as it is saved, and storage refuses it once @every-engine', async ({
+  page,
+}) => {
+  const errors = await openApp(page);
+  await commit(page, stampAt('circle', 0.3, 0.05, 0.03));
+  const paper = await docOf(page);
+  // The new sheet comes the moment the next save of the work has been asked for.
+  await page.evaluate(`(() => {
+    const { put } = IDBObjectStore.prototype;
+    let taken = false;
+    window.__full = true;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'flakes' && window.__full) throw new DOMException('full', 'QuotaExceededError');
+      if (args[1] === 'current' && !taken) {
+        taken = true;
+        queueMicrotask(() => window.__snow.store.getState().startNew(6, 'plain'));
+      }
+      return put.apply(this, args);
+    };
+  })()`);
+  await commit(page, stampAt('circle', 0.5, 0.05, 0.03));
+  const further = await docOf(page);
+  expect(further.cuts.length).toBe(paper.cuts.length + 1);
+  await expect.poll(() => cutCount(page)).toBe(0);
+  await expect.poll(async () => (await readDevice(page)).work.current?.doc).toEqual(further);
+  await page.evaluate('window.__full = false');
+  await commit(page, stampAt('circle', 0.4, 0.05, 0.03));
+  await whenSaved(page);
+  await page.reload();
+  await whenOpen(page);
+  await expect.poll(async () => (await stored(page)).map(({ doc }) => doc)).toEqual([further]);
+  expect(errors).toEqual([]);
+});

@@ -667,3 +667,66 @@ it('a deleted paper brought back while its paper is on the table is there only',
   expect(await menu()).toEqual([]);
   expect(current()?.doc).toEqual(other.doc);
 });
+
+const full = () => {
+  throw new Error('full');
+};
+
+const leaveNote = (doc: FlakeDocument, more: object = {}, aside: ShelfFlake[] = []) => {
+  const table = { doc, redo: [], saves: true, over: false, from: [], gone: [], bases: [] };
+  const note = { tab: 'x', at: 9, table: { ...table, ...more }, aside };
+  local.set('snowflake.unsaved.x', JSON.stringify(note));
+};
+
+describe('the note of a page that has gone', () => {
+  it('goes over no saved work that nothing else holds', async () => {
+    db.stores.work.set('current', saved);
+    leaveNote(paperOf(0.6), { bases: [id(saved.doc)] });
+    await open();
+    await wait(LONG_MS);
+    expect(current()?.doc).toEqual(paperOf(0.6));
+    expect(await menu()).toEqual(ids(saved.doc));
+  });
+
+  it('nor does one that comes to a page that was waiting for it', async () => {
+    db.stores.work.set('current', saved);
+    await open();
+    const first = { close, crash };
+    await open();
+    db.stores.work.set('current', { doc: paperOf(0.6), redo: [] });
+    leaveNote(paperOf(0.7), { bases: [id(paperOf(0.6))] });
+    first.close();
+    first.crash();
+    await wait(LONG_MS);
+    expect(current()?.doc).toEqual(paperOf(0.7));
+    expect(await menu()).toEqual(ids(paperOf(0.6)));
+  });
+
+  it('is on the table, but not over that work, while storage will not put it away', async () => {
+    db.stores.work.set('current', saved);
+    leaveNote(paperOf(0.6), { bases: [id(saved.doc)] });
+    db.refuses = (kind, store) => kind === 'put' && store === 'flakes';
+    await open();
+    await wait(LONG_MS);
+    expect(s().history.doc).toEqual(paperOf(0.6));
+    expect(current()?.doc).toEqual(saved.doc);
+  });
+
+  it('stays while neither the database nor another note takes what it put aside', async () => {
+    db.stores.work.set('current', saved);
+    leaveNote(saved.doc, {}, [other]);
+    const text = local.get('snowflake.unsaved.x');
+    vi.stubGlobal(
+      'localStorage',
+      new Proxy(memoryStorage(local), {
+        get: (target, key) => (key === 'setItem' ? full : Reflect.get(target, key)),
+      }),
+    );
+    db.refuses = (kind, store) => kind === 'put' && store === 'flakes';
+    await open();
+    await wait(LONG_MS);
+    cut(0.7);
+    await wait(LONG_MS);
+    expect(local.get('snowflake.unsaved.x')).toBe(text);
+  });
+});

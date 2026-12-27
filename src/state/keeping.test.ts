@@ -246,3 +246,62 @@ it('a deleted paper whose Undo storage refused is back once storage takes it', a
   await wait(LONG_MS);
   expect(shelf()).toMatchObject([{ doc: paper, folded: true }]);
 });
+
+/** The next save of the work has just been asked for as a new sheet is taken. */
+const newSheetAsItIsSaved = () => {
+  let taken = false;
+  db.refuses = (kind, store, key) => {
+    if (kind === 'put' && isCurrent(store, key) && !taken) {
+      taken = true;
+      s().startNew(6);
+    }
+    return kind === 'put' && store === 'flakes';
+  };
+};
+
+describe('a paper that leaves the table while its own save is under way', () => {
+  it('is not let go of when storage refuses it among the saved ones', async () => {
+    await openPage();
+    cut(0.3);
+    const paper = s().history.doc;
+    newSheetAsItIsSaved();
+    await wait(AUTOSAVE_MS + 20);
+    expect([table(), shelf()]).toEqual([paper, []]);
+    db.refuses = () => false;
+    cut(0.6);
+    await wait(LONG_MS);
+    expect(shelf()).toMatchObject([{ doc: paper, folded: true }]);
+    expect(table()).toEqual(paperOf(0.6));
+  });
+
+  it('stays the work while storage goes on refusing it', async () => {
+    await openPage();
+    cut(0.3);
+    const paper = s().history.doc;
+    newSheetAsItIsSaved();
+    await wait(AUTOSAVE_MS + 20);
+    cut(0.6);
+    await wait(LONG_MS);
+    expect(table()).toEqual(paper);
+    expect(news()).toBe('paper');
+  });
+});
+
+it('one paper put away twice, with different undone cuts, waits with both', async () => {
+  await openPage();
+  db.refuses = (kind) => kind === 'put';
+  for (const x of [0.5, 0.7]) {
+    cut(0.3);
+    cut(x);
+    s().undo();
+    s().startNew(6);
+  }
+  await wait(200);
+  db.refuses = () => false;
+  cut(0.6);
+  await wait(LONG_MS);
+  const back = (shelf() as { doc: FlakeDocument; redo: CutSource[] }[]).map(({ doc, redo }) =>
+    JSON.stringify([...doc.cuts, ...redo.toReversed()]),
+  );
+  for (const x of [0.5, 0.7]) expect(back).toContain(JSON.stringify(paperOf(0.3, x).cuts));
+});
