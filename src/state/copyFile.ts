@@ -13,7 +13,10 @@
 // out from the document.
 //
 // Reading trusts nothing. Every document goes through `validateDocument`, only known fields are
-// taken, a record that cannot be read is passed over and counted, and nothing of it is handed on. A
+// taken, a record that cannot be read is passed over and counted, and nothing of it is handed on. No
+// cut goes without a word: of undone cuts that cannot all be read, those that can still be redone
+// come in and the record is named in `partial`; and undone cuts that have no place on the shelf under
+// their paper's id come in as that paper with the next of them made again (`madeAgain`). A
 // number that would do harm where it is stored (a date that is none, an `ordinal` past which no more
 // can be given) is dropped and its snowflake kept.
 
@@ -22,11 +25,13 @@ import {
   NO_LIMITS,
   validateCuts,
   validateDocument,
+  type CutSource,
   type DocumentLimits,
   type FlakeDocument,
 } from '../core/document.ts';
 import { documentId, nameOf } from '../core/naming.ts';
-import { toFlake, toRecord, type ShelfFlake, type WorkRecord } from './db.ts';
+import { userCuts } from '../core/shapes.ts';
+import type { ShelfFlake, WorkRecord } from './db.ts';
 import { keeping, putAway } from './shelf.ts';
 
 /** What the file says it is. */
@@ -43,7 +48,7 @@ export const COPY_LIMITS = {
   /**
    * Bytes in the file, all of them plain ASCII. An ordinary snowflake takes 0.3 to 2 kB, a point
    * of a scissors line 34 bytes. A thousand heavy ones, 4,000 points each, come to 138 MB, which
-   * a laptop writes in 2.7 s and reads in 2.1.
+   * a laptop writes in about 1 s and reads in 2.
    */
   bytes: 200_000_000,
   /** Records of every kind together, the unread ones included. */
@@ -58,6 +63,9 @@ export const COPY_LIMITS = {
   /** The latest moment a date can hold, in milliseconds since 1970. */
   time: 8.64e15,
 } as const;
+
+/** Bytes of a file read at a time. */
+const PART_BYTES = 32_000_000;
 
 /** What the database holds, each value as it is stored: nothing here has been checked. */
 export interface Held {
@@ -82,11 +90,16 @@ export interface OpenedCopy {
    * Work that was put aside is among them as folded papers, dated by the copy.
    */
   flakes: ShelfFlake[];
+  /**
+   * The ids of those of `flakes` that lack undone cuts the file has, since this page cannot read
+   * them. Storing one makes the loss last, unless its undone cuts can be filled in later.
+   */
+  partial: string[];
   /** The paper that was on the table; null when there was none. */
   table: WorkRecord | null;
   /** The highest number given on the device the copy is of; 0 when none was. */
   highest: number;
-  /** Records that could not be read, those of `newer` included. */
+  /** Records that could not be read, or not whole: those of `partial` and `newer` are included. */
   unread: number;
   /** How many of them a newer release made. */
   newer: number;
@@ -95,8 +108,10 @@ export interface OpenedCopy {
 /**
  * What opening a file answers: the copy, or why there is none. `newer`: a newer release wrote it, and
  * this page, loaded again, may read it. `large`: past `COPY_LIMITS`. `broken`: no copy, or damaged.
+ * `failed` is no answer: the browser did not give what is in the file, which may be a good copy.
  */
-export type CopyRead = OpenedCopy | { is: 'newer' } | { is: 'large' } | { is: 'broken' };
+export type CopyRead =
+  OpenedCopy | { is: 'newer' } | { is: 'large' } | { is: 'broken' } | { is: 'failed' };
 
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose =>
@@ -128,35 +143,112 @@ function readDocument(value: unknown): FlakeDocument | null {
   return doc && validateDocument(doc, LIMITS);
 }
 
+/** A list of cuts from outside, checked likewise, or null. */
+function readCuts(value: unknown): CutSource[] | null {
+  const cuts = validateCuts(value, LIMITS);
+  return cuts && validateCuts(cuts, LIMITS);
+}
+
 /** A paper with its undone cuts, checked, or null. */
 function readWork(value: unknown): WorkRecord | null {
   if (!isObject(value)) return null;
   const doc = readDocument(value.doc);
-  const redo = validateCuts(value.redo, LIMITS);
-  return doc && redo && toRecord({ doc, redo });
+  const redo = readCuts(value.redo);
+  return doc && redo && { doc, redo };
 }
 
 /**
- * A snowflake or folded paper from outside as a shelf record, or null. Its id, name and number are
- * its document's own. One without a date it can have gets `savedAt`, the copy's.
+ * Undone cuts from outside. Where one cannot be read, those that are redone before it still can be:
+ * the ones after it in the list. `whole` is false when any is missing.
  */
-function readFlake(value: unknown, savedAt: number): ShelfFlake | null {
+function readUndone(value: unknown): { redo: CutSource[]; whole: boolean } {
+  if (value === undefined) return { redo: [], whole: true };
+  const all = safely(() => readCuts(value));
+  if (all) return { redo: all, whole: true };
+  const redo: CutSource[] = [];
+  for (const cut of Array.isArray(value) ? value.toReversed() : []) {
+    const read = safely(() => readCuts([cut]));
+    if (!read) break;
+    redo.push(...read);
+  }
+  return { redo: redo.toReversed(), whole: false };
+}
+
+/** What a snowflake or folded paper has besides what its document gives. */
+type Fields = Pick<ShelfFlake, 'doc' | 'folded' | 'redo' | 'ordinal' | 'variantOf'>;
+
+/** A record of the shelf from outside, by the rules of `toFlake`, or null; and whether it is whole. */
+function readFields(value: unknown): { fields: Fields; whole: boolean } | null {
   if (!isObject(value)) return null;
   const doc = readDocument(value.doc);
   if (!doc) return null;
-  const { createdAt, folded, redo, ordinal, variantOf } = value;
-  return toFlake({
-    id: documentId(doc),
+  const { folded, ordinal, variantOf } = value;
+  const { redo, whole } = readUndone(value.redo);
+  const fields: Fields = {
     doc,
-    number: nameOf(doc).number,
-    createdAt: isTime(createdAt) ? createdAt : savedAt,
-    thumb: null,
-    folded,
-    redo: validateCuts(redo, LIMITS),
-    ordinal: isOrdinal(ordinal) ? ordinal : undefined,
+    ...(folded === true ? { folded } : {}),
+    ...(folded === true || redo.length > 0 ? { redo } : {}),
+    ...(isOrdinal(ordinal) ? { ordinal } : {}),
     // An order kept from the dial stays one when the number it names cannot be used.
-    variantOf: variantOf === undefined || isOrdinal(variantOf) ? variantOf : null,
-  });
+    ...(variantOf === undefined ? {} : { variantOf: isOrdinal(variantOf) ? variantOf : null }),
+  };
+  return { fields, whole };
+}
+
+/** A record as the shelf holds it: its id, name and number are its document's own. */
+const named = (fields: Fields, createdAt: number): ShelfFlake => ({
+  id: documentId(fields.doc),
+  ...nameAndNumber(fields.doc),
+  createdAt,
+  thumb: null,
+  ...fields,
+});
+
+function nameAndNumber(doc: FlakeDocument): Pick<ShelfFlake, 'name' | 'number'> {
+  const { name, number } = nameOf(doc);
+  return { name, number };
+}
+
+/** The paper with the cut undone last made again; null when there is none. */
+function madeAgain({ doc, redo }: WorkRecord): WorkRecord | null {
+  const next = redo.at(-1);
+  return next ? { doc: { ...doc, cuts: [...doc.cuts, next] }, redo: redo.slice(0, -1) } : null;
+}
+
+/**
+ * Work as a folded paper of the shelf, dated `at`. The shelf has no place for a sheet without a cut
+ * of one's own: an empty sheet on the table would take its record away. So where every cut was
+ * undone, the first is made again. Null when there never was one: nothing was made there.
+ */
+export function asFolded(work: WorkRecord, at: number): ShelfFlake | null {
+  let paper: WorkRecord | null = work;
+  while (paper && userCuts(paper.doc) === 0) paper = madeAgain(paper);
+  return paper && putAway(paper, [], at);
+}
+
+/** True when `later` ends as `redo` does: whatever can be redone from `redo` can be from it. */
+const endsWith = (later: readonly CutSource[], redo: readonly CutSource[]): boolean =>
+  later.length >= redo.length &&
+  (redo.length === 0 || JSON.stringify(later.slice(-redo.length)) === JSON.stringify(redo));
+
+/**
+ * Two records of one document as records with ids of their own, so that no undone cut of either is
+ * lost. `keeping` says which of them stays; it takes the other's undone cuts where its own are the
+ * end of them. Where the two went different ways, `rest` is the other as a folded paper, with the
+ * next of its undone cuts made again.
+ */
+export function joined(
+  known: ShelfFlake,
+  flake: ShelfFlake,
+): { stays: ShelfFlake; rest: ShelfFlake | null } {
+  const stays = keeping(known, flake).put ?? known;
+  const other = stays === flake ? known : flake;
+  const mine = stays.redo ?? [];
+  const others = other.redo ?? [];
+  if (endsWith(mine, others)) return { stays, rest: null };
+  if (endsWith(others, mine)) return { stays: { ...stays, redo: others }, rest: null };
+  const further = madeAgain({ doc: other.doc, redo: others });
+  return { stays, rest: further && asFolded(further, other.createdAt) };
 }
 
 /** A stored value as JSON can hold it, without its picture; null when it cannot be written at all. */
@@ -170,19 +262,14 @@ function asStored(value: unknown): unknown {
 /** What a shelf record is in the file; null for one that cannot be read. */
 function writeFlake(value: unknown): object | null {
   // Read as opening the copy will read it, so what is written there is known to come back.
-  const flake = safely(() => readFlake(value, 0));
-  if (!flake) return null;
-  const { createdAt, redo: stored } = value as Loose;
-  const { doc, folded, ordinal, variantOf } = flake;
-  // Undone cuts that cannot be read go in as they are stored: a later release may read them.
-  const redo = stored === undefined || validateCuts(stored, LIMITS) ? flake.redo : asStored(stored);
+  const read = readFields(value);
+  if (!read) return null;
+  const { createdAt, redo } = value as Loose;
   return {
-    doc,
+    ...read.fields,
     ...(isTime(createdAt) ? { createdAt } : {}),
-    ...(folded ? { folded } : {}),
-    ...(redo === undefined ? {} : { redo }),
-    ...(ordinal === undefined ? {} : { ordinal }),
-    ...(variantOf === undefined ? {} : { variantOf }),
+    // Undone cuts that cannot be read go in as they are stored: a later release may read them.
+    ...(read.whole ? {} : { redo: asStored(redo) }),
   };
 }
 
@@ -242,10 +329,12 @@ export function readCopy(text: string): CopyRead {
   if (records > COPY_LIMITS.records) return { is: 'large' };
 
   const savedAt = isTime(file.savedAt) ? file.savedAt : 0;
-  const known = new Map<string, ShelfFlake>();
+  /** By id, each with whether all of it could be read. */
+  const known = new Map<string, { flake: ShelfFlake; whole: boolean }>();
   const copy: OpenedCopy = {
     is: 'copy',
     flakes: [],
+    partial: [],
     table: null,
     highest: isOrdinal(file.highest) ? file.highest : 0,
     unread: 0,
@@ -257,15 +346,31 @@ export function readCopy(text: string): CopyRead {
     if (isNewerWork(doc, redo)) copy.newer += 1;
   };
   /** A document that is in the file twice comes in once, unfolded if it is so in either place. */
-  const add = (flake: ShelfFlake): void => {
-    const { put } = keeping(known.get(flake.id) ?? null, flake);
-    if (put) known.set(flake.id, put);
+  const add = (flake: ShelfFlake, whole = true): void => {
+    let next: { flake: ShelfFlake; whole: boolean } | null = { flake, whole };
+    while (next) {
+      const there = known.get(next.flake.id);
+      if (!there) {
+        known.set(next.flake.id, next);
+        return;
+      }
+      const { stays, rest } = joined(there.flake, next.flake);
+      // Which of the two the missing cuts were of no longer shows, so both are said to lack some.
+      const both: boolean = there.whole && next.whole;
+      known.set(stays.id, { flake: stays, whole: both });
+      next = rest && { flake: rest, whole: both };
+    }
   };
   const take: Record<Place, (value: unknown) => void> = {
     flakes: (value) => {
-      const flake = safely(() => readFlake(value, savedAt));
-      if (flake) add(flake);
-      else pass(value);
+      const read = safely(() => readFields(value));
+      if (!read) {
+        pass(value);
+        return;
+      }
+      if (!read.whole) pass(value);
+      const { createdAt } = value as Loose;
+      add(named(read.fields, isTime(createdAt) ? createdAt : savedAt), read.whole);
     },
     table: (value) => {
       const work = safely(() => readWork(value));
@@ -278,8 +383,7 @@ export function readCopy(text: string): CopyRead {
         pass(value);
         return;
       }
-      // By the rule for a paper that leaves the table: a sheet with no cut of one's own is not kept.
-      const folded = putAway(work, [], savedAt);
+      const folded = asFolded(work, savedAt);
       if (folded) add(folded);
     },
   };
@@ -292,16 +396,35 @@ export function readCopy(text: string): CopyRead {
     if (from === 'flakes' || from === 'aside' || from === 'table') take[from](value);
     else pass(value);
   }
-  copy.flakes = [...known.values()];
+  for (const { flake, whole } of known.values()) {
+    copy.flakes.push(flake);
+    if (!whole) copy.partial.push(flake.id);
+  }
   return copy;
+}
+
+/**
+ * The text of a file, read in parts: WebKit refuses to read a large one that it holds in memory in
+ * one go. Throws when the browser cannot read it.
+ */
+async function textOf(file: Blob): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = '';
+  for (let at = 0; at < file.size; at += PART_BYTES) {
+    const part = await file.slice(at, at + PART_BYTES).arrayBuffer();
+    text += decoder.decode(part, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 /** Reads a file somebody chose. One that is too large is refused before it is loaded. */
 export async function readCopyFile(file: Blob): Promise<CopyRead> {
   if (file.size > COPY_LIMITS.bytes) return { is: 'large' };
+  let text: string;
   try {
-    return readCopy(await file.text());
+    text = await textOf(file);
   } catch {
-    return { is: 'broken' };
+    return { is: 'failed' };
   }
+  return readCopy(text);
 }

@@ -9,6 +9,7 @@ import {
   type FlakeDocument,
 } from '../core/document.ts';
 import { documentId, nameOf } from '../core/naming.ts';
+import { shapeSource } from '../core/shapes.ts';
 import {
   COPY_KIND,
   COPY_LIMITS,
@@ -182,7 +183,78 @@ describe('writing a copy', () => {
     const flake = { ...record(doc(snip(0.1)), { folded: true }), redo };
     const text = copyOf({ flakes: [flake] });
     expect((JSON.parse(text) as { flakes: unknown[] }).flakes[0]).toMatchObject({ redo });
-    expect(opened(text)).toMatchObject({ unread: 0, flakes: [{ folded: true, redo: [] }] });
+    expect(opened(text)).toMatchObject({
+      unread: 1,
+      newer: 1,
+      partial: [flake.id],
+      flakes: [{ folded: true, redo: [] }],
+    });
+  });
+
+  it('brings in the undone cuts that come before one it cannot read, and says that some lack', () => {
+    const paper = record(doc(snip(0.1)), { folded: true });
+    const redo = [snip(0.2), { tool: 'glue' }, snip(0.3), snip(0.4)];
+    const whole = record(doc(snip(0.5)), { folded: true, redo: [snip(0.6)] });
+    const copy = opened(copyOf({ flakes: [{ ...paper, redo }, whole] }));
+    // The last in the list is redone first.
+    expect(copy.flakes[0]?.redo).toEqual(doc(snip(0.3), snip(0.4)).cuts);
+    expect(copy).toMatchObject({ partial: [paper.id], unread: 1, newer: 1 });
+    const damaged = { ...paper, redo: [snip(0.2), { tool: 'stamp' }] };
+    expect(opened(copyOf({ flakes: [damaged] }))).toMatchObject({
+      partial: [paper.id],
+      unread: 1,
+      newer: 0,
+    });
+    expect(opened(copyOf({ flakes: [whole] })).partial).toEqual([]);
+  });
+
+  it('brings work with every cut undone back with the first of them made again', () => {
+    const redo = doc(snip(0.3), snip(0.2), snip(0.1)).cuts;
+    const copy = opened(copyOf({ aside: [{ doc: doc(), redo }] }));
+    expect(copy.flakes).toHaveLength(1);
+    expect(copy.flakes[0]).toMatchObject({
+      doc: doc(snip(0.1)),
+      redo: redo.slice(0, 2),
+      folded: true,
+    });
+    expect(copy.unread).toBe(0);
+  });
+
+  it('makes cuts again up to the first after a starting shape, and brings in no bare sheet', () => {
+    const round = shapeSource(6, 'round') as CutSource;
+    const undone = { doc: doc(), redo: doc(snip(0.1), round).cuts };
+    const bare = { doc: doc(), redo: doc(round).cuts };
+    const copy = opened(copyOf({ aside: [undone, bare] }));
+    expect(copy.flakes.map((flake) => flake.doc)).toEqual([doc(round, snip(0.1))]);
+  });
+
+  it('gives a saved snowflake the undone cuts of the same paper put aside', () => {
+    const paper = doc(snip(0.1));
+    const redo = doc(snip(0.3), snip(0.2)).cuts;
+    const saved = record(paper, { ordinal: 2 });
+    const aside = [
+      { doc: paper, redo },
+      { doc: paper, redo: redo.slice(1) },
+    ];
+    for (const works of [aside, aside.toReversed()]) {
+      const copy = opened(copyOf({ flakes: [saved], aside: works }));
+      expect(copy.flakes).toEqual([{ ...saved, thumb: null, redo }]);
+    }
+  });
+
+  it('keeps both where one paper was put aside with undone cuts of two kinds', () => {
+    const paper = doc(snip(0.1));
+    const works = [snip(0.2), snip(0.3), snip(0.4)].map((cut) => ({
+      doc: paper,
+      redo: doc(snip(0.5), cut).cuts,
+    }));
+    const copy = opened(copyOf({ aside: works }));
+    const undone = doc(snip(0.5)).cuts;
+    expect(copy.flakes.map(({ doc: made, redo }) => ({ made, redo }))).toEqual([
+      { made: paper, redo: works[0]?.redo },
+      { made: doc(snip(0.1), snip(0.3)), redo: undone },
+      { made: doc(snip(0.1), snip(0.4)), redo: undone },
+    ]);
   });
 
   it('writes the rest when a stored value cannot be written at all', () => {
@@ -342,17 +414,27 @@ describe('reading a file', () => {
   });
 
   it('refuses a file that is too large without loading it', async () => {
-    const text = vi.fn<() => Promise<string>>();
-    const large = { size: COPY_LIMITS.bytes + 1, text } as unknown as Blob;
+    const slice = vi.fn<() => Blob>();
+    const large = { size: COPY_LIMITS.bytes + 1, slice } as unknown as Blob;
     expect(await readCopyFile(large)).toEqual({ is: 'large' });
-    expect(text).not.toHaveBeenCalled();
+    expect(slice).not.toHaveBeenCalled();
   });
 
   it('reads a chosen file, also one an editor put a mark in front of', async () => {
     const text = copyOf({ flakes: [record(doc(snip(0.1)))] });
     for (const parts of [[text], ['\uFEFF', text]])
       expect(await readCopyFile(new Blob(parts))).toEqual(readCopy(text));
-    const gone = { size: 1, text: () => Promise.reject(new Error('gone')) } as unknown as Blob;
-    expect(await readCopyFile(gone)).toEqual({ is: 'broken' });
+  });
+
+  it('reads a file larger than one part, cut inside a letter as well', async () => {
+    const start = `{"kind":"${COPY_KIND}","version":1,"note":"`;
+    const text = `${start}${'x'.repeat(32_000_000 - start.length - 1)}❄${'"}'}`;
+    expect(await readCopyFile(new Blob([text]))).toMatchObject({ is: 'copy', unread: 0 });
+  });
+
+  it('does not call a file broken that the browser could not read', async () => {
+    const part = { arrayBuffer: () => Promise.reject(new Error('gone')) };
+    const gone = { size: 1, slice: () => part } as unknown as Blob;
+    expect(await readCopyFile(gone)).toEqual({ is: 'failed' });
   });
 });
