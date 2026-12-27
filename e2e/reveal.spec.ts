@@ -8,6 +8,7 @@ import {
   inMode,
   line,
   openApp,
+  PHONE,
   press,
   read,
   stampAt,
@@ -292,13 +293,13 @@ test.describe('with the mouse', () => {
     expectIdle(rested);
     expect(Math.abs(rested.far - near)).toBeLessThan(1e-6);
     // With less motion asked for meanwhile it eases to face-on and keeps still.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await lessMotion(page, true);
     await run(page, 1500);
     const still = await pose(page);
     expect(Math.max(offFace(still.yaw), Math.abs(still.pitch))).toBeLessThan(1e-3);
     await run(page, 400);
     expect((await pose(page)).frames).toBe(still.frames);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await lessMotion(page, false);
     // A double click fits it again.
     await page.mouse.dblclick(400, 300);
     await run(page, 1500);
@@ -454,6 +455,42 @@ test.describe('the open flake by keys', () => {
     await pause(page, 400);
     const { yaw, pitch, far } = await pose(page);
     expect([yaw, pitch, far]).toEqual([from.yaw, from.pitch, from.far]);
+    expect(errors).toEqual([]);
+  });
+
+  test('a row that scrolls keeps the arrows along it @every-engine', async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize(PHONE);
+    const errors = await openFlake(page);
+    await letClockGo(page);
+    const from = await pose(page);
+    await page.locator('.card-more > summary').click();
+    const row = page.locator('.card-try-tiles');
+    await expect(row).toBeVisible();
+    if (browserName === 'firefox') {
+      // Its Tab stops at the row itself.
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Tab');
+        if (await row.evaluate((el) => el.matches(':focus'))) break;
+      }
+    } else {
+      await row.evaluate((el) => {
+        el.tabIndex = 0;
+        el.focus();
+      });
+    }
+    await expect(row).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    // WebKit scrolls no such row by keys, given the focus by a script; there it only must not turn.
+    if (browserName !== 'webkit')
+      await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    await pause(page, 400);
+    expect((await pose(page)).yaw).toBe(from.yaw);
+    // It has nothing to scroll up or down, so those turn the flake.
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await pose(page)).pitch - from.pitch).toBeCloseTo(STEP, 5);
     expect(errors).toEqual([]);
   });
 });

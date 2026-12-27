@@ -3,7 +3,7 @@
 // the least, so a tap turns it that far and stops. Let go after a longer hold it coasts on as a
 // thrown flake does, unless `coasts` says no (reduced motion). A key that belongs to the control in
 // focus stays with it: typing, and an arrow on a slider, on a control that has used it already, or
-// on a part of the page that it scrolls.
+// on a part of the page that it would scroll.
 
 import { PRESENT, ZOOM } from '../../scene/layout.ts';
 import { INPUT, TURN_KEYS } from './constants.ts';
@@ -33,11 +33,19 @@ interface Turning {
 /** A release at this time is too long after the last move to be a throw. */
 const AT_REST = Number.POSITIVE_INFINITY;
 
-/** True where the element in focus is itself a scrolling part of the page, not a control in one. */
-const scrolls = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  target.scrollHeight > target.clientHeight &&
-  ['auto', 'scroll'].includes(getComputedStyle(target).overflowY);
+/**
+ * True where the element in focus is itself a part of the page, not a control in one, that scrolls
+ * along the way of the arrow. Firefox stops Tab at those.
+ */
+const scrolls = (target: EventTarget | null, [x]: Turning['way']): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  const { overflowX, overflowY } = getComputedStyle(target);
+  const [over, overflow] =
+    x === 0
+      ? [target.scrollHeight - target.clientHeight, overflowY]
+      : [target.scrollWidth - target.clientWidth, overflowX];
+  return over > 0 && ['auto', 'scroll'].includes(overflow);
+};
 
 /** Listens on the window; returns a function that stops. */
 export function attachTurnKeys(port: TurnKeysPort): () => void {
@@ -92,7 +100,7 @@ export function attachTurnKeys(port: TurnKeysPort): () => void {
     if (way) {
       const held = turning.get(key);
       if (!held?.down && (event.repeat || event.shiftKey)) return;
-      if (!held?.down && (takesArrows(target) || scrolls(target))) return;
+      if (!held?.down && (takesArrows(target) || scrolls(target, way))) return;
       event.preventDefault();
       if (held?.down) return;
       const owed = (held?.owed ?? 0) + TURN_KEYS.stepPx;
