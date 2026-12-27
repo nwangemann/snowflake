@@ -60,7 +60,7 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
 - If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device, but there is no way to open it again yet.
 - In Safari on a Mac, `Tab` passes over buttons unless you have changed that in Safari's settings. `Option+Tab` reaches them.
-- It needs a current browser with WebGL 2. It has not been tried on a real phone yet, only in the phone sizes of desktop browsers.
+- It needs a current browser with WebGL 2. On phones it has been tried in Safari on an iPhone, but not yet on an Android phone.
 
 ## How it is made
 
