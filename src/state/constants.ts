@@ -76,6 +76,9 @@ export const DEFAULT_SCISSORS_MODE: StrokeMode = 'smooth';
 /** The localStorage key holding the sound choice, `on` or `off`. */
 export const SOUND_KEY = 'snowflake.sound';
 
+/** The localStorage key holding the initials for saved pictures; there is none until some are typed. */
+export const INITIALS_KEY = 'snowflake.initials';
+
 /** The localStorage key set while the browser has been asked to keep what is saved and has not answered. */
 export const PROTECT_ASKED_KEY = 'snowflake.protectAsked';
 

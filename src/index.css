@@ -1756,6 +1756,31 @@ button[data-quiet]:focus-visible {
   flex-direction: column;
 }
 
+/* The initials for saved pictures: a short field at the end of its row, whose words focus it. Its
+   letters are never under 16 px: Safari on a phone zooms the page into a smaller field. */
+.card-initials {
+  cursor: default;
+}
+
+.card-initials input {
+  flex: none;
+  width: 4.5rem;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 1rem);
+  text-align: center;
+}
+
+.card-initials input:focus-visible {
+  outline: var(--ring-width) solid var(--amber);
+  outline-offset: calc(-1 * var(--ring-width));
+}
+
 /* A switch at the end of its row: a thumb that slides, amber when it is on. */
 .card-switch {
   position: relative;

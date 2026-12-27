@@ -3,5 +3,6 @@
 // import from here, or from the modules named here, types only.
 
 export { GrowthDots } from './GrowthDots.tsx';
+export { InitialsField } from './InitialsField.tsx';
 export { PrintTemplate } from './PrintTemplate.tsx';
 export { TryBorder } from './TryBorder.tsx';

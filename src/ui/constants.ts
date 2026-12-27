@@ -612,6 +612,27 @@ export const PICTURE = {
 } as const;
 
 /**
+ * The initials on a saved picture: the field's name and the line under it. At most `letters` letters
+ * as a reader counts them, each of at most `points` code points with `marks` marks in a row, out of
+ * the first `read` units of what was typed. On the picture they follow the catalog line after
+ * `before`, in its type; where they would be wider than `wide`, or reach more than `tall` above or
+ * `deep` below the baseline (all in sizes of that type), they are set smaller, so no sign can push
+ * the label out of its place.
+ */
+export const INITIALS = {
+  label: 'Initials',
+  line: 'On saved pictures',
+  letters: 3,
+  points: 16,
+  marks: 4,
+  read: 200,
+  before: ' · ',
+  wide: 4.5,
+  tall: 1.3,
+  deep: 0.5,
+} as const;
+
+/**
  * The opening screen of a first visit: under the app's name, `line` says what the page is for. Both
  * fade over `fadeMs` at the first cut, with the labels round the paper (`GUIDES.label`).
  */

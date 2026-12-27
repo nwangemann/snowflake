@@ -39,7 +39,7 @@ A unit of work is about a millisecond on a laptop: 3 for a scissors or stamp cut
 
 - **IndexedDB, database `snowflake`, version 1.** The store `work` holds the paper on the table with its undone cuts (`current`), the highest number given to a snowflake (`highest`), and work that was put aside (`rescue`, `rescue-2`, `rescue-3`). The store `flakes` holds one record for each saved snowflake or folded paper: its document, name, number, date, picture and a few optional marks (`ShelfFlake` in `src/state/db.ts`).
 - **A picture is stored as bytes:** an image file's bytes in a plain `ArrayBuffer`, or null, with no type beside it. Browsers read the type from the bytes. A Blob in that field, from before the first release, is still read.
-- **localStorage:** a note of what is not saved yet, under a key that starts with `snowflake.unsaved.` ([ADR 0010](adr/0010-a-note-for-what-is-not-saved.md)), and a few choices such as sound.
+- **localStorage:** a note of what is not saved yet, under a key that starts with `snowflake.unsaved.` ([ADR 0010](adr/0010-a-note-for-what-is-not-saved.md)), and a few choices such as sound and the initials for saved pictures.
 
 The names of the database, its stores, keys and fields are frozen, and so is the name of the lock that lets one tab save. A new field is optional, so that a record without it still means what it did.
 

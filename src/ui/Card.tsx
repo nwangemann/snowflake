@@ -45,6 +45,7 @@ import {
   WallpaperIcon,
 } from './icons.tsx';
 import { fetchCardPart, useCardPart } from './lateCard.ts';
+import { keptInitials } from './initials.ts';
 import { attachMoreBelow } from './moreBelow.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PointsTile } from './PointsTile.tsx';
@@ -158,7 +159,8 @@ function Row({
  * is there; the paper being cut is never replaced by the dial. An order the cuts cannot make is
  * dimmed, and says so when pressed. Then Twin, a switch that shows or hides a second, ice-blue
  * copy of the flake behind it: the pictures include it while it shows, the drawing, the template,
- * the link and the shelf never do. Then three keepsakes, each a row (`Row`) with a glyph and a
+ * the link and the shelf never do. Then the initials for the pictures (`InitialsField`), which
+ * every picture of the visitor's own snowflakes carries. Then three keepsakes, each a row (`Row`) with a glyph and a
  * line: Save wallpaper (the picture as a phone wallpaper), Print template (the browser's print
  * dialog on the template, which stands in for the screen in print for as long as the card is
  * open) and Save drawing (the flake's outline as an SVG file).
@@ -284,7 +286,9 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     if (saving.current) return;
     saving.current = true;
     try {
-      const outcome = await savePicture(snapshot, size, title.name, title.label, twin);
+      // Someone else's snowflake is not signed with the visitor's initials.
+      const initials = shared ? '' : keptInitials();
+      const outcome = await savePicture(snapshot, size, title.name, title.label, twin, initials);
       if (outcome === 'failed') setMessage({ text: PICTURE.failed });
     } finally {
       saving.current = false;
@@ -526,6 +530,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
                   onPress={() => setTwin(!twin)}
                 />
                 <div className="card-keepsakes">
+                  {late && playing && <late.InitialsField />}
                   <Row
                     glyph={<WallpaperIcon />}
                     label={PICTURE.wallpaperLabel}

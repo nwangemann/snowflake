@@ -179,6 +179,15 @@ export const WallpaperIcon = () => (
   </Icon>
 );
 
+/** A letter on the line it is signed on. */
+export const InitialsIcon = () => (
+  <Icon>
+    <path d="M7 15.5L12 3.5l5 12" />
+    <path d="M8.7 11.5h6.6" />
+    <path d="M4 20.5h16" />
+  </Icon>
+);
+
 /** A printer with its sheet coming out. */
 export const PrinterIcon = () => (
   <Icon>

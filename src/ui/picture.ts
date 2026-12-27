@@ -1,6 +1,6 @@
 // Save picture: the open flake, drawn face-on by the stage, over a freshly painted window
 // backdrop at the picture's size, with the flake's label in the lower left (its name in the
-// display serif and its catalog line in small capitals, as on the card), and with its twin behind
+// display serif and its catalog line in small capitals, as on the card, and the visitor's initials after it), and with its twin behind
 // it when the twin is on show. The PNG goes to the share sheet as a file where the platform can
 // share files, else it is downloaded.
 
@@ -11,7 +11,8 @@ import { colors, nameType, print } from '../design/tokens.ts';
 import { DEFAULT_BACKDROP, paintBackdrop, type BackdropState } from '../scene/backdrop.ts';
 import { OPEN_SPIN, REVEAL_LOOK, SNAPSHOT } from '../scene/layout.ts';
 import type { StoredPicture } from '../state/db.ts';
-import { PICTURE } from './constants.ts';
+import { INITIALS, PICTURE } from './constants.ts';
+import { lettersOf } from './initials.ts';
 
 /** Which picture: the square one, or the phone wallpaper. */
 export type PictureSize = 'square' | 'wallpaper';
@@ -56,7 +57,7 @@ function trackedWidth(ctx: CanvasRenderingContext2D, text: string, tracking: num
 /** Draws `text` from `x` letter by letter, `tracking` pixels apart (canvas letter spacing is new). */
 function fillTracked(
   ctx: CanvasRenderingContext2D,
-  text: string,
+  text: Iterable<string>,
   x: number,
   y: number,
   tracking: number,
@@ -68,22 +69,49 @@ function fillTracked(
   }
 }
 
+/** Scripts whose letters stand alone from left to right, and so can be set apart. */
+const SET_APART = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{M}\p{N}.]+$/u;
+
+/**
+ * The initials as they are set in the catalog line's type: their pieces (one a letter, or the whole
+ * where letters join or run from the right), their size and their width.
+ */
+function setInitials(ctx: CanvasRenderingContext2D, initials: string, px: number) {
+  const { tracking } = PICTURE.label;
+  const pieces = SET_APART.test(initials) ? lettersOf(initials) : [initials];
+  ctx.font = `${px}px ${INTERFACE_FACE}`;
+  const sizes = pieces.map((piece) => ctx.measureText(piece));
+  const wide =
+    sizes.reduce((sum, { width }) => sum + width, 0) + px * tracking * (pieces.length - 1);
+  const tall = Math.max(...sizes.map((size) => size.actualBoundingBoxAscent));
+  const deep = Math.max(...sizes.map((size) => size.actualBoundingBoxDescent));
+  const shrink = Math.min(
+    1,
+    (INITIALS.wide * px) / Math.max(wide, 1),
+    (INITIALS.tall * px) / Math.max(tall, 1),
+    (INITIALS.deep * px) / Math.max(deep, 1),
+  );
+  return { pieces, px: px * shrink, width: wide * shrink };
+}
+
 /**
  * The label in the lower left of a picture: the name in the display serif, in the paper's white,
  * and the catalog line ("NO. 48,213": capitals, since a canvas has no small capitals everywhere)
- * in `inkSoft`, under the name or after it as `PICTURE.label` says for the size.
+ * in `inkSoft`, under the name or after it as `PICTURE.label` says for the size. The visitor's
+ * initials, if any, end the catalog line, as they were typed.
  */
 function drawLabel(
   ctx: CanvasRenderingContext2D,
   size: PictureSize,
   name: string,
   label: string,
+  initials: string,
 ): void {
   const { width, height } = PICTURE[size];
   const { nameWeight, tracking, leading, gap } = PICTURE.label;
   const { nameShare, catalogShare, under, lift } = PICTURE.label[size];
   const inset = Math.round(Math.min(width, height) * PICTURE.insetShare);
-  const catalog = label.toUpperCase();
+  const catalog = label.toUpperCase() + (initials && INITIALS.before);
   const fonts = (shrink: number) => {
     const namePx = height * nameShare * shrink;
     const catalogPx = height * catalogShare * shrink;
@@ -99,15 +127,19 @@ function drawLabel(
     ctx.font = type.name;
     const nameWidth = ctx.measureText(name).width;
     ctx.font = type.catalog;
-    const catalogWidth = trackedWidth(ctx, catalog, type.catalogPx * tracking);
+    const lineWidth = trackedWidth(ctx, catalog, type.catalogPx * tracking);
+    const signed = initials ? setInitials(ctx, initials, type.catalogPx) : null;
+    const signedAt = lineWidth + type.catalogPx * tracking;
+    const catalogWidth = signed ? signedAt + signed.width : lineWidth;
     const across = under
       ? Math.max(nameWidth, catalogWidth)
       : nameWidth + type.namePx * gap + catalogWidth;
-    return { type, nameWidth, across };
+    return { type, nameWidth, across, signed, signedAt };
   };
   const room = width - 2 * inset;
   const full = measure(1);
-  const { type, nameWidth } = full.across > room ? measure(room / full.across) : full;
+  const { type, nameWidth, signed, signedAt } =
+    full.across > room ? measure(room / full.across) : full;
   const base = height - inset - Math.round(height * lift);
   ctx.textBaseline = 'alphabetic';
   ctx.font = type.name;
@@ -115,19 +147,17 @@ function drawLabel(
   ctx.fillText(name, inset, under ? base - type.catalogPx * leading : base);
   ctx.font = type.catalog;
   ctx.fillStyle = colors.inkSoft;
-  fillTracked(
-    ctx,
-    catalog,
-    under ? inset : inset + nameWidth + type.namePx * gap,
-    base,
-    type.catalogPx * tracking,
-  );
+  const start = under ? inset : inset + nameWidth + type.namePx * gap;
+  fillTracked(ctx, catalog, start, base, type.catalogPx * tracking);
+  if (!signed) return;
+  ctx.font = `${signed.px}px ${INTERFACE_FACE}`;
+  fillTracked(ctx, signed.pieces, start + signedAt, base, signed.px * tracking);
 }
 
 /**
  * The picture as a canvas: the backdrop painted as on a screen whose shorter side is
  * SNAPSHOT.shortCss CSS pixels (so its grain and snow keep their size), the flake over it, and
- * its label (`drawLabel`). Null when the stage could not draw.
+ * its label (`drawLabel`) with the visitor's `initials`. Null when the stage could not draw.
  */
 export function composePicture(
   snapshot: Snapshot,
@@ -136,6 +166,7 @@ export function composePicture(
   label: string,
   time = 0,
   twin = false,
+  initials = '',
 ): HTMLCanvasElement | null {
   const { width, height } = PICTURE[size];
   const flake = snapshot(width, height, undefined, twin);
@@ -151,7 +182,7 @@ export function composePicture(
   paintBackdrop(ctx, width / scale, height / scale, WINDOW_BACKDROP, time);
   ctx.restore();
   ctx.drawImage(flake, 0, 0);
-  drawLabel(ctx, size, name, label);
+  drawLabel(ctx, size, name, label, initials);
   return canvas;
 }
 
@@ -214,8 +245,10 @@ export async function savePicture(
   name: string,
   label: string,
   twin = false,
+  initials = '',
 ): Promise<PictureOutcome> {
-  const canvas = composePicture(snapshot, size, name, label, performance.now() / 1000, twin);
+  const time = performance.now() / 1000;
+  const canvas = composePicture(snapshot, size, name, label, time, twin, initials);
   const blob = canvas ? await pngOf(canvas) : null;
   if (!blob) return 'failed';
   return deliverPicture(blob, flakeFileName(name, 'png'), name);

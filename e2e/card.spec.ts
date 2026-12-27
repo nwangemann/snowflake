@@ -471,4 +471,61 @@ test.describe('on a wide screen', () => {
     await act(page, 'keepCutting()');
     expect(errors).toEqual([]);
   });
+
+  test('initials typed on the card are kept, and end the label of a saved picture', async ({
+    page,
+  }) => {
+    const { errors, doc } = await openFlake(page);
+    const { name, label } = nameOf(doc);
+    // What a picture's label is set in, piece by piece.
+    await page.evaluate(`(() => {
+      window.__set = '';
+      const { fillText } = CanvasRenderingContext2D.prototype;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        window.__set += text;
+        return fillText.call(this, text, ...rest);
+      };
+    })()`);
+    const labelOf = async (press: string): Promise<string> => {
+      await page.evaluate(`window.__set = ''`);
+      const file = await fileFrom(page, () => button(card(page), press).click());
+      expect(file.suggestedFilename()).toBe(`${fileOf(doc)}.png`);
+      return page.evaluate<string>('window.__set');
+    };
+    const plain = name + label.toUpperCase();
+    expect(await labelOf('Save picture')).toBe(plain);
+
+    await playWithIt(page);
+    const field = card(page).getByRole('textbox', { name: 'Initials' });
+    await expect(field).toHaveValue('');
+    // Letters that are keys of the app elsewhere (sound, unfold) are only letters here.
+    const sound = await page.evaluate(`localStorage.getItem('snowflake.sound')`);
+    await field.click();
+    await page.keyboard.type('m uRst');
+    await expect(field).toHaveValue('muR');
+    expect(await read(page, 's.mode')).toBe('present');
+    expect(await page.evaluate(`localStorage.getItem('snowflake.sound')`)).toBe(sound);
+    await page.keyboard.press('Enter');
+    await expect(field).not.toBeFocused();
+    expect(await labelOf('Save picture')).toBe(`${plain} · muR`);
+    expect(await labelOf('Save wallpaper')).toBe(`${plain} · muR`);
+    // They are on the pictures alone.
+    await button(card(page), 'Share').click();
+    await expect(message(page)).toHaveText('Link copied');
+    expect(await copiedDoc(page)).toEqual(doc);
+
+    await field.fill('אבגד');
+    await expect(field).toHaveValue('אבג');
+    expect(await labelOf('Save picture')).toBe(`${plain} · אבג`);
+    // The group shut and opened again shows what is kept.
+    await card(page).locator('.card-more > summary').click();
+    await expect(field).toHaveCount(0);
+    await card(page).locator('.card-more > summary').click();
+    await expect(field).toHaveValue('אבג');
+
+    await field.fill('');
+    expect(await page.evaluate(`localStorage.getItem('snowflake.initials')`)).toBe(null);
+    expect(await labelOf('Save picture')).toBe(plain);
+    expect(errors).toEqual([]);
+  });
 });
