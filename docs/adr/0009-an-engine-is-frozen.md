@@ -69,7 +69,7 @@ A link's first byte for each cut has two bits for the tool, and all four codes a
 
 - Today a visitor gets nothing new and waits for nothing: there is one engine, and it does what it did.
 - With a second, engine 1 is at most 46 KB more to load, compressed, with its own copy of the library. As a late part it costs new visitors nothing, but opening an older snowflake or link waits for it, and fails without a connection. Names and pictures of saved snowflakes do not need it.
-- Two people with different versions of the page can meet. The older page refuses the newer link and leaves newer saved snowflakes out of its list until it is reloaded. It opens newer saved work as an empty sheet and does not say why. That work is copied aside when something is cut, three times at most; after that the older page leaves it in place and saves nothing of its own.
+- Two people with different versions of the page can meet. The older page refuses the newer link and leaves newer saved snowflakes out of its list until it is reloaded. It opens newer saved work as an empty sheet and says to reload the page. That work is copied aside when something is cut, three times at most; after that the older page leaves it in place and saves nothing of its own.
 - Engine 1's known faults stay in every snowflake made with it.
 
 ## Rejected

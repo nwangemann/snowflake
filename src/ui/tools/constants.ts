@@ -207,6 +207,8 @@ export const DECORATE = {
     harm: 'That would take too much from this sheet.',
     brush: 'Nothing to decorate there. Brush along an edge.',
     late: 'Decorate did not load. Try it again.',
+    /** From the second refusal on: the part's file may have gone with a release. */
+    lateAgain: 'Reload the page to get Decorate.',
   },
 } as const;
 

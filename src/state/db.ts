@@ -47,6 +47,7 @@
 // away only by an answer that came too fast to be a person's.
 
 import {
+  isNewerWork,
   validateCuts,
   validateDocument,
   type CutSource,
@@ -73,11 +74,12 @@ export interface WorkRecord {
 
 /**
  * Saved work that cannot be read: `record` when it passed its check and could not be replayed,
- * null when it failed the check.
+ * null when it failed the check. `newer` is set when it failed because a newer release made it.
  */
 export interface Unreadable {
   is: 'unreadable';
   record: WorkRecord | null;
+  newer?: true;
 }
 
 /**
@@ -198,7 +200,9 @@ export async function loadWork(): Promise<SavedWork> {
 function asSaved(value: unknown): SavedWork {
   if (value === undefined) return { is: 'none' };
   const record = toRecord(value);
-  return record ? { is: 'work', record } : { is: 'unreadable', record };
+  if (record) return { is: 'work', record };
+  const { doc, redo } = (value ?? {}) as { doc?: unknown; redo?: unknown };
+  return { is: 'unreadable', record, ...(isNewerWork(doc, redo) ? { newer: true } : {}) };
 }
 
 /** True when two answers of `loadWork` say the same. Neither may be `failed`. */

@@ -18,8 +18,8 @@ export interface LateDecorateDeps {
   make: (part: LatePart) => { decor: Decorate; pattern: Tool };
   /** The part is here and its tools are made. */
   arrived: (part: LatePart, decor: Decorate) => void;
-  /** The part could not be fetched and `waiting` was true. */
-  missed: () => void;
+  /** The part could not be fetched and `waiting` was true; `again` from the second such time on. */
+  missed: (again: boolean) => void;
   /** True while Decorate or the patterns are the tool in hand. */
   waiting: () => boolean;
 }
@@ -52,6 +52,7 @@ export function createLateDecorate(
   let made: ReturnType<LateDecorateDeps['make']> | null = null;
   let loading = false;
   let disposed = false;
+  let refusals = 0;
 
   const fetch = (): void => {
     if (loading || made || disposed) return;
@@ -65,7 +66,9 @@ export function createLateDecorate(
       },
       () => {
         loading = false;
-        if (!disposed && deps.waiting()) deps.missed();
+        if (disposed || !deps.waiting()) return;
+        refusals += 1;
+        deps.missed(refusals > 1);
       },
     );
   };

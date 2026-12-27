@@ -124,7 +124,7 @@ export type Origin = 'work' | 'shared' | 'shelf';
  * Why a flake did not open: a shared link malformed, too heavy to replay in time, or made by a
  * newer release (the app opened normally instead); or a shelf flake that could not be replayed.
  */
-export type LinkProblem = 'bad' | 'heavy' | 'newer' | 'shelf';
+export type LinkProblem = 'bad' | 'heavy' | 'newer' | 'shelf' | 'work';
 
 /**
  * What there is to say about saving: `paper`, that what the visitor made is not being kept anywhere;
@@ -1833,6 +1833,8 @@ export function connectAutosave(): () => void {
       // The lock came after the read had begun: another page may have saved in between.
       else if (lock.holds()) startLook();
     }
+    // The sheet is empty for a reason: the paper is there, and a page of today's release opens it.
+    if (found.is === 'unreadable' && found.newer) useStore.setState({ linkProblem: 'work' });
     if (found.is !== 'work') return null;
     if (note) {
       adopted = note;

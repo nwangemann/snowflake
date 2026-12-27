@@ -41,6 +41,7 @@ import {
   MENU_VARS,
   TILE_VARS,
   SPOKEN,
+  SURPRISE,
 } from './ui/constants.ts';
 import { attachInView } from './ui/input/inView.ts';
 import { attachPress } from './ui/input/press.ts';
@@ -320,10 +321,10 @@ export function App() {
         },
         arrived: (part, tool) => setDecorating({ part, tool }),
         waiting: () => decorates(store().tool),
-        missed: () => {
+        missed: (again) => {
           store().setTool(before);
           onMiss();
-          setNotice({ kind: 'hint', text: DECORATE.lines.late });
+          setNotice({ kind: 'hint', text: again ? DECORATE.lines.lateAgain : DECORATE.lines.late });
         },
       });
       const stopWanting = useStore.subscribe((state, prev) => {
@@ -371,6 +372,12 @@ export function App() {
             onMiss();
             setNotice({ kind: 'ready', history: store().history });
           } else onNothing();
+        },
+        refused: (again) => {
+          // The button shakes as for any tap that cuts nothing.
+          store().surpriseMissed(false);
+          onMiss();
+          setNotice({ kind: 'hint', text: again ? SURPRISE.lateAgain : SURPRISE.late });
         },
       });
       let input: InputHandle | null = null;

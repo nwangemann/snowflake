@@ -257,3 +257,16 @@ test('Surprise keeps away from cuts by hand, and a changed sheet is asked about 
   expect(frames.map(({ opacity }) => Number(opacity))).toContain(0.4);
   expect(errors).toEqual([]);
 });
+
+test('Surprise refused says so, and the second time says to load the page again', async ({
+  page,
+}) => {
+  await page.route(/\/surprise-[^/]*\.js/, (route) => route.abort());
+  await openApp(page);
+  const press = () => page.locator('.surprise').click();
+  await press();
+  await expect(page.getByText('Surprise did not load. Try it again.')).toHaveCount(1);
+  await press();
+  await expect(page.getByText('Reload the page to get Surprise.')).toHaveCount(1);
+  expect(await read(page, 's.history.doc.cuts.length')).toBe(0);
+});

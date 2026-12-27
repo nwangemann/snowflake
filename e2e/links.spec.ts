@@ -125,6 +125,9 @@ const decorated = LINK_FIXTURES.find(({ document }) => document.cuts[0]?.tool ==
 const BAD_LINKS: Record<string, string> = {
   'cut short': LINK_FIXTURES[0]!.deflated.slice(0, -6),
   'not a link': 'hello',
+};
+/** Sound as far as they can be read: a later release may have made them. */
+const NEWER_LINKS: Record<string, string> = {
   'an unknown tool': altered(decorated, HEADER, 3 | 16),
   'an unknown style': altered(decorated, HEADER + 1, 250),
 };
@@ -149,6 +152,13 @@ test('a link that cannot be read says so and leaves the paper alone', async ({ p
     await page.evaluate(`location.hash = 'f=${text}'`);
     await expectRefused(what);
     expect(await page.evaluate('window.__same'), what).toBe(true);
+  }
+  // One that uses what this page does not know stays, for the page to be loaded again.
+  for (const [what, text] of Object.entries(NEWER_LINKS)) {
+    await arriveAt(page, linked(text));
+    await expect(notice, what).toHaveText('This page is too old for that link. Reload it.');
+    expect(await hash(page), what).toBe(`#f=${text}`);
+    expect(await docOf(page), what).toEqual(own);
   }
   // The words go by themselves.
   await expect(notice).toHaveCount(0, { timeout: 7000 });

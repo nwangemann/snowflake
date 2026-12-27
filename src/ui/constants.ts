@@ -24,6 +24,8 @@ export const TOAST = {
   undoDeleteMs: 8000,
   /** The message for a flake that did not open shows this long. */
   linkMs: 5000,
+  /** The message that the saved paper needs a newer page, which asks for a reload, this long. */
+  workMs: 10_000,
   /** The message that the paper is open in another tab shows this long. */
   otherTabMs: 8000,
   /** What there is to say about saving shows this long: it asks for something to be done. */
@@ -55,12 +57,13 @@ export const REPLACED = {
   late: () => 'Your earlier paper was put away.',
 } as const;
 
-/** What the page says when a shared link or a shelf flake did not open. */
+/** What the page says when a shared link, a shelf flake or the saved paper (`work`) did not open. */
 export const LINK_PROBLEM: Readonly<Record<LinkProblem, string>> = {
   bad: "That link didn't open.",
   heavy: 'That snowflake was too detailed to open.',
   newer: 'This page is too old for that link. Reload it.',
   shelf: 'That snowflake could not be opened.',
+  work: 'This page is too old for your saved paper. Reload it.',
 };
 
 /** The card for a flake opened from a link: its line, and its primary action. */
@@ -306,6 +309,9 @@ export const SURPRISE = {
   key: 'r',
   ready: true,
   held: 'Nothing more to cut',
+  /** What the dock says when its late part could not be fetched for a tap: the first time, then after. */
+  late: 'Surprise did not load. Try it again.',
+  lateAgain: 'Reload the page to get Surprise.',
 } as const;
 
 /**

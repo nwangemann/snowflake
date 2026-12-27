@@ -27,7 +27,13 @@ import {
   type DecorSpec,
   type DecorStyle,
 } from './decor.ts';
-import { engineFor, isEngineVersion, NEW_SHEET_VERSION, type EngineVersion } from './engine.ts';
+import {
+  engineFor,
+  isEngineVersion,
+  isNewerVersion,
+  NEW_SHEET_VERSION,
+  type EngineVersion,
+} from './engine.ts';
 import type { Region } from './paper.ts';
 import { FORMAT_LIMITS } from './formatLimits.ts';
 import { MOTIFS, patternPlaces, type Patch, type PatternSpec } from './patterns.ts';
@@ -500,4 +506,34 @@ export function validateDocument(
   if (!ORDERS.includes(value.n as number)) return null;
   const cuts = validateCuts(value.cuts, limits);
   return cuts ? { version: value.version, n: value.n as SymmetryOrder, cuts } : null;
+}
+
+/** True for a name that is not in its list: the lists only grow, so a later release added it. */
+const isLater = (list: readonly string[], name: unknown): boolean =>
+  typeof name === 'string' && !list.includes(name);
+
+const TOOLS: readonly CutSource['tool'][] = ['scissors', 'stamp', 'pattern', 'decor'];
+
+function isNewerSource(v: unknown): boolean {
+  if (!isObject(v)) return false;
+  if (isLater(TOOLS, v.tool)) return true;
+  const { placement, spec } = v;
+  if (isObject(placement) && isLater(STAMP_IDS, placement.stamp)) return true;
+  if (!isObject(spec)) return false;
+  return (
+    isLater(MOTIFS, spec.motif) ||
+    isLater(DECOR_STYLES, spec.style) ||
+    isLater(DECOR_LATTICES, spec.lattice) ||
+    isLater(STAMP_IDS, spec.stamp)
+  );
+}
+
+/**
+ * True for a document that fails its check because a newer release made it: its version, or a tool,
+ * stamp, motif, style or lattice of one of its cuts or of the undone ones, is not known here.
+ */
+export function isNewerWork(doc: unknown, undone: unknown): boolean {
+  if (!isObject(doc)) return false;
+  if (isNewerVersion(doc.version)) return true;
+  return [doc.cuts, undone].some((cuts) => Array.isArray(cuts) && cuts.some(isNewerSource));
 }

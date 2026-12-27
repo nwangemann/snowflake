@@ -245,6 +245,34 @@ describe('a page from before the release that made what is stored', () => {
     expect(rescued()[0]).toEqual(newer);
   });
 
+  it.each([
+    ['its version', newer],
+    ['a tool', { doc: { ...mine.doc, cuts: [{ tool: 'fold', keep: 0 }] }, redo: [] }],
+    [
+      'an undone stamp',
+      { doc: mine.doc, redo: [{ tool: 'stamp', placement: { stamp: 'comet' }, keep: 0 }] },
+    ],
+    [
+      'a decoration',
+      {
+        doc: { ...mine.doc, cuts: [{ tool: 'decor', spec: { style: 'aurora' }, keep: 0 }] },
+        redo: [],
+      },
+    ],
+  ])('says so of the saved paper when it does not know %s', async (_what, record) => {
+    db.stores.work.set('current', record);
+    await openPage();
+    expect(s()).toMatchObject({ linkProblem: 'work', mode: 'cutting', origin: 'work' });
+    expect(s().history.doc.cuts).toEqual([]);
+    expect(stored('current')).toEqual(record);
+  });
+
+  it('says nothing of a saved paper that is only damaged', async () => {
+    db.stores.work.set('current', { doc: { ...mine.doc, n: 7 }, redo: [] });
+    await openPage();
+    expect(s().linkProblem).toBeNull();
+  });
+
   it('says so of a link, and leaves it in the address for the page to be loaded again', async () => {
     const replaceState = vi.fn();
     const location = { hash: linkOf(2), pathname: '/', search: '' };

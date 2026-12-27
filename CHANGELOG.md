@@ -6,6 +6,8 @@
 - Behind a first visitor's folded paper, faint lines show the whole sheet it is folded from.
 - The first stroke of a first visit cuts even when it stops inside the paper: it is carried on to the edge.
 - The page's title and a pasted link say what Snowflake is for, and the link's picture carries the name and the same line beside the snowflake.
+- A page left open since before an update says so when it meets something newer: a link that uses a tool, stamp or style it does not know asks for a reload and is not called broken, and so does your saved paper, which used to open as an empty sheet without a word.
+- When Decorate or Surprise cannot be loaded twice in a row, the page says to reload it. Surprise says so the first time too.
 
 ## 1.0.0
 

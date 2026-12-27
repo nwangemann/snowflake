@@ -22,7 +22,7 @@
 // may carry fields of its own after the depth. The two tool bits are full: a
 // fifth tool takes bit 4 as the third bit of its number (4 to 7). A reader that
 // meets a code or an index it does not know, or an unused bit that is set,
-// refuses the whole link.
+// refuses the whole link, as one of a newer release.
 //
 // The version is the engine's that makes the paper (`engine.ts`, ADR 0009), and
 // is always the first byte, so any reader can tell a link from a newer release
@@ -141,13 +141,24 @@ function writePatches(w: Writer, patches: readonly Patch[]): void {
   }
 }
 
-type LoosePatch = { shape: Patch['shape'] | undefined; x: number; y: number; size: number };
+/** Thrown at a code this release has no meaning for: the bytes are a later one's. */
+class NewerCode extends Error {}
 
-/** `count` patches; an unknown shape is left undefined for the validator to refuse. */
-function readPatches(r: Reader, count: number): LoosePatch[] {
-  const patches: LoosePatch[] = [];
+/**
+ * The entry of a list for the next byte. The lists only grow, and only at their end, so a code past
+ * the end is one a later release added.
+ */
+function entry<T>(r: Reader, list: readonly T[]): T {
+  const found = list[r.byte()];
+  if (found === undefined) throw new NewerCode();
+  return found;
+}
+
+/** `count` patches. */
+function readPatches(r: Reader, count: number): Patch[] {
+  const patches: Patch[] = [];
   for (let i = 0; i < count; i++) {
-    const shape = CODEC.shapes[r.byte()];
+    const shape = entry(r, CODEC.shapes);
     const px = r.zigzag();
     const py = r.zigzag();
     const size = r.zigzag();
@@ -229,8 +240,9 @@ export function encodeBytes(doc: FlakeDocument): Uint8Array | null {
 
 function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
   const header = r.byte();
-  if (header & ~(3 | CODEC.keepBit | CODEC.closedBit)) return null;
   const tool = tools[header & 3];
+  // A bit this release never sets, or a kind past the end of its list.
+  if (header & ~(3 | CODEC.keepBit | CODEC.closedBit) || tool === undefined) throw new NewerCode();
   const keep = header & CODEC.keepBit ? 1 : 0;
   const closed = (header & CODEC.closedBit) !== 0;
   if (tool !== 'scissors' && closed) return null;
@@ -249,7 +261,7 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
       return { tool, closed, points, keep };
     }
     case 'stamp': {
-      const stamp = STAMP_IDS[r.byte()];
+      const stamp = entry(r, STAMP_IDS);
       const x = r.zigzag();
       const y = r.zigzag();
       const size = r.zigzag();
@@ -270,7 +282,7 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
       };
     }
     case 'pattern': {
-      const motif = MOTIFS[r.byte()];
+      const motif = entry(r, MOTIFS);
       const density = r.varint();
       const angle = r.varint();
       if (density > QUANT.ratio || angle >= QUANT.turn) return null;
@@ -286,22 +298,19 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
     case 'decor': {
       // A style, place or lattice past the end of its list is one a later version added: the
       // link is refused here, before the fields that follow are read as something they are not.
-      const style = DECOR_STYLES[r.byte()];
-      const where = DECOR_PLACES[r.byte()];
-      if (style === undefined || where === undefined) return null;
+      const style = entry(r, DECOR_STYLES);
+      const where = entry(r, DECOR_PLACES);
       const amount = r.varint();
       const depth = r.varint();
       if (amount > QUANT.ratio) return null;
       let lattice: (typeof DECOR_LATTICES)[number] | undefined;
       if (takesLattice(style)) {
-        lattice = DECOR_LATTICES[r.byte()];
-        if (lattice === undefined) return null;
+        lattice = entry(r, DECOR_LATTICES);
       }
       // A stamp past the end of the list is one a later version added: refused, as above.
       let unit: (typeof STAMP_IDS)[number] | undefined;
       if (takesStamp(style)) {
-        unit = STAMP_IDS[r.byte()];
-        if (unit === undefined) return null;
+        unit = entry(r, STAMP_IDS);
       }
       const count = r.varint();
       if (count > FORMAT_LIMITS.decorPatches[1]) return null;
@@ -328,7 +337,8 @@ function readSource(r: Reader, tools: readonly CutSource['tool'][]): unknown {
 /**
  * What reading a link came to: its document, or why there is none. `bad` is a link that is
  * malformed or past a limit on its size; `newer` is one of a version this release has no engine
- * for yet, whatever follows its first byte; `heavy` is a well-formed one that holds more
+ * for yet, whatever follows its first byte, or one that uses a tool, stamp, motif, style or other
+ * code past the end of this release's lists; `heavy` is a well-formed one that holds more
  * decorations or more work than a link may (`SHARE_LIMITS.decorations`, `.work`).
  */
 export type Decoded =
@@ -363,8 +373,8 @@ function readBytes(bytes: Uint8Array, tools: readonly CutSource['tool'][]): Deco
     return validateDocument({ version, n, cuts }, SIZE_LIMITS)
       ? { doc: null, refused: 'heavy' }
       : BAD;
-  } catch {
-    return BAD;
+  } catch (error) {
+    return error instanceof NewerCode ? NEWER : BAD;
   }
 }
 

@@ -1035,6 +1035,26 @@ describe('codec', () => {
         expect(await decode(raw([1, 6, 1, 3, 3, 3, 64, 0, index, 0]))).toBeNull();
       }
       expect(await decode(raw([1, 6, 1, 3, 3, 3, 64, 0, 1, 0]))).not.toBeNull();
+      // It says of all of them that a newer release made them, and of a wrong number that it is bad.
+      const past: Record<string, number[]> = {
+        'a header bit': [3 | 16, ...beadsBody],
+        stamp: [1, STAMP_IDS.length],
+        motif: [2, 250],
+        'patch shape': [2, 0, 0, 0, 1, 2],
+        style: [3, DECOR_STYLES.length, ...beadsBody.slice(1)],
+        place: [3, 0, 250, ...beadsBody.slice(2)],
+        lattice: [3, 3, 3, 64, 0, 250, 0],
+        'stamp of a row': [3, DECOR_STYLES.findIndex(takesStamp), 0, 2, 0, 250],
+      };
+      for (const [what, cut] of Object.entries(past))
+        expect(await decodeLink(raw([1, 6, 1, ...cut])), what).toEqual({
+          doc: null,
+          refused: 'newer',
+        });
+      expect(await decodeLink(raw([1, 6, 1, 2, 0, 0, 255, 255, 3]))).toEqual({
+        doc: null,
+        refused: 'bad',
+      });
       const beads = decor('beads');
       const unknown = { ...beads, spec: { ...beads.spec, style: 'style-17' } };
       expect(validateDocument(one(unknown as unknown as CutSource))).toBeNull();

@@ -507,6 +507,15 @@ test('Decorate refused is said once, and the next press works', async ({ page })
   expect(await read(page, 's.tool')).toBe('decor');
 });
 
+test('Decorate refused twice says to load the page again', async ({ page }) => {
+  await refusePart(page);
+  await openApp(page);
+  await decorate(page).click();
+  await expect(page.getByText(DID_NOT_LOAD)).toHaveCount(1);
+  await decorate(page).click();
+  await expect(page.getByText('Reload the page to get Decorate.')).toHaveCount(1);
+});
+
 test('Decorate refused while nobody waits for it says nothing, and the first press works', async ({
   page,
 }) => {

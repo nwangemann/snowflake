@@ -29,7 +29,7 @@ A document from outside goes through `validateDocument`, which checks every fiel
 
 A link is the page's address, `#f=` and a text. The text is a letter and then base64url: `z` when the bytes are deflated, `r` when they are plain. The bytes are the version, the number of points and the number of cuts, then each cut: a header byte (two bits for the kind, one for `keep`, one for a closed loop, four unused and always 0) and its fields. The header of `src/core/codec.ts` gives every field in order.
 
-The version is always the first byte, so any release can tell a link from a newer one from a damaged one.
+The version is always the first byte, so any release can tell a link from a newer one from a damaged one. A link of a known version that sets an unused header bit, or uses a kind, stamp, motif, style, place, lattice or patch shape past the end of the reader's lists, is taken for a newer one too.
 
 A link holds at most 400 cuts, 4000 points in a stroke, 64 patches in a pattern, 24 decorations and 4000 units of work, counted before anything is replayed (`SHARE_LIMITS`, `WORK`). Saved snowflakes have no such limits.
 
@@ -79,7 +79,7 @@ The engine is the code, its numbers and the exact version of `clipper2-ts`. `eng
 
 - **An engine never changes what it makes.** A fix that would move one point of one paper is a new version beside it, not an edit.
 - **A document keeps its version for good,** also when it is cut further. New sheets start with the newest.
-- **An unknown version is refused, never guessed at.** A link from a newer release asks for a reload and stays in the address; saved work from one is left alone or copied aside.
+- **An unknown version is refused, never guessed at.** A link from a newer release asks for a reload and stays in the address; for saved work the page says the same, and the work is left alone or copied aside.
 - Anything that makes the engine faster and leaves the input of every library call as it was is free to change.
 
 ## What holds it in place

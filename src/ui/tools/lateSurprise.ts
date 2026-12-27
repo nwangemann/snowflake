@@ -13,10 +13,15 @@ import type { SurpriseControl, SurpriseDeps } from './surprise.ts';
 /** The inputs that end the arrival cue, heard while capturing on the window. */
 export const CUE_ENDS = ['pointerdown', 'keydown', 'wheel'] as const;
 
+export interface LateSurpriseDeps extends SurpriseDeps {
+  /** The chunk could not be fetched for a tap that waited; `again` from the second such time on. */
+  refused: (again: boolean) => void;
+}
+
 type Load = () => Promise<Pick<typeof import('./surprise.ts'), 'createSurprise'>>;
 
 export function createLateSurprise(
-  deps: SurpriseDeps,
+  deps: LateSurpriseDeps,
   load: Load = () => import('./surprise.ts'),
 ): SurpriseControl {
   const since = performance.now();
@@ -25,6 +30,7 @@ export function createLateSurprise(
   let wanted = false;
   let touched = false;
   let disposed = false;
+  let refusals = 0;
 
   const onInput = (): void => {
     touched = true;
@@ -48,11 +54,12 @@ export function createLateSurprise(
         wanted = false;
       },
       () => {
-        // The chunk did not arrive: the tap that waited is a miss, and the next one asks again.
+        // The chunk did not arrive: the tap that waited cut nothing, and the next one asks again.
         loading = false;
         if (disposed || !wanted) return;
         wanted = false;
-        deps.miss(false);
+        refusals += 1;
+        deps.refused(refusals > 1);
       },
     );
   };
