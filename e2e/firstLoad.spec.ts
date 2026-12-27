@@ -10,7 +10,13 @@ const FIRST_LOAD_MOST = 350_000;
  * The parts that load late, by the name of their chunk, and the least each weighs in bytes gzipped.
  * A chunk far below what it was has lost its modules to the first load.
  */
-const LATE = { surprise: 10_000, decoratePart: 6_000, cardPart: 1_500, loupe: 800 } as const;
+const LATE = {
+  surprise: 10_000,
+  decoratePart: 6_000,
+  cardPart: 1_500,
+  copyPart: 2_000,
+  loupe: 800,
+} as const;
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 

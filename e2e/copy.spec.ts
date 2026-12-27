@@ -105,6 +105,7 @@ test('a copy of everything saved is opened on an empty device @every-engine', as
   await openCopy(other, text);
   await expect(news(other)).toHaveText(`${COUNT} came in, ${NEWER}`);
   await expect(other.locator('.shelf-recent')).toHaveCount(4);
+  await expect(button(other, 'Save a copy')).toHaveCount(0);
   await button(other, 'See all').click();
   await expect(other.locator('.shelf-flake')).toHaveCount(COUNT);
   const there = await readDevice(other);
@@ -131,6 +132,29 @@ test('a copy of everything saved is opened on an empty device @every-engine', as
 });
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+test('a paper that was put aside comes back by a copy with nothing else saved @every-engine', async ({
+  page,
+}) => {
+  const paper = DEVICE.work.current;
+  await openEmptyPage(page);
+  // What Open a new sheet leaves when the very first paper made the page fail.
+  const work = { rescue: paper } as unknown as Device['work'];
+  await fillDevice(page, { ...DEVICE, work, flakes: [] });
+  const errors = await openApp(page);
+  await button(page, 'Menu').click();
+  await expect(button(page, 'See all')).toHaveCount(0);
+  const { text } = await saveCopy(page);
+  await openCopy(page, text);
+  await expect(news(page)).toHaveText('1 came in.');
+  await expect(button(page, 'Save a copy')).toBeVisible();
+  const [folded, ...others] = (await readDevice(page)).flakes;
+  expect(others).toEqual([]);
+  expect(folded).toMatchObject({ folded: true, doc: paper.doc, redo: paper.redo });
+  await page.locator('.shelf-recent').click();
+  await expect.poll(() => cutsOf(page)).toEqual(paper.doc.cuts);
+  expect(errors).toEqual([]);
+});
 
 test('a wrong file is said to be one, and changes nothing @every-engine', async ({ page }) => {
   const errors = await comeBack(page);

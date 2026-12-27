@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { makeCopyAway, openCopyAway } from '../state/copyAway.ts';
+import { readHeld } from '../state/db.ts';
+import { useStore } from '../state/store.ts';
 import { COPY, copyFileName, handedOn, notMade, opened, type CopyLine } from './copyNews.ts';
 import { deliverFile, downloadFile } from './picture.ts';
 
@@ -16,21 +18,38 @@ async function save(): Promise<string> {
 }
 
 /**
- * Save a copy, where there is something saved (`canSave`), and Open a copy, with one line under them,
+ * Save a copy, in the view of `all` that is saved, and Open a copy, with one line under them,
  * read out as it changes. The line is the menu's own (`line`, `say`), so what came of a large copy is
- * still there when the menu was closed meanwhile.
+ * still there when the menu was closed meanwhile. With nothing `saved`, Save a copy shows only when a
+ * paper was put aside: a copy is the way to get that back.
  */
 export function CopyTools({
-  canSave,
+  saved,
+  all,
   line,
   say,
 }: {
-  canSave: boolean;
+  saved: boolean;
+  all: boolean;
   line: CopyLine | null;
   say: (line: CopyLine) => void;
 }) {
   const chooser = useRef<HTMLInputElement>(null);
   const news = useRef<HTMLParagraphElement>(null);
+  const [aside, setAside] = useState(false);
+  const menuOpen = useStore((s) => s.menuOpen);
+  // Each time the menu opens. It stays as it was once something is saved, so that a copy that comes in
+  // moves no button; and with nothing saved there is next to nothing to read.
+  useEffect(() => {
+    if (!menuOpen || saved) return;
+    let live = true;
+    void readHeld().then((held) => {
+      if (live) setAside(held !== null && held.aside.length > 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [menuOpen, saved]);
   const busy = line?.busy ?? false;
   const text = line?.text;
   // On a phone on its side the line is below the end of the panel.
@@ -44,7 +63,7 @@ export function CopyTools({
   return (
     <div className="copy-tools">
       <div className="copy-buttons">
-        {canSave && (
+        {((saved && all) || aside) && (
           <button
             type="button"
             className="control copy-button"

@@ -193,7 +193,8 @@ export function Menu({
   };
   const copyTools = copy && (
     <copy.CopyTools
-      canSave={saved && view === 'shelf'}
+      saved={saved}
+      all={view === 'shelf'}
       line={copyLine}
       say={(line) => setCopyLine({ ...line, unseen: !dialog.current?.open })}
     />

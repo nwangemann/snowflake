@@ -61,7 +61,7 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 - **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. To keep them all, press Menu, See all and Save a copy now and then, and put the file somewhere safe: Open a copy brings everything in it back, on this device or a new one. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
 - A snowflake somebody sent you is not added to your saved ones. It stays through a reload, for as long as its link is in the address, so keep the link.
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
-- If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device. To get it back, save a copy and open it: the paper comes in among your saved snowflakes, folded.
+- If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device. To get it back, press Save a copy in the menu (under See all, once you have saved snowflakes), then Open a copy, and choose that file: the paper comes in among your saved snowflakes, folded.
 - In Safari on a Mac, `Tab` passes over buttons unless you have changed that in Safari's settings. `Option+Tab` reaches them.
 - It needs a current browser with WebGL 2. On phones it has been tried in Safari on an iPhone, but not yet on an Android phone.
 
