@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - A first visit says what the page is: its name and one sentence stand beside the folded paper until the first cut.
 - Behind a first visitor's folded paper, faint lines show the whole sheet it is folded from.
