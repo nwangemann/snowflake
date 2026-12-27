@@ -22,6 +22,23 @@ import {
 } from './copyFile.ts';
 import { toFlake, toRecord, type ShelfFlake } from './db.ts';
 
+/** A cut that starts here stands for a document so large that working out its id throws. */
+const NO_ID_AT = 7.5;
+
+vi.mock('../core/naming.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../core/naming.ts')>();
+  return {
+    ...actual,
+    documentId: (document: FlakeDocument) => {
+      const large = document.cuts.some(
+        (cut) => cut.tool === 'scissors' && cut.points[0]?.[0] === NO_ID_AT,
+      );
+      if (large) throw new RangeError('Invalid array length');
+      return actual.documentId(document);
+    },
+  };
+});
+
 const SAVED_AT = 1_800_000_000_000;
 
 const snip = (x: number): CutSource => ({
@@ -345,6 +362,28 @@ describe('reading a file', () => {
     expect(copy).toMatchObject({ table: null, unread: bad.length + 1, newer: 1 });
   });
 
+  it('counts a record that no id can be worked out for, and keeps the others', () => {
+    const large = doc(snip(NO_ID_AT));
+    const paper = doc(snip(0.2));
+    const copy = opened(
+      file({
+        flakes: [{ ...good, doc: large }, good],
+        table: { doc: large, redo: [] },
+        aside: [
+          { doc: large, redo: [] },
+          { doc: paper, redo: doc(snip(0.3)).cuts },
+          // The same paper, whose next undone cut would have to be made again.
+          { doc: paper, redo: large.cuts },
+        ],
+      }),
+    );
+    expect(copy.flakes.map(({ doc: made, redo }) => ({ made, redo }))).toEqual([
+      { made: good.doc, redo: undefined },
+      { made: paper, redo: doc(snip(0.3)).cuts },
+    ]);
+    expect(copy).toMatchObject({ table: null, unread: 4, newer: 0, partial: [] });
+  });
+
   it('refuses lengths and angles without end, also among undone cuts', () => {
     const turned = {
       tool: 'stamp',
@@ -436,5 +475,15 @@ describe('reading a file', () => {
     const part = { arrayBuffer: () => Promise.reject(new Error('gone')) };
     const gone = { size: 1, slice: () => part } as unknown as Blob;
     expect(await readCopyFile(gone)).toEqual({ is: 'failed' });
+  });
+
+  it('tells a file that has gone, whose size is 0, from an empty one', async () => {
+    const gone = {
+      size: 0,
+      slice: () => new Blob([]),
+      arrayBuffer: () => Promise.reject(new Error('NotFoundError')),
+    } as unknown as Blob;
+    expect(await readCopyFile(gone)).toEqual({ is: 'failed' });
+    expect(await readCopyFile(new Blob([]))).toEqual({ is: 'broken' });
   });
 });

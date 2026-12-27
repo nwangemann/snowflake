@@ -345,55 +345,64 @@ export function readCopy(text: string): CopyRead {
     const { doc, redo } = isObject(value) ? value : {};
     if (isNewerWork(doc, redo)) copy.newer += 1;
   };
-  /** A document that is in the file twice comes in once, unfolded if it is so in either place. */
+  /**
+   * A document that is in the file twice comes in once, unfolded if it is so in either place. Where
+   * anything throws on the way, `known` is as it was.
+   */
   const add = (flake: ShelfFlake, whole = true): void => {
+    const changed: { flake: ShelfFlake; whole: boolean }[] = [];
     let next: { flake: ShelfFlake; whole: boolean } | null = { flake, whole };
     while (next) {
       const there = known.get(next.flake.id);
       if (!there) {
-        known.set(next.flake.id, next);
-        return;
+        changed.push(next);
+        break;
       }
       const { stays, rest } = joined(there.flake, next.flake);
       // Which of the two the missing cuts were of no longer shows, so both are said to lack some.
       const both: boolean = there.whole && next.whole;
-      known.set(stays.id, { flake: stays, whole: both });
+      changed.push({ flake: stays, whole: both });
+      // It has a cut more, so it meets none of those in `changed`.
       next = rest && { flake: rest, whole: both };
     }
+    for (const record of changed) known.set(record.flake.id, record);
   };
-  const take: Record<Place, (value: unknown) => void> = {
+  /** Takes in one value; false when it could not be read, or not whole. Any of them may throw. */
+  const taking: Record<Place, (value: unknown) => boolean> = {
     flakes: (value) => {
-      const read = safely(() => readFields(value));
-      if (!read) {
-        pass(value);
-        return;
-      }
-      if (!read.whole) pass(value);
+      const read = readFields(value);
+      if (!read) return false;
       const { createdAt } = value as Loose;
       add(named(read.fields, isTime(createdAt) ? createdAt : savedAt), read.whole);
+      return read.whole;
     },
     table: (value) => {
-      const work = safely(() => readWork(value));
-      if (work) copy.table = work;
-      else pass(value);
+      const work = readWork(value);
+      if (!work) return false;
+      // Whoever stores it needs its id, so one that can have none is not handed on.
+      documentId(work.doc);
+      copy.table = work;
+      return true;
     },
     aside: (value) => {
-      const work = safely(() => readWork(value));
-      if (!work) {
-        pass(value);
-        return;
-      }
+      const work = readWork(value);
+      if (!work) return false;
       const folded = asFolded(work, savedAt);
       if (folded) add(folded);
+      return true;
     },
   };
-  for (const value of flakes) take.flakes(value);
-  if (file.table !== undefined) take.table(file.table);
-  for (const value of aside) take.aside(value);
+  /** All that is done for one record is done in here, so a bad one is counted and costs no other. */
+  const take = (from: Place, value: unknown): void => {
+    if (!safely(() => taking[from](value))) pass(value);
+  };
+  for (const value of flakes) take('flakes', value);
+  if (file.table !== undefined) take('table', file.table);
+  for (const value of aside) take('aside', value);
   // What the page that wrote the copy could not read, this one may.
   for (const entry of unread) {
     const { from, value } = isObject(entry) ? entry : {};
-    if (from === 'flakes' || from === 'aside' || from === 'table') take[from](value);
+    if (from === 'flakes' || from === 'aside' || from === 'table') take(from, value);
     else pass(value);
   }
   for (const { flake, whole } of known.values()) {
@@ -405,10 +414,12 @@ export function readCopy(text: string): CopyRead {
 
 /**
  * The text of a file, read in parts: WebKit refuses to read a large one that it holds in memory in
- * one go. Throws when the browser cannot read it.
+ * one go. Throws when the browser cannot read it. A file that has gone since it was chosen has the
+ * size 0, and only reading it as a whole tells it from an empty one.
  */
 async function textOf(file: Blob): Promise<string> {
   const decoder = new TextDecoder();
+  if (file.size === 0) return decoder.decode(await file.arrayBuffer());
   let text = '';
   for (let at = 0; at < file.size; at += PART_BYTES) {
     const part = await file.slice(at, at + PART_BYTES).arrayBuffer();
