@@ -69,6 +69,8 @@ A record of `flakes` has its document (`doc`) and, where the saved one has them,
 - **`unread` is tried again** by the page that opens the file, since a later release may know what an earlier one did not. What still cannot be read is counted and goes no further. Its picture is left out, and what JSON has no form for is lost.
 - **A file is refused whole** when it is damaged or no copy, when its `version` is a later one (the reader says so, and does not call it broken), or when it is past `COPY_LIMITS`: 200 MB or 50,000 records. No file is written past them either. An ordinary snowflake takes 0.3 to 2 kB. A file that the browser could not give is told apart from a damaged one, since it may be a good copy.
 
+What becomes of it on a device that has snowflakes of its own is in [ADR 0014](adr/0014-a-copy-is-merged-and-replaces-nothing.md).
+
 A new field is optional, and a page that does not know it passes over it. `version` goes up only when an older page would read the file wrongly. `COPY_LIMITS` can be raised, never lowered.
 
 ## Lists that only grow

@@ -29,9 +29,9 @@ Some of what is saved cannot be reached in the app. Work that could not be read 
 
 - A copy of ordinary snowflakes is small: about 1 kB for each. Reading takes about half a millisecond for each in Chromium, however small it is, mostly for its name: 10,000 of them hold the page for some 4.5 seconds.
 - Somebody who opens a copy sees squares without pictures until these are drawn again.
-- Work that was put aside because it made the page fail comes back as a folded paper, never to the table. Drawing its picture or taking it up may fail again.
+- Work that was put aside because it made the page fail comes back as a folded paper, never to the table. Its picture is drawn in a worker, which can fail without the page; taking it up may fail again.
 - Work put aside can come back with one cut more made than it had, and that cut undoes.
-- An incomplete paper that is stored stays incomplete, unless its missing undone cuts are filled in when a later release opens the same file.
+- An incomplete paper that is stored stays incomplete, but when a later release opens the same file, its missing undone cuts come in as a paper of their own (ADR 0014).
 - A document in a copy can take long to replay, since no weight is refused. A copy is a file somebody chose to open, not a link they were sent, and refusing by weight would refuse people's own work.
 - Every later release reads version 1 of the file, and the limits can only be raised.
 - Settings are not in the copy. They are few, and belong to the device.

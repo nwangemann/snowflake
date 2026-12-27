@@ -1,13 +1,14 @@
 // The shelf's rules, as pure functions: which entry a newly unfolded flake takes the place of,
 // what a flake kept from the shelf displaces, which number a flake has and keeps, and when a
-// paper that was never unfolded is put away among them and taken back. The records themselves
-// are in `db.ts`.
+// paper that was never unfolded is put away among them and taken back, and what comes in from a copy
+// of everything saved on this device or another (`merging`). The records themselves are in `db.ts`.
 
-import type { FlakeDocument } from '../core/document.ts';
+import type { CutSource, FlakeDocument } from '../core/document.ts';
 import type { History } from '../core/history.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import { userCuts } from '../core/shapes.ts';
-import type { ShelfFlake } from './db.ts';
+import type { OpenedCopy } from './copyFile.ts';
+import type { ShelfFlake, WorkRecord } from './db.ts';
 
 /** True when `later` is `earlier` with more cuts made on it. */
 function extendsDocument(later: FlakeDocument, earlier: FlakeDocument): boolean {
@@ -165,3 +166,235 @@ export function saving(
 /** True when two documents are the same flake. */
 export const sameFlake = (a: FlakeDocument, b: FlakeDocument): boolean =>
   documentId(a) === documentId(b);
+
+/** The paper with the cut undone last made again; null when there is none. */
+function madeAgain({ doc, redo }: WorkRecord): WorkRecord | null {
+  const next = redo.at(-1);
+  return next ? { doc: { ...doc, cuts: [...doc.cuts, next] }, redo: redo.slice(0, -1) } : null;
+}
+
+/**
+ * Work as a folded paper of the shelf, dated `at`. The shelf has no place for a sheet without a cut
+ * of one's own: an empty sheet on the table would take its record away. So where every cut was
+ * undone, the first is made again. Null when there never was one: nothing was made there.
+ */
+export function asFolded(work: WorkRecord, at: number): ShelfFlake | null {
+  let paper: WorkRecord | null = work;
+  while (paper && userCuts(paper.doc) === 0) paper = madeAgain(paper);
+  return paper && putAway(paper, [], at);
+}
+
+/** True when `later` ends as `redo` does: whatever can be redone from `redo` can be from it. */
+const endsWith = (later: readonly CutSource[], redo: readonly CutSource[]): boolean =>
+  later.length >= redo.length &&
+  (redo.length === 0 || JSON.stringify(later.slice(-redo.length)) === JSON.stringify(redo));
+
+/**
+ * Two records of one document as records with ids of their own, so that no undone cut of either is
+ * lost. `keeping` says which of them stays; it takes the other's undone cuts where its own are the
+ * end of them. Where the two went different ways, `rest` is the other as a folded paper, with the
+ * next of its undone cuts made again.
+ */
+export function joined(
+  known: ShelfFlake,
+  flake: ShelfFlake,
+): { stays: ShelfFlake; rest: ShelfFlake | null } {
+  const stays = keeping(known, flake).put ?? known;
+  const other = stays === flake ? known : flake;
+  const mine = stays.redo ?? [];
+  const others = other.redo ?? [];
+  if (endsWith(mine, others)) return { stays, rest: null };
+  if (endsWith(others, mine)) return { stays: { ...stays, redo: others }, rest: null };
+  const further = madeAgain({ doc: other.doc, redo: others });
+  return { stays, rest: further && asFolded(further, other.createdAt) };
+}
+
+/**
+ * What must be saved besides `known` so that nothing that can be redone from `other`, a record of the
+ * same document, is lost: null when `known` has it all, else `other` as a folded paper with the next
+ * of its undone cuts made again. Unlike in `joined`, `known` stays as it is.
+ */
+export function beside(
+  known: Pick<ShelfFlake, 'redo'>,
+  other: Pick<ShelfFlake, 'doc' | 'redo' | 'createdAt'>,
+): ShelfFlake | null {
+  const redo = other.redo ?? [];
+  if (endsWith(known.redo ?? [], redo)) return null;
+  const further = madeAgain({ doc: other.doc, redo });
+  return further && asFolded(further, other.createdAt);
+}
+
+/** What is saved on this device, as far as merging a copy into it asks. */
+export interface Here {
+  /** The record under an id: null when there is one that cannot be read, undefined when none is. */
+  find: (id: string) => ShelfFlake | null | undefined;
+  /** The numbers that snowflakes here have, each with the id of its snowflake. */
+  numbers: ReadonlyMap<number, string>;
+  /** The highest number given here so far. */
+  highest: number;
+  /** The paper on the table; null when there is none, or it cannot be read. */
+  table: WorkRecord | null;
+}
+
+/** What merging a copy writes, and what became of each of its papers. */
+export interface Merging {
+  /** Records under ids that nothing here has. */
+  add: ShelfFlake[];
+  /** Snowflakes that are here as folded papers, never unfolded: these are unfolded now. */
+  unfold: ShelfFlake[];
+  /** The ids of folded papers that stay as they are, but are no tab's draft to write over any more. */
+  settle: string[];
+  /** The highest number given after it. */
+  highest: number;
+  /**
+   * How many of the copy's papers came in, in whole or in part, and how many were here already.
+   * `refused` counts what could not come in: a record that cannot be read has its place, or working
+   * out its id failed.
+   */
+  came: number;
+  here: number;
+  refused: number;
+}
+
+/**
+ * Merging a copy into what is here. The rule for what is here is that it stays: nothing is deleted, no
+ * snowflake changes its number, date, cuts or undone cuts, and what is missing is added.
+ *
+ * - A paper that is here already is left alone. The one change is that a paper saved here folded, and
+ *   unfolded where the copy was made, becomes that snowflake, as when it is unfolded here (`keeping`).
+ * - Undone cuts that the copy has and the record here has not come in as a folded paper of their own
+ *   (`beside`). The record itself is not given them: a tab may have that paper on the table, and
+ *   would take the record away with its next save.
+ * - The paper on the copy's table comes in as a folded paper. One that is on the table here is not
+ *   put among the saved ones too.
+ * - A snowflake keeps its number unless another here has it. Then it gets the next one after the highest
+ *   given on either device, the oldest first. An order kept from the dial follows the snowflake it
+ *   is an order of; its mark is null where that one is not in the copy.
+ */
+export function merging(
+  copy: Pick<OpenedCopy, 'flakes' | 'table' | 'highest' | 'savedAt'>,
+  here: Here,
+): Merging {
+  const added = new Map<string, ShelfFlake>();
+  const unfolded = new Map<string, ShelfFlake>();
+  const settle = new Set<string>();
+  const onTable = here.table && asFolded(here.table, 0);
+  const find = (id: string) => added.get(id) ?? unfolded.get(id) ?? here.find(id);
+  /** Puts one paper in its place: whether it is new here, and what is left of it for another place. */
+  const place = (flake: ShelfFlake): { isNew: boolean; rest: ShelfFlake | null } | null => {
+    const there = find(flake.id);
+    if (there === null) return null;
+    const table = flake.folded && onTable?.id === flake.id ? onTable : null;
+    if (!there && !table) {
+      added.set(flake.id, flake);
+      return { isNew: true, rest: null };
+    }
+    const rests = [there, table].flatMap((held) => (held ? [beside(held, flake)] : []));
+    const rest = rests.includes(null) ? null : rests[0]!;
+    // Nothing above has changed anything, so a paper that throws there leaves all as it was.
+    const opens = Boolean(there?.folded && !flake.folded);
+    if (opens) unfolded.set(flake.id, { ...flake, redo: there?.redo ?? [] });
+    else if (there?.draft !== undefined) settle.add(flake.id);
+    return { isNew: opens, rest };
+  };
+
+  /** By its place in the copy, whether anything of a paper is new here. */
+  const outcome = new Map<number, boolean>();
+  let refused = 0;
+  /** One bad paper is counted and costs no other. */
+  const guarded = <T>(act: () => T | null): T | null => {
+    let done: T | null = null;
+    try {
+      done = act();
+    } catch {
+      refused += 1;
+    }
+    return done;
+  };
+  const table = copy.table && guarded(() => asFolded(copy.table!, copy.savedAt));
+  let papers = [...copy.flakes, ...(table ? [table] : [])].flatMap((flake, of) => {
+    // A folded sheet with nothing cut has no place on the shelf (`asFolded`).
+    const paper = flake.folded && userCuts(flake.doc) === 0 ? guarded(() => madeUp(flake)) : flake;
+    return paper ? [{ flake: paper, of }] : [];
+  });
+  // What is left of any goes after all of them: it is folded, and may be here unfolded by then.
+  while (papers.length > 0) {
+    papers = papers.flatMap(({ flake, of }) => {
+      const placed = guarded(() => {
+        const answer = place(flake);
+        if (!answer) refused += 1;
+        return answer;
+      });
+      if (!placed) return [];
+      outcome.set(of, outcome.get(of) || placed.isNew);
+      return placed.rest ? [{ flake: placed.rest, of }] : [];
+    });
+  }
+  const came = [...outcome.values()].filter(Boolean).length;
+
+  const { numbers, highest } = renumbered([...added.values(), ...unfolded.values()], copy, here);
+  const marks = marksOf(copy.flakes, (id) => {
+    const now = find(id);
+    if (!now || now.folded) return null;
+    return numbers.get(id) ?? now.variantOf ?? (counted(now) ? (now.ordinal ?? null) : null);
+  });
+  const finished = (flake: ShelfFlake): ShelfFlake => {
+    const record = { ...flake };
+    delete record.ordinal;
+    delete record.draft;
+    if (flake.folded) return record;
+    const { variantOf } = flake;
+    if (variantOf !== undefined)
+      return { ...record, variantOf: variantOf === null ? null : (marks.get(variantOf) ?? null) };
+    return { ...record, ordinal: numbers.get(flake.id)! };
+  };
+  return {
+    add: [...added.values()].map(finished),
+    unfold: [...unfolded.values()].map(finished),
+    settle: [...settle].filter((id) => !unfolded.has(id)),
+    highest,
+    came,
+    here: outcome.size - came,
+    refused,
+  };
+}
+
+/** A folded record without a cut of one's own, with the first of its undone cuts made again, or null. */
+const madeUp = ({ doc, redo = [], createdAt }: ShelfFlake): ShelfFlake | null =>
+  asFolded({ doc, redo }, createdAt);
+
+const oldestFirst = (flakes: readonly ShelfFlake[]): ShelfFlake[] =>
+  flakes.toSorted((a, b) => a.createdAt - b.createdAt);
+
+/** The numbers of the snowflakes among `newcomers`, by id, and the highest number given after that. */
+function renumbered(
+  newcomers: readonly ShelfFlake[],
+  copy: Pick<OpenedCopy, 'highest'>,
+  here: Here,
+): { numbers: Map<string, number>; highest: number } {
+  const numbers = new Map<string, number>();
+  const taken = new Map(here.numbers);
+  const without: string[] = [];
+  for (const { id, ordinal } of oldestFirst(newcomers.filter(counted))) {
+    if (ordinal === undefined || (taken.get(ordinal) ?? id) !== id) without.push(id);
+    else {
+      taken.set(ordinal, id);
+      numbers.set(id, ordinal);
+    }
+  }
+  let highest = Math.max(here.highest, copy.highest);
+  for (const number of taken.keys()) highest = Math.max(highest, number);
+  for (const id of without) numbers.set(id, (highest += 1));
+  return { numbers, highest };
+}
+
+/** For each number a snowflake of the copy has there, the one it has here by `numberOf` its id. */
+function marksOf(
+  flakes: readonly ShelfFlake[],
+  numberOf: (id: string) => number | null,
+): Map<number, number | null> {
+  const marks = new Map<number, number | null>();
+  for (const { id, ordinal } of oldestFirst(flakes.filter(counted)))
+    if (ordinal !== undefined && !marks.has(ordinal)) marks.set(ordinal, numberOf(id));
+  return marks;
+}

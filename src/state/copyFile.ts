@@ -30,9 +30,8 @@ import {
   type FlakeDocument,
 } from '../core/document.ts';
 import { documentId, nameOf } from '../core/naming.ts';
-import { userCuts } from '../core/shapes.ts';
 import type { ShelfFlake, WorkRecord } from './db.ts';
-import { keeping, putAway } from './shelf.ts';
+import { asFolded, joined } from './shelf.ts';
 
 /** What the file says it is. */
 export const COPY_KIND = 'snowflake-copy';
@@ -97,6 +96,8 @@ export interface OpenedCopy {
   partial: string[];
   /** The paper that was on the table; null when there was none. */
   table: WorkRecord | null;
+  /** When the copy was made, in milliseconds since 1970; 0 where the file does not say. */
+  savedAt: number;
   /** The highest number given on the device the copy is of; 0 when none was. */
   highest: number;
   /** Records that could not be read, or not whole: those of `partial` and `newer` are included. */
@@ -209,48 +210,6 @@ function nameAndNumber(doc: FlakeDocument): Pick<ShelfFlake, 'name' | 'number'> 
   return { name, number };
 }
 
-/** The paper with the cut undone last made again; null when there is none. */
-function madeAgain({ doc, redo }: WorkRecord): WorkRecord | null {
-  const next = redo.at(-1);
-  return next ? { doc: { ...doc, cuts: [...doc.cuts, next] }, redo: redo.slice(0, -1) } : null;
-}
-
-/**
- * Work as a folded paper of the shelf, dated `at`. The shelf has no place for a sheet without a cut
- * of one's own: an empty sheet on the table would take its record away. So where every cut was
- * undone, the first is made again. Null when there never was one: nothing was made there.
- */
-export function asFolded(work: WorkRecord, at: number): ShelfFlake | null {
-  let paper: WorkRecord | null = work;
-  while (paper && userCuts(paper.doc) === 0) paper = madeAgain(paper);
-  return paper && putAway(paper, [], at);
-}
-
-/** True when `later` ends as `redo` does: whatever can be redone from `redo` can be from it. */
-const endsWith = (later: readonly CutSource[], redo: readonly CutSource[]): boolean =>
-  later.length >= redo.length &&
-  (redo.length === 0 || JSON.stringify(later.slice(-redo.length)) === JSON.stringify(redo));
-
-/**
- * Two records of one document as records with ids of their own, so that no undone cut of either is
- * lost. `keeping` says which of them stays; it takes the other's undone cuts where its own are the
- * end of them. Where the two went different ways, `rest` is the other as a folded paper, with the
- * next of its undone cuts made again.
- */
-export function joined(
-  known: ShelfFlake,
-  flake: ShelfFlake,
-): { stays: ShelfFlake; rest: ShelfFlake | null } {
-  const stays = keeping(known, flake).put ?? known;
-  const other = stays === flake ? known : flake;
-  const mine = stays.redo ?? [];
-  const others = other.redo ?? [];
-  if (endsWith(mine, others)) return { stays, rest: null };
-  if (endsWith(others, mine)) return { stays: { ...stays, redo: others }, rest: null };
-  const further = madeAgain({ doc: other.doc, redo: others });
-  return { stays, rest: further && asFolded(further, other.createdAt) };
-}
-
 /** A stored value as JSON can hold it, without its picture; null when it cannot be written at all. */
 function asStored(value: unknown): unknown {
   return safely(() => {
@@ -336,6 +295,7 @@ export function readCopy(text: string): CopyRead {
     flakes: [],
     partial: [],
     table: null,
+    savedAt,
     highest: isOrdinal(file.highest) ? file.highest : 0,
     unread: 0,
     newer: 0,
