@@ -7,7 +7,7 @@ import { readCopyFile, type CopyRead, type OpenedCopy } from './copyFile.ts';
 import { makeCopy, type MadeCopy, type NotStored } from './copyJob.ts';
 import type { ShelfFlake } from './db.ts';
 import type { Merging } from './shelf.ts';
-import { useStore, type AppState } from './store.ts';
+import { useStore } from './store.ts';
 
 /** What of a merge the page is told. */
 type Merged = Pick<Merging, 'came' | 'here' | 'refused'>;
@@ -88,13 +88,13 @@ export async function makeCopyAway(savedAt: number): Promise<MadeCopy> {
 
 /**
  * What opening a file came to. `merged`: what came in, with `unread` and `lacking` as the copy has
- * them. `refused`: storage would not take it, and `held` is what became of what was here. `stopped`: the worker ended before it could say. The
+ * them. `refused`: storage would not take it. `stopped`: the worker ended before it could say. The
  * others are `CopyRead`'s. Only after `merged` and `stopped` can anything have changed, and then all
  * of the copy is in, or nothing.
  */
 export type CopyOpened =
   | ({ is: 'merged' } & Merged & Counts)
-  | { is: 'refused' | 'stopped'; held: AppState['afterRefusal'] }
+  | { is: 'refused' | 'stopped' }
   | Exclude<CopyRead, OpenedCopy>;
 
 /** Opens a copy: reads the file and merges it into what is saved here. */
@@ -103,10 +103,10 @@ export async function openCopyAway(file: Blob): Promise<CopyOpened> {
   if (!copier) return openHere(file);
   try {
     const read = await copier.ask({ do: 'read', file });
-    if (!read || read.is === 'broke') return { is: 'stopped', held: 'same' };
+    if (!read || read.is === 'broke') return { is: 'stopped' };
     if (read.is === 'newer' || read.is === 'large' || read.is === 'broken' || read.is === 'failed')
       return { is: read.is };
-    if (read.is !== 'read') return { is: 'stopped', held: 'same' };
+    if (read.is !== 'read') return { is: 'stopped' };
     const { unread, lacking, newer } = read;
     let stopped = false;
     const merged = await useStore.getState().mergeWith(async (deleted) => {
@@ -118,7 +118,7 @@ export async function openCopyAway(file: Blob): Promise<CopyOpened> {
       return said?.is === 'merged' ? said.merged : null;
     });
     if (merged) return { is: 'merged', ...merged, unread, lacking, newer };
-    return { is: stopped ? 'stopped' : 'refused', held: useStore.getState().afterRefusal };
+    return { is: stopped ? 'stopped' : 'refused' };
   } finally {
     copier.end();
   }
@@ -129,7 +129,7 @@ async function openHere(file: Blob): Promise<CopyOpened> {
   const read = await readCopyFile(file);
   if (read.is !== 'copy') return read;
   const merged = await useStore.getState().mergeCopy(read);
-  if (!merged) return { is: 'refused', held: useStore.getState().afterRefusal };
+  if (!merged) return { is: 'refused' };
   const { came, here, refused } = merged;
   const { unread, lacking, newer } = read;
   return { is: 'merged', came, here, refused, unread, lacking, newer };

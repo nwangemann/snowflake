@@ -52,20 +52,6 @@ export const OTHER_TAB_MS = 2000;
  */
 export const RELOAD_MS = 2000;
 
-/** The Web Lock and the channel of `dropped.ts`: every tab that deletes a record or puts any back uses them. */
-export const DROPPED_CHANNEL = 'snowflake.dropped';
-
-/**
- * Saved snowflakes that the browser has dropped (`dropped.ts`): the time between the two looks that
- * must agree, the time what another tab has told takes to arrive, and the waits before it is tried
- * again when storage did not take them back.
- */
-export const DROPPED = {
-  againMs: 1000,
-  hearMs: 50,
-  laterMs: [2000, 5000, 15000, 60000],
-} as const;
-
 /** The sessionStorage key set in the tab that saves as its page goes away. */
 export const SAVED_HERE_KEY = 'snowflake.savedHere';
 

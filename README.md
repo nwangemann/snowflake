@@ -61,7 +61,6 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 
 - **This is a demo.** An update may change how links and saved snowflakes open, or stop old ones from opening. A saved picture always lasts.
 - **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. To keep them all, press Menu, See all and Save a copy now and then, and put the file somewhere safe: Open a copy brings everything in it back, on this device or a new one. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
-- If your device is completely full, the browser can lose everything a site has saved. Keep some room free, and keep a copy somewhere else.
 - The app needs the network to open, also from a home screen. On an iPhone or iPad, the app on the home screen keeps its snowflakes apart from Safari's: Save a copy in one and Open a copy in the other brings them over.
 - A snowflake somebody sent you is not added to your saved ones. It stays through a reload, for as long as its link is in the address, so keep the link.
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
