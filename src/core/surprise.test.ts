@@ -434,13 +434,14 @@ describe('chooseSurprise', () => {
     }
   });
 
-  it('opens some sheets in the middle with their second cut, a solid ring round it', () => {
-    // The paper is measured along rays from the center: none lies near it in any direction, and the
-    // paper beyond is as wide as the ring, whatever the first cut was.
-    const SEEDS = 40;
-    // The scissors take a line about 0.001 wide, so the paper starts that far beyond the stroke.
-    const [CLEAR, LINE, RING] = [0.04, 0.005, 0.1];
-    for (const n of OFFERED_ORDERS) {
+  it.each(OFFERED_ORDERS)(
+    'opens some sheets of %i points in the middle with their second cut, a solid ring round it',
+    (n) => {
+      // The paper is measured along rays from the center: none lies near it in any direction, and the
+      // paper beyond is as wide as the ring, whatever the first cut was.
+      const SEEDS = 40;
+      // The scissors take a line about 0.001 wide, so the paper starts that far beyond the stroke.
+      const [CLEAR, LINE, RING] = [0.04, 0.005, 0.1];
       for (const shape of SHAPES) {
         const where = `${n} points, ${shape}`;
         let centers = 0;
@@ -476,8 +477,8 @@ describe('chooseSurprise', () => {
         expect(centers / SEEDS, where).toBeGreaterThan(0.05);
         expect(centers / SEEDS, where).toBeLessThan(0.5);
       }
-    }
-  });
+    },
+  );
 
   it('never opens the middle of a sheet with more than one cut, or one already open', () => {
     for (const n of OFFERED_ORDERS) {
