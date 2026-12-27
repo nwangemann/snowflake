@@ -197,6 +197,9 @@ const watchWorkers = (page: Page): Promise<unknown> =>
       };
       turns.port2.postMessage(0);
     };
+    // Asked for in the address: how long the page's own start holds it, with no worker at all.
+    window.__own = { held: null };
+    if (new URLSearchParams(location.search).has('alone')) watchTurns(window.__own);
     window.Worker = class extends Worker {
       postMessage(message) {
         super.postMessage(message);
@@ -217,6 +220,18 @@ const watchWorkers = (page: Page): Promise<unknown> =>
     };
   }`);
 
+/**
+ * The longest hold of a page that opens with no link, first frames included. Drawn in software, as on
+ * a runner without a graphics card, the scene alone can hold it for seconds.
+ */
+async function heldAlone(page: Page): Promise<number> {
+  await arriveAt(page, '/?debug&alone');
+  await page.evaluate(
+    'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))))',
+  );
+  return page.evaluate<number>('window.__own.held');
+}
+
 /** Six links of up to six seconds each, and Node's own replay of those that open. */
 const SLOW_LINKS_TIMEOUT_MS = 180_000;
 
@@ -228,6 +243,8 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
   await watchWorkers(page);
+  const own = await heldAlone(page);
+  expect(own).toBeGreaterThan(0);
   for (const { key, link } of SLOW_LINKS) {
     await test.step(key, async () => {
       const doc = (await decode(link))!;
@@ -235,9 +252,10 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       const away = await page.evaluate<Away[]>('window.__away');
       expect(away, key).toHaveLength(1);
       const { took, held, answered } = away[0]!;
-      // Replayed on the page, the last cut alone would hold it for most of the time.
+      // Replayed on the page, the last cut alone would hold it for most of the time. The scene's own
+      // start may still be under way when the worker says that it runs.
       expect(held, key).not.toBeNull();
-      expect(held!, key).toBeLessThan(took / 2);
+      expect(held!, key).toBeLessThan(own + took / 2);
       expect(await inflations(page), key).toBe(0);
       if ((await read(page, 's.origin')) === 'shared') {
         expect(answered, key).toBe(true);

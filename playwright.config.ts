@@ -22,6 +22,12 @@ function chosenEngines(): Engine[] {
   return ALL_ENGINES.filter((name) => asked.includes(name));
 }
 
+/**
+ * Firefox makes no WebGL context without a window on a Linux machine that has no graphics card, so in
+ * CI it gets one, on the virtual screen of `xvfb-run`.
+ */
+const windowed = (name: Engine): boolean => !!process.env.CI && name === 'firefox';
+
 // The port the build is served on for the tests. `E2E_PORT` names another, so that two checkouts can
 // be tested at once.
 const PORT = Number(process.env.E2E_PORT ?? 4200);
@@ -39,7 +45,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: ADDRESS },
-  projects: chosenEngines().map((name) => ({ name, use: { ...ENGINES[name] } })),
+  projects: chosenEngines().map((name) => ({
+    name,
+    use: { ...ENGINES[name], headless: !windowed(name) },
+  })),
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     url: ADDRESS,

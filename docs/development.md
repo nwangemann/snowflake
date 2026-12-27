@@ -115,6 +115,7 @@ To see a build for a folder, give the build and the server the same address: `ex
   - `e2e`: `npm run test:e2e`, in Chromium.
   - `engines`: `E2E_ENGINES=webkit,firefox npm run test:e2e -- --grep @every-engine`.
   - `papers`: `E2E_ENGINES=all npm run test:e2e:papers`, in all three engines.
+  - The runner has no graphics card, so scenes are drawn in software and take longer. Firefox makes no WebGL context there without a window, so with `CI` set it opens one, and `engines` and `papers` run under `xvfb-run`, which gives it a virtual screen.
 - `.github/workflows/deploy.yml` checks that the commit is on `main`, runs those four jobs and then publishes: see "Publishing" above.
 
 ## Docs

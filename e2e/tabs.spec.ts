@@ -9,7 +9,7 @@ const WAITED_MS = 3000;
 
 async function open(page: Page): Promise<void> {
   await page.goto('/?debug');
-  await page.waitForFunction('window.__snow?.store.getState().restored === true');
+  await page.waitForFunction('window.__snow?.store?.getState().restored === true');
 }
 
 /** Cuts a corner off the rim at `x`; the paper's cuts, as text. */
@@ -81,7 +81,7 @@ test('the first of two tabs has its paper and the saving back when it is loaded 
   await expect.poll(() => stored(second)).toEqual({ table: mine, folded: [theirs] });
 
   await first.reload();
-  await first.waitForFunction('window.__snow?.store.getState().restored === true');
+  await first.waitForFunction('window.__snow?.store?.getState().restored === true');
   expect(await onTable(first)).toBe(mine);
   await first.waitForTimeout(WAITED_MS);
   const further = await cut(first, 0.3);
@@ -94,7 +94,7 @@ test('one tab loaded again is not taken for two', async ({ page }) => {
   const mine = await cut(page, 0.5);
   await expect.poll(async () => (await stored(page)).table).toBe(mine);
   await page.reload();
-  await page.waitForFunction('window.__snow?.store.getState().restored === true');
+  await page.waitForFunction('window.__snow?.store?.getState().restored === true');
   const further = await cut(page, 0.7);
   await page.waitForTimeout(WAITED_MS);
   await expect(page.getByText(LINE)).toHaveCount(0);

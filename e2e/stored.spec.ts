@@ -73,7 +73,7 @@ async function comeBack(page: Page, release: Release): Promise<void> {
   await openEmptyPage(page);
   await fillDevice(page, release);
   await page.goto('/?debug');
-  await page.waitForFunction('window.__snow?.store.getState().restored === true');
+  await page.waitForFunction('window.__snow?.store?.getState().restored === true');
 }
 
 /** Opens the menu's view of everything saved. */
