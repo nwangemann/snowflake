@@ -1846,6 +1846,7 @@ button[data-quiet]:focus-visible {
   .chrome[data-hidden='true']
     :is(.menu-button, .mute-button, .bar, .tools, .history, .options, .unfold-button, .dock),
   .card,
+  .card[data-open='true'],
   .card-reopen,
   .card-reopen[data-open='true'] {
     transition-duration: 0s;

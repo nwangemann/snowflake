@@ -238,6 +238,14 @@ for (const [size, viewport] of Object.entries(SIZES))
       await expect(here).toHaveAttribute('data-open', 'true');
       await expect(button(here, 'Keep cutting')).toBeFocused();
 
+      // With reduced motion it comes and goes at once.
+      await expect(here).toHaveCSS('transition-duration', '0s');
+      await button(here, 'Hide card').click();
+      await expect(here).toHaveAttribute('data-open', 'false');
+      await expect(here).toHaveCSS('transition-duration', '0s');
+      await page.locator('.card-reopen').click();
+      await expect(here).toHaveAttribute('data-open', 'true');
+
       // By a drag: down on its top, up on the small handle, and one too short that is let go still.
       const drag = async (on: Locator, dy: number) => {
         const at = (await on.boundingBox())!;
