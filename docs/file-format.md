@@ -43,6 +43,33 @@ A unit of work is about a millisecond on a laptop: 3 for a scissors or stamp cut
 
 The names of the database, its stores, keys and fields are frozen, and so is the name of the lock that lets one tab save. A new field is optional, so that a record without it still means what it did.
 
+## A copy
+
+A copy is one JSON file with everything a device has saved, so that it can be kept and opened on another. `src/state/copyFile.ts` writes and reads its text; it has nothing on the screen yet. People keep such files, so the form is frozen from the first release that writes one ([ADR 0013](adr/0013-a-copy-is-one-file.md)).
+
+| Field     | What it holds                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| `kind`    | `snowflake-copy`. Anything else is not a copy.                                                                  |
+| `version` | The version of this form, 1. It is a number of its own, not the engine's or the database's.                     |
+| `savedAt` | When the copy was made, in milliseconds since 1970.                                                             |
+| `highest` | The highest number given to a snowflake on the device; 0 when none was.                                         |
+| `flakes`  | The saved snowflakes and folded papers.                                                                         |
+| `table`   | The paper on the table: its document (`doc`) and its undone cuts (`redo`). Left out when there is none.         |
+| `aside`   | Work that was put aside, each like `table`.                                                                     |
+| `unread`  | What the page that wrote the copy could not read: `from` (`flakes`, `table` or `aside`) and the stored `value`. |
+
+A record of `flakes` has its document (`doc`) and, where the saved one has them, `createdAt`, `folded`, `redo`, `ordinal` and `variantOf`, with the meaning they have in `ShelfFlake`. `doc` and `redo` are written as they are saved, in paper units, not packed as in a link.
+
+- **Not in the file:** pictures, ids, names and catalog numbers. All are made again from the document. Nor is the mark of a paper that is still being cut in another tab: it goes in as a folded paper.
+- **Whatever can be saved, a copy can hold.** The limits of a link do not apply.
+- **Reading trusts nothing.** Every document goes through `validateDocument`. A record that cannot be read is passed over and counted, and the rest come in. Where an `ordinal`, a `variantOf` or a date could do harm, it is dropped and the snowflake kept: a number above 1,000,000,000, or a date past the last one a computer can hold, for which `savedAt` stands in.
+- **A document that is in the file twice** comes in once, as a snowflake if it was unfolded in either place.
+- **Work put aside** comes in as a folded paper with the date `savedAt`. A sheet without a cut of one's own does not, as when a new sheet is begun.
+- **`unread` is tried again** by the page that opens the file, since a later release may know what an earlier one did not. What still cannot be read is counted and goes no further. Its picture is left out, and what JSON has no form for is lost.
+- **A file is refused whole** when it is damaged or no copy, when its `version` is a later one (the page then says so, and does not call it broken), or when it is past `COPY_LIMITS`: 200 MB or 50,000 records. A page writes no file past them either. An ordinary snowflake takes 0.3 to 2 kB.
+
+A new field is optional, and a page that does not know it passes over it. `version` goes up only when an older page would read the file wrongly. `COPY_LIMITS` can be raised, never lowered.
+
 ## Lists that only grow
 
 A link stores a choice as its place in a list, and a saved document by its name there. A new entry goes at the end, and none is ever moved, renamed or taken out.
