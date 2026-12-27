@@ -34,9 +34,9 @@ export const ARROWS = { slack: 1, asideWeight: 2, outOfLine: 1e5 } as const;
 
 /**
  * The open flake turned by the arrow keys, in the pixels a drag would cover: a press turns it by
- * `stepPx` at the least (10°), and a held key goes on at `pxPerSecond` (72° a second).
+ * `stepPx` at the least (10°), and a held key goes on at `pxPerSecond` (60° a second, about six times the idle turn at its quickest).
  */
-export const TURN_KEYS = { stepPx: 25, pxPerSecond: 180 } as const;
+export const TURN_KEYS = { stepPx: 25, pxPerSecond: 150 } as const;
 
 /** Undo and Redo held down: the first repeat comes after `afterMs`, then one every `everyMs`. */
 export const HOLD = { afterMs: 400, everyMs: 140 } as const;
