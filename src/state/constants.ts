@@ -91,6 +91,17 @@ export const PROTECT = {
   quietMs: 1000,
 } as const;
 
+/**
+ * A copy of everything saved: the time the last changes have to reach storage before it is read (the
+ * copy is given what has not by then), and the time the worker has to say that it runs, since its
+ * file may come over a slow line. Neither the making nor the opening has a limit: a large copy takes
+ * a phone long, and the page answers meanwhile.
+ */
+export const COPY_AWAY = {
+  saveMs: 2_000,
+  startMs: 10_000,
+} as const;
+
 /** The part of a share link's address that carries the document: `#f=` and the encoded text. */
 export const LINK_KEY = '#f=';
 

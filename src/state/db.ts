@@ -61,7 +61,7 @@ import {
 } from '../core/document.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
-import type { OpenedCopy } from './copyFile.ts';
+import type { Held, OpenedCopy } from './copyFile.ts';
 import {
   beside,
   contains,
@@ -410,6 +410,22 @@ export async function loadFlakes(): Promise<ShelfFlake[] | null> {
     .map(toFlake)
     .filter((flake) => flake !== null)
     .toReversed();
+}
+
+/** Everything that is stored, as it is stored, read in one transaction; null when storage fails. */
+export async function readHeld(): Promise<Held | null> {
+  const work: { read?: () => Omit<Held, 'flakes'> } = {};
+  const found = await transact<unknown[]>([FLAKES, WORK], 'readonly', (tx) => {
+    const get = (key: string): IDBRequest<unknown> => tx.objectStore(WORK).get(key);
+    const [table, highest, aside] = [get(CURRENT), get(HIGHEST), RESCUES.map(get)];
+    work.read = () => ({
+      table: table.result,
+      highest: highest.result,
+      aside: aside.map(({ result }) => result).filter((value) => value !== undefined),
+    });
+    return tx.objectStore(FLAKES).getAll();
+  });
+  return found && work.read ? { flakes: found.value, ...work.read() } : null;
 }
 
 /**

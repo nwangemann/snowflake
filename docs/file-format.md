@@ -45,7 +45,7 @@ The names of the database, its stores, keys and fields are frozen, and so is the
 
 ## A copy
 
-A copy is one JSON file with everything a device has saved, so that it can be kept and opened on another. `src/state/copyFile.ts` writes and reads its text; it has nothing on the screen yet. People keep such files, so the form is frozen from the first release that writes one ([ADR 0013](adr/0013-a-copy-is-one-file.md)).
+A copy is one JSON file with everything a device has saved, so that it can be kept and opened on another. `src/state/copyFile.ts` writes and reads its text, for Save a copy and Open a copy in the menu. People keep such files, so the form is frozen from the first release that writes one ([ADR 0013](adr/0013-a-copy-is-one-file.md)).
 
 | Field     | What it holds                                                                                                   |
 | --------- | --------------------------------------------------------------------------------------------------------------- |

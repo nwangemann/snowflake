@@ -65,6 +65,7 @@ import type { StrokeMode } from '../core/stroke.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from '../core/symmetry.ts';
 import {
   AUTOSAVE_MS,
+  COPY_AWAY,
   DEFAULT_SCISSORS_MODE,
   INTRO_SEEN_KEY,
   UNFOLDED_KEY,
@@ -76,6 +77,7 @@ import {
   START_WAIT_MS,
 } from './constants.ts';
 import type { OpenedCopy } from './copyFile.ts';
+import type { NotStored } from './copyJob.ts';
 import {
   holdPicture,
   keepAside,
@@ -518,6 +520,15 @@ export interface AppState {
    * ones again. The paper on the table is left alone. Null when storage refused, and nothing has changed.
    */
   mergeCopy: (copy: OpenedCopy) => Promise<Merging | null>;
+  /**
+   * The same with a merge that runs elsewhere (`copyAway.ts`): `merge` is given the snowflake that can
+   * still be brought back, and answers null when nothing has changed.
+   */
+  mergeWith: <T extends Pick<Merging, 'came'>>(
+    merge: (deleted: ShelfFlake | null) => Promise<T | null>,
+  ) => Promise<T | null>;
+  /** Has what waits to be stored stored, and answers with what storage may not have all the same. */
+  notStored: () => Promise<NotStored>;
   /** Puts the deleted flake, or folded paper, back on the shelf as it was. */
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
@@ -977,14 +988,30 @@ export const useStore = create<AppState>()((set, get) => ({
       }),
     });
   },
-  mergeCopy: async (copy) => {
+  mergeCopy: (copy) => get().mergeWith((deleted) => mergeCopy(copy, deleted)),
+  mergeWith: async (merge) => {
     // After the writes under way, so that what this page has put away is among what is here.
     await shelved();
-    const merged = await mergeCopy(copy, get().deleted);
+    const merged = await merge(get().deleted);
     if (merged && merged.came > 0) askToProtect();
     await shelved();
     await get().refreshShelf();
     return merged;
+  },
+  notStored: async () => {
+    const waited = new Promise<void>((resolve) => setTimeout(resolve, COPY_AWAY.saveMs));
+    await Promise.race([saveNow().then(shelved), waited]);
+    const { origin, history, own } = get();
+    const paper = origin === 'work' ? history : own;
+    const notes = readNotes([]);
+    return {
+      table: paper && { doc: paper.doc, redo: paper.redo },
+      papers: notes.flatMap(({ table }) => (table ? [{ doc: table.doc, redo: table.redo }] : [])),
+      flakes: [...unkept, ...notes.flatMap(({ aside }) => aside)].map((flake) => ({
+        ...flake,
+        thumb: null,
+      })),
+    };
   },
   undoDelete: async () => {
     const { deleted } = get();
@@ -1164,6 +1191,9 @@ const DRAFT = `${Date.now()}-${Math.random()}`;
 
 /** True in the one tab that saves the work (`connectAutosave` sets it). */
 let savesWork = (): boolean => true;
+
+/** Saves a change that is still waiting, and resolves once it is saved (`connectAutosave` sets it). */
+let saveNow = (): Promise<void> => Promise.resolve();
 
 /** Resolves once every write begun for a replaced paper has been made and the shelf read again. */
 export const shelved = (): Promise<void> => shelving;
@@ -2245,6 +2275,7 @@ export function connectAutosave(): () => void {
     if (timer !== undefined) save();
     if (underWay > 0) await saving;
   };
+  saveNow = flush;
   const showing = (): WorkRecord | null => {
     const paper = work();
     return paper && hasUserCuts(paper) ? { doc: paper.doc, redo: paper.redo } : null;

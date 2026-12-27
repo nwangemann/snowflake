@@ -217,6 +217,7 @@ for (const side of ['folded', 'unfolded']) {
       savedAt: 9,
       highest: 1,
       unread: 0,
+      lacking: 0,
       newer: 0,
     };
     await act(page, `mergeCopy(${JSON.stringify(copy)})`);

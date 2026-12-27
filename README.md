@@ -29,6 +29,8 @@ Each snowflake gets a name and a number, and is kept on your device. On its card
 - share it as a link, which holds the snowflake itself and opens with the full unfolding;
 - try a border on it, see the same cuts at another number of points, or watch it grow cut by cut.
 
+A copy of everything you have saved is one file, which the menu saves, and opens on any other device.
+
 ## Controls
 
 On a touch screen, one finger uses the tool, two fingers move and zoom the paper, a tap with two fingers is Undo and a tap with three is Redo.
@@ -56,10 +58,10 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 ## Good to know
 
 - **This is a demo.** An update may change how links and saved snowflakes open, or stop old ones from opening. A saved picture always lasts.
-- **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. For a snowflake you want to keep, save its picture, or keep its link. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
+- **Saved snowflakes live in one browser on one device, and that browser can clear them.** On an iPhone, iPad or Mac, Safari clears what a site has kept after seven days of using Safari without opening that site. To keep them all, press Menu, See all and Save a copy now and then, and put the file somewhere safe: Open a copy brings everything in it back, on this device or a new one. Clearing your browsing data removes saved snowflakes too, and a private window forgets them when it closes.
 - A snowflake somebody sent you is not added to your saved ones. It stays through a reload, for as long as its link is in the address, so keep the link.
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
-- If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device, but there is no way to open it again yet.
+- If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device. To get it back, save a copy and open it: the paper comes in among your saved snowflakes, folded.
 - In Safari on a Mac, `Tab` passes over buttons unless you have changed that in Safari's settings. `Option+Tab` reaches them.
 - It needs a current browser with WebGL 2. On phones it has been tried in Safari on an iPhone, but not yet on an Android phone.
 

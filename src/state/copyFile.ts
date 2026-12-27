@@ -102,7 +102,9 @@ export interface OpenedCopy {
   highest: number;
   /** Records that could not be read, or not whole: those of `partial` and `newer` are included. */
   unread: number;
-  /** How many of them a newer release made. */
+  /** How many of `unread` came in all the same, but for undone cuts that could not be read. */
+  lacking: number;
+  /** How many of `unread` a newer release made. */
   newer: number;
 }
 
@@ -298,6 +300,7 @@ export function readCopy(text: string): CopyRead {
     savedAt,
     highest: isOrdinal(file.highest) ? file.highest : 0,
     unread: 0,
+    lacking: 0,
     newer: 0,
   };
   const pass = (value: unknown): void => {
@@ -334,6 +337,7 @@ export function readCopy(text: string): CopyRead {
       if (!read) return false;
       const { createdAt } = value as Loose;
       add(named(read.fields, isTime(createdAt) ? createdAt : savedAt), read.whole);
+      if (!read.whole) copy.lacking += 1;
       return read.whole;
     },
     table: (value) => {

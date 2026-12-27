@@ -2783,6 +2783,36 @@ button[data-quiet]:focus-visible {
   font-size: 0.8rem;
 }
 
+/* Save a copy and Open a copy, and the line that says what came of it. */
+.copy-tools {
+  flex: none;
+  padding-bottom: 8px;
+}
+
+.copy-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.copy-button {
+  padding: 0 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.copy-button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.menu .copy-line:not(:empty) {
+  padding: 8px 4px 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 /* What was deleted can be brought back from inside the panel, which covers the page's own message. */
 .shelf-note {
   flex: none;

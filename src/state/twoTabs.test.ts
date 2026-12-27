@@ -1015,6 +1015,7 @@ describe('a copy opened with two tabs open', () => {
     savedAt: 9,
     highest: 1,
     unread: 0,
+    lacking: 0,
     newer: 0,
     ...more,
   });

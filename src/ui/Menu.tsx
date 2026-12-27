@@ -16,6 +16,8 @@ import { ShapeThumb } from './ShapeThumb.tsx';
 import { ShelfGrid, ShelfRow, ShelfTitle } from './ShelfGrid.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 import { NEW_SHEET, SHAPE_CHOICES, SHELF } from './constants.ts';
+import type { CopyLine } from './copyNews.ts';
+import { useCopyPart } from './lateCopy.ts';
 import { useListed } from './listed.ts';
 import { playFan } from './fan.ts';
 import { BackIcon, CloseIcon, MenuIcon } from './icons.tsx';
@@ -105,8 +107,9 @@ function NewSheet({
  * tap outside, and hands focus back to the button. It opens on everything a new snowflake needs:
  * the starting shape and a tile for each number of points, drawn as the sheet unfolds, where one
  * tap starts it and closes the panel. Under them, the newest of the snowflakes saved on this device,
- * and See all, which shows every one in the same panel (opening one closes it); last, the page's own
- * sound switch. `table` says where the stage shows the paper now; `room` is told the open panel's
+ * and See all, which shows every one in the same panel (opening one closes it), with the buttons that
+ * save a copy of them all and open one; with none saved, Open a copy stands here. Last, the page's
+ * own sound switch. `table` says where the stage shows the paper now; `room` is told the open panel's
  * box, and null as it closes, so the paper can stand aside of it.
  */
 export function Menu({
@@ -129,6 +132,9 @@ export function Menu({
   const setMenuOpen = useStore((s) => s.setMenuOpen);
   const saved = (useListed()?.length ?? 0) > 0;
   const [view, setView] = useState<'home' | 'shelf'>('home');
+  const [copy, fetchCopy] = useCopyPart();
+  /** What the menu says of a copy, until it is next opened; `unseen` when it was closed by then. */
+  const [copyLine, setCopyLine] = useState<(CopyLine & { unseen: boolean }) | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
   // The panel must not stay open over the reveal.
   useEffect(() => {
@@ -165,8 +171,12 @@ export function Menu({
     // A click made with a key has no press count.
     byPointer.current = event.detail > 0;
     void refreshShelf();
+    fetchCopy();
     // Not as it closes: the view it closes on is still seen fading out.
-    flushSync(() => setView('home'));
+    flushSync(() => {
+      setView('home');
+      setCopyLine((line) => (line?.busy || line?.unseen ? { ...line, unseen: false } : null));
+    });
     dialog.current?.showModal();
     setMenuOpen(true);
     dialog.current?.scrollTo(0, 0);
@@ -181,6 +191,13 @@ export function Menu({
     flushSync(() => setView(next));
     dialog.current?.querySelector<HTMLElement>(focus)?.focus();
   };
+  const copyTools = copy && (
+    <copy.CopyTools
+      canSave={saved && view === 'shelf'}
+      line={copyLine}
+      say={(line) => setCopyLine({ ...line, unseen: !dialog.current?.open })}
+    />
+  );
   return (
     <>
       <button
@@ -233,13 +250,17 @@ export function Menu({
             <button
               type="button"
               className="control menu-back"
-              onClick={() => show('home', '.menu-see-all')}
+              onClick={() => {
+                setCopyLine((line) => (line?.busy ? line : null));
+                show('home', '.menu-see-all');
+              }}
             >
               <BackIcon />
               Back
             </button>
             <ShelfTitle id="menu-shelf" />
             {saved && <p className="menu-line">{SHELF.where}</p>}
+            {copyTools}
             <ShelfGrid />
           </section>
         ) : (
@@ -260,6 +281,8 @@ export function Menu({
                   )}
                 </div>
                 <ShelfRow />
+                {/* On a new device the copy comes first. It stays while there is something to say. */}
+                {(!saved || copyLine) && copyTools}
               </section>
               <div className="menu-foot">
                 <SoundToggle />

@@ -216,16 +216,18 @@ export function downloadFile(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), PICTURE.revokeMs);
 }
 
-/**
- * Hands a PNG on: to the share sheet as a file where the platform can share files (closing the
- * sheet ends it there), else, or when the sheet fails, as a download named `fileName`.
- */
-export async function deliverPicture(
+/** Hands a PNG on (`deliverFile`). */
+export const deliverPicture = (
   blob: Blob,
   fileName: string,
   title: string,
-): Promise<PictureOutcome> {
-  const file = new File([blob], fileName, { type: 'image/png' });
+): Promise<PictureOutcome> => deliverFile(new File([blob], fileName, { type: 'image/png' }), title);
+
+/**
+ * Hands a file on: to the share sheet where the platform can share such files (closing the sheet
+ * ends it there), else, or when the sheet fails, as a download under the file's name.
+ */
+export async function deliverFile(file: File, title: string): Promise<PictureOutcome> {
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title });
@@ -234,7 +236,7 @@ export async function deliverPicture(
       if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
     }
   }
-  downloadFile(blob, fileName);
+  downloadFile(file, file.name);
   return 'saved';
 }
 

@@ -284,8 +284,10 @@ test('Back comes before the saved snowflakes for the keyboard @every-engine', as
   await page.locator('.menu-see-all').click();
   await expect(page.locator('.shelf-flake').first()).toBeFocused();
   const webkit = page.context().browser()?.browserType().name() === 'webkit';
-  await page.keyboard.press(webkit ? 'Shift+Alt+Tab' : 'Shift+Tab');
-  await expect(button(page, 'Back')).toBeFocused();
+  for (const name of ['Open a copy', 'Save a copy', 'Back']) {
+    await page.keyboard.press(webkit ? 'Shift+Alt+Tab' : 'Shift+Tab');
+    await expect(button(page, name)).toBeFocused();
+  }
   await page.keyboard.press('Enter');
   await expect(page.locator('.menu-see-all')).toBeFocused();
 });

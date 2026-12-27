@@ -100,7 +100,8 @@ export const SHELF = {
   seeAll: 'See all',
   empty: 'Every snowflake you unfold is saved here, on this device.',
   /** Under the title of the view that shows them all. */
-  where: 'They stay on this device.',
+  where:
+    'They stay on this device. A copy is one file that holds them all, to keep or to open on another device.',
   noStorage: 'This browser is not saving your snowflakes.',
   remove: 'Delete',
   back: 'Back to your paper',

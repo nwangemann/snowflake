@@ -6,7 +6,7 @@
 - About a quarter of the sheets Surprise makes are opened in the middle: a star, a flower or a near circle, with a solid ring of paper round it.
 - Your initials can go on the pictures you save: up to three letters of any script, typed once under Play with it.
 - The open snowflake can be turned with the arrow keys, zoomed with `+` and `-`, and sent back with `0`.
-- The form of a file that holds a copy of everything saved is settled, and described in `docs/file-format.md`. What it holds can be merged into what a device has saved, with nothing there replaced. Nothing in the app writes or opens one yet.
+- Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. What is there already stays as it is. `docs/file-format.md` describes the file.
 - A saved snowflake that was saved without its picture, as when storage was full, gets one on a later visit. It used to keep an empty box.
 - A paper is no longer lost when a new sheet is taken within a moment of its last cut and the browser, short of room, refuses once to put it among the saved ones.
 - A snowflake cut further and taken back with Undo keeps those undone cuts among the saved ones when a new sheet takes its place. They used to be lost when the snowflake was saved already.
