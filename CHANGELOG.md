@@ -2,18 +2,19 @@
 
 ## Unreleased
 
-- Surprise dares more: a little under half of its sheets now open with one large cut between the points, so the snowflake has real arms, slim ones or petals.
-- About a quarter of the sheets Surprise makes are opened in the middle: a star, a flower or a near circle, with a solid ring of paper round it.
+- Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. Nothing that is there already is replaced or deleted. `docs/file-format.md` describes the file.
+- A paper that was put aside because the page failed can be brought back: save a copy, then open it on the same device.
+- Surprise dares more. A little under half of its sheets now open with one large cut between the points, so the snowflake has real arms, slim ones or petals.
+- About a quarter of the sheets Surprise makes are open in the middle: a star, a flower or a near circle, with a solid ring of paper round it.
 - Your initials can go on the pictures you save: up to three letters of any script, typed once under Play with it.
-- The open snowflake can be turned with the arrow keys, zoomed with `+` and `-`, and sent back with `0`.
-- Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. What is there already stays as it is. `docs/file-format.md` describes the file.
+- The open snowflake can be turned with the arrow keys, zoomed with `+` and `-`, and sent back with `0`. The up and down arrows no longer scroll the card while a button on it has the focus.
 - Snowflake can be added to a home screen or installed from the browser, and then opens in a window of its own, with your own paper. It still needs the network to open.
 - A link opened in the installed app shows its snowflake. A page opened from an icon used to pass over the link when there was a paper of your own. An icon added earlier, while somebody's snowflake was on show, opens that snowflake again: add it anew.
 - A saved snowflake that was saved without its picture, as when storage was full, gets one on a later visit. It used to keep an empty box.
 - A paper is no longer lost when a new sheet is taken within a moment of its last cut and the browser, short of room, refuses once to put it among the saved ones.
 - A snowflake cut further and taken back with Undo keeps those undone cuts among the saved ones when a new sheet takes its place. They used to be lost when the snowflake was saved already.
-- After a copy that could not be saved, the menu says that nothing here has changed only when it has looked. A browser on a completely full device can lose what was saved, and the menu then says that it may be gone.
 - When the print template cannot be loaded, the card says so, and the second time says to reload the page. It used to say that the browser cannot print.
+- A known limit, not new: on a device that is completely full, the browser can lose everything a site has saved. The page cannot bring it back; a copy can.
 
 ## 1.1.0
 

@@ -25,11 +25,11 @@ It is free and made for fun, and it shows how a few folds and a pair of scissors
 
 Each snowflake gets a name and a number, and is kept on your device. On its card you can:
 
-- save it as a picture, a phone wallpaper, a drawing for a cutting machine, or a template to fold and cut from real paper;
+- save it as a picture (with your initials, if you like), a phone wallpaper, a drawing for a cutting machine, or a template to fold and cut from real paper;
 - share it as a link, which holds the snowflake itself and opens with the full unfolding;
 - try a border on it, see the same cuts at another number of points, or watch it grow cut by cut.
 
-A copy of everything you have saved is one file, which the menu saves, and opens on any other device.
+Save a copy, in the menu, puts everything you have saved into one file. Open a copy brings it back, on the same device or another.
 
 Added to a phone's home screen, or installed from the browser on a computer, Snowflake opens in a window of its own.
 
@@ -67,7 +67,7 @@ No accounts, no server, no analytics and no cookies. Everything you make stays o
 - A snowflake with a very large number of cuts does not fit in a link. The app says so, and its picture can still be saved.
 - If a paper keeps the page from opening, the page offers Open a new sheet. The old paper is put aside on your device. To get it back, press Save a copy in the menu (under See all, once you have saved snowflakes), then Open a copy, and choose that file: the paper comes in among your saved snowflakes, folded.
 - In Safari on a Mac, `Tab` passes over buttons unless you have changed that in Safari's settings. `Option+Tab` reaches them.
-- It needs a current browser with WebGL 2. On phones it has been tried in Safari on an iPhone, but not yet on an Android phone.
+- It needs a current browser with WebGL 2. On phones it has been tried in Safari on an iPhone, but not yet on an Android phone. Saving and opening a copy has not yet been tried on a real phone, so look that the file is where you put it.
 
 ## How it is made
 
