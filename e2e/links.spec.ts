@@ -161,10 +161,12 @@ interface Away {
   /** From the link sent to the worker until the page ended it. */
   took: number;
   /**
-   * The longest the page has gone without a turn since the worker said that it runs: the link is sent
+   * The longest the page went without a turn while the worker ran, once it had said so: the link is sent
    * before the scene starts, which holds the page too. None when it never said so.
    */
   held: number | null;
+  /** The same from the worker's end on: the flake is put on the stage and drawn for the first time. */
+  after: number;
   /** The worker sent the papers back. */
   answered: boolean;
   /** The most cuts the worker sent in one message. */
@@ -191,20 +193,21 @@ const watchWorkers = (page: Page): Promise<unknown> =>
       const turns = new MessageChannel();
       turns.port1.onmessage = () => {
         const now = performance.now();
-        away.held = Math.max(away.held ?? 0, now - last);
+        if (away.took) away.after = Math.max(away.after, now - last);
+        else away.held = Math.max(away.held ?? 0, now - last);
         last = now;
         turns.port2.postMessage(0);
       };
       turns.port2.postMessage(0);
     };
     // Asked for in the address: how long the page's own start holds it, with no worker at all.
-    window.__own = { held: null };
+    window.__own = { took: 0, held: null, after: 0 };
     if (new URLSearchParams(location.search).has('alone')) watchTurns(window.__own);
     window.Worker = class extends Worker {
       postMessage(message) {
         super.postMessage(message);
         const sent = performance.now();
-        const away = { took: 0, held: null, answered: false, most: 0 };
+        const away = { took: 0, held: null, after: 0, answered: false, most: 0 };
         window.__away.push(away);
         this.addEventListener('message', ({ data }) => {
           if (data.is === 'ready') watchTurns(away);
@@ -232,12 +235,19 @@ async function heldAlone(page: Page): Promise<number> {
   return page.evaluate<number>('window.__own.held');
 }
 
+/**
+ * Whether a first frame of a heavy flake can take as long as its replay did: WebKit in CI, which draws
+ * in software. How long the page is held after the worker then says nothing about the replay.
+ */
+const drawsSlowly = (browserName: string): boolean => !!process.env.CI && browserName === 'webkit';
+
 /** Six links of up to six seconds each, and Node's own replay of those that open. */
 const SLOW_LINKS_TIMEOUT_MS = 180_000;
 
 // Whether one of these opens or is given up depends on how fast the machine and the engine are.
 test('a link that opens slowly leaves the page free, and opens whole or not at all @every-engine', async ({
   page,
+  browserName,
 }) => {
   test.setTimeout(SLOW_LINKS_TIMEOUT_MS);
   const errors: string[] = [];
@@ -251,11 +261,12 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
       await arriveAt(page, linked(link));
       const away = await page.evaluate<Away[]>('window.__away');
       expect(away, key).toHaveLength(1);
-      const { took, held, answered } = away[0]!;
+      const { took, held, after, answered } = away[0]!;
       // Replayed on the page, the last cut alone would hold it for most of the time. The scene's own
       // start may still be under way when the worker says that it runs.
       expect(held, key).not.toBeNull();
       expect(held!, key).toBeLessThan(own + took / 2);
+      if (!drawsSlowly(browserName)) expect(after, key).toBeLessThan(own + took / 2);
       expect(await inflations(page), key).toBe(0);
       if ((await read(page, 's.origin')) === 'shared') {
         expect(answered, key).toBe(true);
