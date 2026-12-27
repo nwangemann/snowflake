@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A first visit shows the folded paper and the opening words at once, before the rest of the page has loaded. On a slow connection it used to stay dark for a few seconds.
+- The menu's saved snowflakes are there much sooner for somebody who has saved hundreds, and the page no longer stands still while it reads them.
+
 ## 1.2.0
 
 - Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. Nothing that is there already is replaced or deleted. `docs/file-format.md` describes the file.
