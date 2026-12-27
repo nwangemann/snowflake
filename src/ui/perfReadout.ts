@@ -2,13 +2,11 @@
 // the last second (frames a second, the time between frames and each frame's own work, average
 // and worst after ≤), the last frame's draw calls and triangles, and the main thread's long
 // tasks (over 50 ms) where the browser reports them; and the app's version. It reads the stage's frame record a few
-// times a second and draws nothing per frame itself; it exists only when the URL asks for it.
+// times a second and draws nothing per frame itself; `App.tsx` fetches it, as a chunk of its own,
+// only when the URL asks for it.
 
 import type { FrameStats } from '../scene/frameStats.ts';
 import { PERF_READOUT } from './constants.ts';
-
-/** True when the URL carries `?perf`. */
-export const perfWanted = (): boolean => new URLSearchParams(window.location.search).has('perf');
 
 const ms = (v: number): string => v.toFixed(1);
 

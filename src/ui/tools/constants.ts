@@ -272,7 +272,7 @@ export const SURPRISE_DRAW = {
 } as const;
 
 /**
- * Surprise and Decorate arrive late: their code is fetched when the page is idle, `idleTimeoutMs`
+ * Surprise, Decorate, the loupe and part of the card arrive late: their code is fetched when the page is idle, `idleTimeoutMs`
  * after start-up at the latest; where the browser has no idle callback, `fallbackMs` after start-up.
  */
 export const LATE_LOAD = { idleTimeoutMs: 2000, fallbackMs: 500 } as const;

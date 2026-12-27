@@ -74,7 +74,8 @@ export class Loupe {
   private outlineStale = true;
   private shown = false;
 
-  constructor(svg: SVGSVGElement, deps: LoupeDeps) {
+  /** Draws in `svg` before `mark`, so that what is drawn later than it stays over this. */
+  constructor(svg: SVGSVGElement, deps: LoupeDeps, mark: Node) {
     this.deps = deps;
     const r = String(LOUPE.diameter / 2);
     this.defs = element('defs', {});
@@ -115,7 +116,8 @@ export class Loupe {
       'stroke-width': String(LOUPE.ring.width),
     });
     this.root.append(this.shadow, lens, this.ring);
-    svg.append(this.defs, this.root);
+    svg.insertBefore(this.defs, mark);
+    svg.insertBefore(this.root, mark);
 
     window.addEventListener('pointerdown', this.onPointer);
     window.addEventListener('pointermove', this.onPointer);

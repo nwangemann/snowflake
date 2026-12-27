@@ -32,7 +32,6 @@ import {
   STEPS,
   TWIN_LABEL,
 } from './constants.ts';
-import { GrowthDots } from './GrowthDots.tsx';
 import {
   BackIcon,
   DeleteIcon,
@@ -45,15 +44,14 @@ import {
   TwinIcon,
   WallpaperIcon,
 } from './icons.tsx';
+import { fetchCardPart, useCardPart } from './lateCard.ts';
 import { attachMoreBelow } from './moreBelow.ts';
 import { saveDrawing, savePicture, type PictureSize, type Snapshot } from './picture.ts';
 import { PointsTile } from './PointsTile.tsx';
-import { PrintTemplate } from './PrintTemplate.tsx';
 import { useSaveNews } from './saveNews.ts';
 import { linkFor, shareLink, shareMessage } from './share.ts';
 import { dateText, keepShown, ofFinished } from './shelf.ts';
 import { SoundToggle } from './SoundToggle.tsx';
-import { TryBorder } from './TryBorder.tsx';
 
 const today = (): string => dateText(Date.now());
 
@@ -170,6 +168,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
   const snapshot = useMemo(() => ofFinished(draw), [draw]);
   const mode = useStore((s) => s.mode);
   const open = mode === 'present';
+  // The dots, Try a border and the print template, which are not in the first load.
+  const late = useCardPart(open);
   const work = useStore((s) => s.history);
   // What is on show: the dialed order, if any, else the flake as it was cut.
   const history = useStore(selectNamed);
@@ -309,9 +309,17 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     scroller.scrollIntoView({ block: 'nearest' });
   };
 
-  const printTemplate = () => {
-    if (typeof window.print === 'function') window.print();
-    else setMessage({ text: PRINT.failed });
+  const printTemplate = async () => {
+    try {
+      // Printed without the template, the page would be empty.
+      if (!late) {
+        await fetchCardPart();
+        await new Promise((drawn) => setTimeout(drawn));
+      }
+      window.print();
+    } catch {
+      setMessage({ text: PRINT.failed });
+    }
   };
 
   const remove = async () => {
@@ -422,8 +430,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
           )}
         </div>
         <div ref={body} className="card-body">
-          {!shared && !fromShelf && cuts >= STEPS.fromCuts && (
-            <GrowthDots cuts={cuts} step={step} />
+          {late && !shared && !fromShelf && cuts >= STEPS.fromCuts && (
+            <late.GrowthDots cuts={cuts} step={step} />
           )}
           {shared ? (
             <div className="card-actions" data-shared="true">
@@ -502,7 +510,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
                     {DIAL.keep}
                   </button>
                 </div>
-                {playing && <TryBorder say={(text) => setMessage({ text })} />}
+                {late && playing && <late.TryBorder say={(text) => setMessage({ text })} />}
                 <Row
                   glyph={<TwinIcon />}
                   label={TWIN_LABEL}
@@ -521,7 +529,7 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
                     glyph={<PrinterIcon />}
                     label={PRINT.label}
                     line={PLAY.print}
-                    onPress={printTemplate}
+                    onPress={() => void printTemplate()}
                   />
                   <Row
                     glyph={<OutlineIcon />}
@@ -535,8 +543,8 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
           )}
         </div>
       </section>
-      {open && !empty && !shared && (
-        <PrintTemplate history={history} name={title.name} label={title.label} />
+      {late && open && !empty && !shared && (
+        <late.PrintTemplate history={history} name={title.name} label={title.label} />
       )}
       <p className="share-message" role="status" data-shown={said !== null}>
         {said}

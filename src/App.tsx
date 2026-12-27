@@ -44,7 +44,6 @@ import {
 import { attachInView } from './ui/input/inView.ts';
 import { attachPress } from './ui/input/press.ts';
 import { attachToolKeys } from './ui/input/toolKeys.ts';
-import { attachPerfReadout, perfWanted } from './ui/perfReadout.ts';
 import { attachHistoryKeys } from './ui/input/historyKeys.ts';
 import { HistoryPair } from './ui/HistoryPair.tsx';
 import { Notices } from './ui/Notices.tsx';
@@ -54,7 +53,7 @@ import { StageCanvas } from './ui/StageCanvas.tsx';
 import { PiecesChip } from './ui/PiecesChip.tsx';
 import { connectGuides } from './ui/guides.ts';
 import { GuideOverlay } from './ui/tools/guideOverlay.ts';
-import { Loupe } from './ui/tools/loupe.ts';
+import { createLateLoupe } from './ui/tools/lateLoupe.ts';
 import type { DragFocus } from './ui/tools/tool.ts';
 import { reducedMotion } from './ui/reducedMotion.ts';
 import { connectShelf } from './ui/shelf.ts';
@@ -362,7 +361,7 @@ export function App() {
       let input: InputHandle | null = null;
       // The loupe reads the drag in progress through the conductor, made just below.
       let lens: { focus: () => DragFocus | null } | null = null;
-      const loupe = new Loupe(overlay.current, {
+      const loupe = createLateLoupe(overlay.current, {
         port,
         paper: () => currentPaper(store().history),
         focus: () => lens?.focus() ?? null,
@@ -474,7 +473,12 @@ export function App() {
     exposeDebug('backdrop', driver);
     // `?perf`: frame time, draw calls and long tasks over the top of the screen.
     const host = canvas.parentElement;
-    const stopPerf = perfWanted() && host ? attachPerfReadout(host, view.stats) : () => {};
+    let stopPerf = () => {};
+    if (host && new URLSearchParams(window.location.search).has('perf')) {
+      void import('./ui/perfReadout.ts').then(({ attachPerfReadout }) => {
+        if (live) stopPerf = attachPerfReadout(host, view.stats);
+      });
+    }
     // The open flake is framed clear of the card: the stage follows the card's box (as laid
     // out, whether shown or not). With its group open the card grows over the flake's edge for as
     // long as it is open, rather than move the flake.
