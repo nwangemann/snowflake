@@ -71,6 +71,7 @@ import {
 } from './layout.ts';
 import { Burst } from './burst.ts';
 import { fadeFrom } from './crossfade.ts';
+import { MARKS, markOnce } from '../marks.ts';
 import { PaperMesh } from './paperMesh.ts';
 import { PresentPose } from './present.ts';
 import { Scraps } from './scraps.ts';
@@ -343,6 +344,7 @@ export class Stage {
     // Build every shader now, off the first cut's frame: the falling pieces' shader took a
     // frame of several hundred milliseconds on a slow phone when it was first needed.
     void this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    markOnce(MARKS.stage);
   }
 
   private readonly onRestored = (): void => {
@@ -634,6 +636,7 @@ export class Stage {
   private render(): void {
     this.orderSheets();
     this.renderer.render(this.scene, this.camera);
+    if (this.paperGroup.visible) markOnce(MARKS.paper);
   }
 
   /**
