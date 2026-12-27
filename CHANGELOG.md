@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. Nothing that is there already is replaced or deleted. `docs/file-format.md` describes the file.
 - A paper that was put aside because the page failed can be brought back: save a copy, then open it on the same device.
