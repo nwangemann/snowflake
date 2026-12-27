@@ -241,9 +241,15 @@ function isThat(value: unknown, unreadable: Unreadable): boolean {
 /** A record that came to the table, with the undone cuts it had there: another tab may add some. */
 export type Taken = Pick<ShelfFlake, 'id' | 'redo'>;
 
+/** True for a stored record with undone cuts that only a later release can read. */
+function hasUnreadUndone(value: unknown): boolean {
+  const { redo } = (value ?? {}) as { redo?: unknown };
+  return redo !== undefined && !validateCuts(redo);
+}
+
 /**
  * Takes these records away where `paper`, which this transaction writes or has found written, holds
- * all that is in them; the others stay. Folded records only, unless `flake` says that an unfolded
+ * all that is in them; the others stay, and so does one with undone cuts that cannot be read here. Folded records only, unless `flake` says that an unfolded
  * one was cut further. A draft of the tab `draft` goes too: it is that tab's to write over. Undone
  * cuts that neither the paper nor the tab that took the record knows of were saved there by another
  * tab since, and get a record of their own. So do `rests`, once every record that goes has gone: one
@@ -266,6 +272,7 @@ function supersede(
     const mine = draft !== undefined && record?.draft === draft;
     const goes =
       record !== null &&
+      !hasUnreadUndone(value) &&
       (record.folded === true || flake) &&
       (mine || contains(paper.doc, record.doc));
     if (goes) flakes.delete(known.id);
@@ -548,7 +555,11 @@ async function keepRecord(
           if (result.highest !== was) work.put(result.highest, HIGHEST);
         });
       if (replaces === null) decide(undefined);
-      else next<unknown>(flakes.get(replaces), decide);
+      else
+        next<unknown>(flakes.get(replaces), (old) =>
+          // One that stays (`supersede`) keeps its number too.
+          decide(hasUnreadUndone(old) ? undefined : old),
+        );
     });
     return same;
   });
@@ -729,7 +740,7 @@ async function remove(
       if (!mayGo(record)) return;
       removed.was = record;
       const { redo } = (value ?? {}) as { redo?: unknown };
-      if (redo !== undefined && !validateCuts(redo)) unreadUndone.set(id, redo);
+      if (hasUnreadUndone(value)) unreadUndone.set(id, redo);
       else unreadUndone.delete(id);
       s.delete(id);
     });
@@ -740,7 +751,7 @@ async function remove(
 
 /**
  * Takes a folded paper's record off the shelf, but only when the working document, as it is stored,
- * is that paper. True when it was, and no folded record is left.
+ * is that paper. True when it was: a folded record is left only where `supersede` keeps it.
  */
 export async function removeIfWork(id: string): Promise<boolean> {
   let holds = false;

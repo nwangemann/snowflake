@@ -275,6 +275,36 @@ describe('a record that is changed after a copy came in', () => {
   });
 });
 
+describe('a record with undone cuts only a later release can read', () => {
+  const unread = folded([a], [later]);
+
+  it('stays when its paper is saved as the work, or cut further', async () => {
+    for (const work of [doc(a), doc(a, b)]) {
+      put(unread);
+      expect(await saveWork({ doc: work, redo: [] }, { takenUp: [{ id: unread.id }] })).toBe(true);
+      expect(stored(a)).toEqual(unread);
+      await removeIfWork(unread.id);
+      expect(stored(a)).toEqual(unread);
+    }
+  });
+
+  it('stays when its paper goes among the saved ones, cut further', async () => {
+    put(unread);
+    await keepAside(toFlake(folded([a, b]))!, [{ id: unread.id }], 'tab');
+    expect(stored(a)).toEqual(unread);
+    expect(stored(a, b)).toMatchObject({ folded: true, draft: 'tab' });
+  });
+
+  it('keeps its number when it is a snowflake, and the one cut further gets the next', async () => {
+    const flake = record([a], 1, { ordinal: 1, redo: [later] });
+    put(flake);
+    db.stores.work.set('highest', 1);
+    await keepFlake(toFlake(record([a, b], 2))!, flake.id);
+    expect(stored(a)).toEqual(flake);
+    expect(stored(a, b)).toMatchObject({ ordinal: 2 });
+  });
+});
+
 describe('undone cuts, when a paper is saved that is there already', () => {
   const kept = (redo: CutSource[]) => toFlake(folded([a], redo))!;
 
