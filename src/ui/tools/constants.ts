@@ -249,6 +249,11 @@ export const GUIDES = {
   chip: { ms: 6000 },
   /** First-visit labels: faint text this far (CSS px) outside the paper, fading over `fadeMs`. */
   label: { offsetPx: 18, size: 13, opacity: 0.7, fadeMs: 600 },
+  /**
+   * The rest of the open sheet round a first visitor's wedge: its edge and its creases, faint, and
+   * fading with the labels. The creases start `gapPx` from the center, clear of its label.
+   */
+  sheet: { width: 1.25, rimOpacity: 0.34, creaseOpacity: 0.2, creaseDash: '2 6', gapPx: 40 },
   /** The text of the labels; the edges A and B share one. */
   words: { fold: 'fold', edge: 'edge', centre: 'center' },
 } as const;

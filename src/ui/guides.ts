@@ -2,7 +2,7 @@
 // still unfolds into one piece, and the largest piece says which fold lines it still touches.
 
 import { currentPaper, hasUserCuts, type History } from '../core/history.ts';
-import { sheetMarks, startingShape } from '../core/shapes.ts';
+import { sheetLines, sheetMarks, startingShape } from '../core/shapes.ts';
 import { pieces } from '../core/paper.ts';
 import { useStore } from '../state/store.ts';
 import type { GuideOverlay } from './tools/guideOverlay.ts';
@@ -39,11 +39,13 @@ export function connectGuides(overlay: GuideOverlay): () => void {
     const { history, mode, introSeen } = useStore.getState();
     const cutting = mode === 'cutting';
     const { looseA, looseB } = loosenessOf(history);
+    const shape = startingShape(history.doc);
     overlay.set({
       plan: history.plan,
       looseA: cutting && looseA,
       looseB: cutting && looseB,
-      marks: sheetMarks(history.plan, startingShape(history.doc)),
+      marks: sheetMarks(history.plan, shape),
+      sheet: sheetLines(history.plan, shape),
       labels: cutting && !introSeen && !hasUserCuts(history),
     });
   };

@@ -219,3 +219,32 @@ export function sheetMarks(plan: FoldPlan, shape: StartingShape): SheetMarks {
   // The rim runs counter-clockwise from A to B, so its right-hand side is outside.
   return { aEnd: tip, bEnd, rim, out: [dy / length, -dx / length] };
 }
+
+/** The lines of the open sheet round the folded wedge: what the wedge is one part of. */
+export interface SheetLines {
+  /** The sheet's edge from the wedge's edge B round to its edge A, without the wedge's own rim. */
+  rim: Vec2[];
+  /** The far ends of the creases from the center, without the wedge's own two edges. */
+  creases: Vec2[];
+}
+
+/** The lines of a sheet of this plan that starts as `shape`. */
+export function sheetLines(plan: FoldPlan, shape: StartingShape): SheetLines {
+  const reach = sheetRim(plan, shape);
+  // Even wedges are turned copies of the wedge, odd ones mirror images. Straight rims bend only
+  // where a crease meets them; the round one gets points in between.
+  const parts = shape === 'round' ? Math.ceil(plan.omega / SHAPES.round.step) : 1;
+  const rim: Vec2[] = [];
+  const creases: Vec2[] = [];
+  for (let k = 1; k < plan.layers; k++) {
+    for (let i = 0; i < parts; i++) {
+      const share = i / parts;
+      const angle = (k + share) * plan.omega;
+      const point = polar(reach((k % 2 === 0 ? share : 1 - share) * plan.omega), angle);
+      rim.push(point);
+      if (i === 0 && k > 1) creases.push(point);
+    }
+  }
+  rim.push(polar(reach(0), 0));
+  return { rim, creases };
+}
