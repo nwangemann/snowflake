@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import type { StartingShape } from '../core/shapes.ts';
 import type { DecorStyle } from '../core/decor.ts';
 import type { Traits } from '../core/traits.ts';
-import { colors, controlStates, halo, motion, nameType } from '../design/tokens.ts';
+import { arrivalType, colors, controlStates, halo, motion, nameType } from '../design/tokens.ts';
 import { BARS, DOCK, HISTORY_PAIR, MENU_PANEL, MUTE_PLACE } from '../scene/layout.ts';
 import { LINK_KEY } from '../state/constants.ts';
 import type { DecorShelf, LinkProblem, ToolId } from '../state/store.ts';
@@ -602,5 +602,20 @@ export const PICTURE = {
   revokeMs: 60_000,
 } as const;
 
-/** The arrival words, shown under the paper until the first cut. */
-export const ARRIVAL_LINE = 'Cut the paper. Then unfold it.';
+/**
+ * The opening screen of a first visit: under the app's name, `line` says what the page is for. Both
+ * fade over `fadeMs` at the first cut, with the labels round the paper (`GUIDES.label`).
+ */
+export const ARRIVAL = {
+  line: 'Cut this folded paper. Unfold a snowflake that is yours alone.',
+  fadeMs: 600,
+} as const;
+
+/** The type of the opening words: the name's and the line's sizes in pixels, on a phone and wide. */
+export const ARRIVAL_VARS = {
+  '--arrival-name': `${arrivalType.namePx}px`,
+  '--arrival-name-wide': `${arrivalType.nameWidePx}px`,
+  '--arrival-line': `${arrivalType.linePx / 16}rem`,
+  '--arrival-line-wide': `${arrivalType.lineWidePx / 16}rem`,
+  '--arrival-fade': `${ARRIVAL.fadeMs}ms`,
+} as CSSProperties;

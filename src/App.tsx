@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CutSource } from './core/document.ts';
 import type { Place } from './core/drawing.ts';
-import { currentPaper, hasUserCuts, type TriedCut } from './core/history.ts';
+import { currentPaper, type TriedCut } from './core/history.ts';
 import { pickOf } from './core/naming.ts';
 import { OFFERED_ORDERS, type SymmetryOrder } from './core/symmetry.ts';
 import { exposeDebug } from './debug.ts';
@@ -23,6 +23,7 @@ import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
 import { attachTurnInput } from './ui/input/turnInput.ts';
 import { attachSkipInput } from './ui/input/skipInput.ts';
 import { DECOR_STYLE, DECOR_STYLES } from './core/decor.ts';
+import { Arrival, ArrivalSpoken } from './ui/Arrival.tsx';
 import { Card } from './ui/Card.tsx';
 import { UnfoldButton } from './ui/UnfoldButton.tsx';
 import { Bar } from './ui/Bar.tsx';
@@ -33,7 +34,7 @@ import { MuteButton } from './ui/MuteButton.tsx';
 import { attachMuteKey, attachSoundPrepare, BELL_CHIMES, sound } from './ui/sound.ts';
 import { OptionsStrip } from './ui/OptionsStrip.tsx';
 import {
-  ARRIVAL_LINE,
+  ARRIVAL_VARS,
   BAR_VARS,
   NAME_VARS,
   STATE_VARS,
@@ -76,7 +77,14 @@ import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
 import { connectAutosave, selectSurpriseReady, useStore, type ToolId } from './state/store.ts';
 
-const APP_VARS = { ...BAR_VARS, ...STATE_VARS, ...NAME_VARS, ...TILE_VARS, ...MENU_VARS };
+const APP_VARS = {
+  ...ARRIVAL_VARS,
+  ...BAR_VARS,
+  ...STATE_VARS,
+  ...NAME_VARS,
+  ...TILE_VARS,
+  ...MENU_VARS,
+};
 
 /** In the dev server, `?fixture=<n>` asks for the fixture paper of an offered order. */
 function fixtureOrder(): SymmetryOrder | null {
@@ -143,7 +151,6 @@ export function App() {
   // Decorate's late part and the tool made from it, once they are here.
   const [decorating, setDecorating] = useState<{ part: LatePart; tool: Decorate } | null>(null);
   const chromeHidden = useStore((s) => s.mode !== 'cutting');
-  const intro = useStore((s) => !s.introSeen && !hasUserCuts(s.history));
   const toolNames = useStore((s) => s.toolNames);
   const cutter = useStore((s) => s.mode === 'cutting' && s.tool === 'scissors');
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -546,9 +553,8 @@ export function App() {
       <svg ref={overlay} className="layer overlay" data-cutter={cutter} aria-hidden="true" />
       <div className="layer controls">
         <Tooltip />
-        <h1 className="visually-hidden">Snowflake</h1>
+        <ArrivalSpoken />
         <Spoken />
-        {!intro && <p className="visually-hidden">{ARRIVAL_LINE}</p>}
         <div ref={chrome} className="chrome" data-hidden={chromeHidden} inert={chromeHidden}>
           <Menu table={table} room={room} />
           <HistoryPair at="menu" />
@@ -561,7 +567,7 @@ export function App() {
           />
           <UnfoldButton />
           <div ref={dock} className="dock">
-            {intro && <p className="notice arrival">{ARRIVAL_LINE}</p>}
+            <Arrival />
             <Messages>
               <Notices notice={notice} onDone={clearNotice} />
             </Messages>

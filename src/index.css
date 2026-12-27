@@ -619,6 +619,70 @@ button[data-quiet]:focus-visible {
   margin-top: calc(-1 * var(--dock-gap));
 }
 
+/* The opening words of a first visit, straight on the night at the foot of the free area. The folded
+   paper narrows to its tip there: on an upright phone the words keep to the room left of it. */
+.arrival {
+  max-width: calc(50vw - 52px);
+  padding-left: 8px;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.arrival h1 {
+  margin: 0 0 4px;
+  font-family: var(--name-family);
+  font-size: min(var(--arrival-name), 6.2vw);
+  font-weight: var(--name-weight);
+  line-height: 1.15;
+}
+
+.arrival p {
+  margin: 0;
+  font-size: var(--arrival-line);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+/* Out of the messages' way as it fades. */
+.arrival[data-gone='true'] {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--arrival-fade) ease-out,
+    visibility 0s linear var(--arrival-fade);
+}
+
+@media (min-width: 600px) {
+  .arrival {
+    max-width: min(20rem, 30vw);
+  }
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  .arrival {
+    padding: 0 0 16px 16px;
+  }
+
+  .arrival h1 {
+    margin-bottom: 8px;
+    font-size: var(--arrival-name-wide);
+  }
+
+  .arrival p {
+    font-size: var(--arrival-line-wide);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival[data-gone='true'] {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
+
 .notice {
   margin: 0;
   padding: 0 16px;
@@ -2617,8 +2681,8 @@ button[data-quiet]:focus-visible {
   }
 }
 
-/* The sliders take the arrival line's place at the foot of the free area. */
-.dock:has(> .decor-sliders) > .notice.arrival {
+/* The sliders take the opening words' place at the foot of the free area. */
+.dock:has(> .decor-sliders) > .arrival {
   display: none;
 }
 

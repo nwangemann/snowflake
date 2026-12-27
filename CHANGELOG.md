@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A first visit says what the page is: its name and one sentence stand beside the folded paper until the first cut.
+
 ## 1.0.0
 
 - With reduced motion, the open snowflake's card is simply there, and simply gone when it is hidden, with no slide.

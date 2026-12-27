@@ -67,6 +67,9 @@ export const nameType = {
   slack: 0.01,
 } as const;
 
+/** The opening words: the app's name in the snowflakes' serif, and the line under it, in pixels. */
+export const arrivalType = { namePx: 24, nameWidePx: 48, linePx: 15, lineWidePx: 18 } as const;
+
 export const motion = {
   /** Fades and slides of whole controls, in milliseconds; nothing bounces or overshoots. */
   controlMs: 160,
