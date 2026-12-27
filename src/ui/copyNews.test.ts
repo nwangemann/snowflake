@@ -35,8 +35,15 @@ describe('what is said of a copy', () => {
   });
 
   it('says of every other answer that what is saved is safe', () => {
-    for (const is of ['newer', 'large', 'broken', 'failed', 'refused'] as const)
+    for (const is of ['newer', 'large', 'broken', 'failed'] as const)
       expect(opened({ is })).toContain('What is saved here has not changed.');
     expect(opened({ is: 'stopped' })).toContain('Nothing saved here is lost.');
+  });
+
+  it('says it of a refusal only when it was read back', () => {
+    const [same, not] = [true, false].map((unchanged) => opened({ is: 'refused', unchanged }));
+    expect(same).toContain('What is saved here has not changed.');
+    expect(not).toContain('What was saved here may be gone');
+    expect(not).not.toContain('has not changed');
   });
 });

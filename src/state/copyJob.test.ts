@@ -6,6 +6,7 @@ import { readCopy, type OpenedCopy } from './copyFile.ts';
 import { makeCopy, withNotStored, type MadeCopy, type NotStored } from './copyJob.ts';
 import { memoryDb, memoryStorage, type MemoryDb } from './db.fixtures.ts';
 import { toFlake } from './db.ts';
+import { useStore } from './store.ts';
 
 // Making a copy of what the database holds and of what it does not have yet, and opening it on the
 // page, as where no worker starts: Node has none.
@@ -100,6 +101,36 @@ describe('what storage may not have', () => {
   });
 });
 
+const drop = () => {
+  db.stores.flakes = new Map();
+  db.stores.work = new Map();
+};
+/** Opens a copy that storage refuses, `then` coming with the refusal; what is said and stored. */
+const refuse = async (then: () => void) => {
+  const made = await makeCopy({ ...nothing, table: work([c]) }, AT);
+  if (made.is !== 'made') throw new Error(made.is);
+  db.refuses = (kind) => {
+    if (kind !== 'put') return false;
+    db.refuses = () => false;
+    // After the refused transaction has been undone.
+    setTimeout(then);
+    return true;
+  };
+  // The answer is read only once `then` has come.
+  const { mergeCopy } = useStore.getState();
+  const slow: typeof mergeCopy = async (copy) => {
+    const merged = await mergeCopy(copy);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return merged;
+  };
+  useStore.setState({ mergeCopy: slow });
+  try {
+    return await openCopyAway(made.file);
+  } finally {
+    useStore.setState({ mergeCopy });
+  }
+};
+
 describe('a copy on the page', () => {
   it('is made, and opened on an empty device', async () => {
     db.stores.flakes.set(idOf(a), record([a], { ordinal: 3 }));
@@ -124,10 +155,44 @@ describe('a copy on the page', () => {
     if (made.is !== 'made') throw new Error(made.is);
     db.stores.flakes.clear();
     db.refuses = (kind) => kind === 'put';
-    expect(await openCopyAway(made.file)).toEqual({ is: 'refused' });
+    useStore.setState({ shelf: [], highest: 0 });
+    expect(await openCopyAway(made.file)).toEqual({ is: 'refused', unchanged: true });
     expect(db.stores.flakes.size).toBe(0);
     db.refuses = () => true;
     expect(await makeCopyAway(AT)).toEqual({ is: 'failed' });
+  });
+
+  describe('says of a refused one that nothing has changed only when it was read back', () => {
+    beforeEach(async () => {
+      db.stores.flakes.set(idOf(a), record([a], { ordinal: 1 }));
+      db.stores.work
+        .set('highest', 1)
+        .set('current', work([b]))
+        .set('rescue', work([b, c]));
+      await useStore.getState().refreshShelf();
+    });
+
+    it('when all of it is there', async () => {
+      expect(await refuse(() => {})).toEqual({ is: 'refused', unchanged: true });
+    });
+
+    it.each([
+      ['everything', drop],
+      ['the snowflakes', () => db.stores.flakes.clear()],
+      ['the paper on the table', () => db.stores.work.delete('current')],
+      ['a paper put aside', () => db.stores.work.delete('rescue')],
+      ['the highest number', () => db.stores.work.delete('highest')],
+      ['the answer', () => (db.refuses = () => true)],
+    ])('not when %s has gone', async (_, then) => {
+      expect(await refuse(then)).toEqual({ is: 'refused', unchanged: false });
+    });
+
+    it('not when it had gone before, and puts nothing back', async () => {
+      drop();
+      expect(await refuse(() => {})).toEqual({ is: 'refused', unchanged: false });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([db.stores.flakes.size, db.stores.work.size]).toEqual([0, 0]);
+    });
   });
 
   it('says what a wrong file is', async () => {

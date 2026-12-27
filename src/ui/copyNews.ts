@@ -48,6 +48,7 @@ export const handedOn = (outcome: PictureOutcome, fileName: string): string =>
   })[outcome];
 
 const SAFE = 'What is saved here has not changed.';
+const PERHAPS_GONE = 'What was saved here may be gone: not all of it could be read back.';
 const RELOAD = 'Reload the page, then open it again.';
 
 /** What is said once a file has been opened. */
@@ -64,7 +65,7 @@ export function opened(answer: CopyOpened): string {
     case 'failed':
       return `The browser could not read this file. Please choose it again. ${SAFE}`;
     case 'refused':
-      return `The copy could not be saved here. The device may be short of room. ${SAFE}`;
+      return `The copy could not be saved here. The device may be short of room. ${answer.unchanged ? SAFE : PERHAPS_GONE}`;
     case 'stopped':
       return `Opening the copy was cut short. ${RELOAD} Nothing saved here is lost.`;
   }

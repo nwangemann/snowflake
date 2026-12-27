@@ -427,6 +427,30 @@ export async function readHeld(): Promise<Held | null> {
   return found && work.read ? { flakes: found.value, ...work.read() } : null;
 }
 
+/** The keys of everything that is stored, and the highest number given. */
+export interface HeldKeys {
+  flakes: string[];
+  work: string[];
+  highest: number;
+}
+
+/** What is stored, by its keys alone, read in one transaction; null when storage fails. */
+export async function readKeys(): Promise<HeldKeys | null> {
+  const asked: { read?: () => HeldKeys } = {};
+  const found = await transact<unknown>([FLAKES, WORK], 'readonly', (tx) => {
+    const flakes = tx.objectStore(FLAKES).getAllKeys();
+    const work = tx.objectStore(WORK).getAllKeys();
+    const highest: IDBRequest<unknown> = tx.objectStore(WORK).get(HIGHEST);
+    asked.read = () => ({
+      flakes: flakes.result.map(String),
+      work: work.result.map(String),
+      highest: isOrdinal(highest.result) ? highest.result : 0,
+    });
+    return highest;
+  });
+  return found && asked.read ? asked.read() : null;
+}
+
 /**
  * Goes on in the same transaction once a request has succeeded. An error thrown there would reach
  * the page and leave the transaction half done, so it undoes the transaction instead.

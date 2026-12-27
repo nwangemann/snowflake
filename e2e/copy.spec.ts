@@ -186,6 +186,43 @@ test('a wrong file is said to be one, and changes nothing @every-engine', async 
   expect(errors).toEqual([]);
 });
 
+/** From now on the first record a copy adds is refused, and with `drops` the browser drops the database. */
+const refuseCopy = (page: Page, drops: boolean) =>
+  page.evaluate(`IDBObjectStore.prototype.add = function () {
+    this.transaction.abort();
+    if (${drops}) indexedDB.deleteDatabase('snowflake');
+    throw new Error('full');
+  }`);
+
+test('a refused copy says that nothing has changed only when that is so @every-engine', async ({
+  page,
+}) => {
+  // Without a worker the page opens the copy itself, where it can be refused.
+  await page.addInitScript('delete window.Worker');
+  await comeBack(page);
+  await seeAll(page);
+  const { text } = await saveCopy(page);
+  const other = JSON.parse(text) as { flakes: { doc: { cuts: unknown[] } }[] };
+  // The first of its papers is new here: it has one cut less.
+  other.flakes[0]!.doc.cuts.pop();
+  const before = await saved(page);
+  await refuseCopy(page, false);
+  await openCopy(page, JSON.stringify(other));
+  await expect(news(page)).toContainText('What is saved here has not changed.');
+  expect(await saved(page)).toEqual(before);
+
+  await refuseCopy(page, true);
+  await openCopy(page, JSON.stringify(other));
+  await expect(news(page)).toContainText('What was saved here may be gone');
+  await expect(news(page)).not.toContainText('has not changed');
+  // An open page does not fill the database again.
+  await button(page, 'Close').click();
+  await button(page, 'Menu').click();
+  await expect(page.locator('.shelf-flake')).toHaveCount(0);
+  const { work, flakes } = await saved(page);
+  expect([work, flakes]).toEqual([{}, []]);
+});
+
 test('where a finger is the pointer the copy goes to the share sheet, or is downloaded', async ({
   page,
 }) => {

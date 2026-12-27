@@ -12,6 +12,7 @@
 - A saved snowflake that was saved without its picture, as when storage was full, gets one on a later visit. It used to keep an empty box.
 - A paper is no longer lost when a new sheet is taken within a moment of its last cut and the browser, short of room, refuses once to put it among the saved ones.
 - A snowflake cut further and taken back with Undo keeps those undone cuts among the saved ones when a new sheet takes its place. They used to be lost when the snowflake was saved already.
+- After a copy that could not be saved, the menu says that nothing here has changed only when it has looked. A browser on a completely full device can lose what was saved, and the menu then says that it may be gone.
 - When the print template cannot be loaded, the card says so, and the second time says to reload the page. It used to say that the browser cannot print.
 
 ## 1.1.0
