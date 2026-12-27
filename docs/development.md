@@ -69,14 +69,17 @@ In the dev server, `?fixture=<n>` (n one of 4, 5, 6, 8, 12) opens a sheet folded
 
 Each JSON file in `e2e/stored` is everything one release had stored in a browser after real use: the database with its version, stores and index, the settings in localStorage, and the pictures' bytes as text. `papers` holds a fingerprint of each paper as that release made it. `e2e/stored.spec.ts` puts each file into a new browser profile and opens the page. It checks the paper on the table, each saved snowflake's name, number and place, that opening changes nothing stored (a record without a picture gains one), and that opening, taking up, deleting with Undo and saving a new one work. One test puts a picture in as a Blob, the way versions before the first release stored it, and checks that it is shown and that it comes back from a delete as bytes. A failure there means a release that would lose somebody's snowflakes: mend the app, never the file.
 
-**A file is never made again once its release is public.** A later release adds its own beside it, and the test then runs on all of them. Only while its release is not out yet can a file that proves wrong be deleted and made again.
+**A file is never made again once its release is public.** A later release adds its own beside it, and the test then runs on all of them. Only while its release is not out yet can a file that proves wrong be deleted and made again, the device and its copy together.
 
-`npm run build`, then `node scripts/stored-device.mjs --out e2e/stored/<release>.json [--shots <dir>]` makes one. It serves the build and uses it in Chromium with the mouse for about two minutes, and it refuses to write over a file that is there. When the app stores something new, give the script a step that brings it about. What the file holds:
+`npm run build`, then `node scripts/stored-device.mjs --out e2e/stored/<release>.json --copy e2e/stored/copy-<release>.json [--shots <dir>]` makes one, and the copy of it. It serves the build and uses it in Chromium with the mouse for about two minutes, and it refuses to write over a file that is there. When the app stores something new, give the script a step that brings it about. What the file holds:
 
+- `settings`: the choices and marks in localStorage, the initials for saved pictures among them (from 1.2.0 on).
 - `work`: `current` with undone cuts, `highest` above the number of every snowflake that is left (one was deleted), and `rescue`.
 - `flakes`: snowflakes cut by hand, by Surprise, with a pattern and with decorations; an order kept from the dial (`variantOf`); one with `redo`; folded papers with and without undone cuts, and one with `draft`; with a picture and without. Most snowflakes there have none, to keep the file small.
 
 What it does not hold: `rescue-2` and `rescue-3` (the same value under another key), `variantOf: null` (written only when a snowflake has no number, which no release leaves), `snowflake.protectAsked` (Firefox alone keeps it, while its question is unanswered), and anything of a snowflake opened from a link, because none of it is stored (the script opens one and checks that). Two things are arranged, since no visitor can bring them about at will: the saved work of a newer release, which the app then sets aside as `rescue`, and a browser that will not draw a picture.
+
+Each `copy-<release>.json` is the file Save a copy gave on the device of the same release, from 1.2.0 on, the first release that writes one. `src/state/copyFile.test.ts` opens it and compares every snowflake, number, date and paper with that device. People keep such files for years, so the rule is the same: mend the reader, never the file.
 
 ## Performance readout
 

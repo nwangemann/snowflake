@@ -13,9 +13,11 @@ import {
 // What an earlier release left on a visitor's device still opens. Each file in `stored` is what the
 // app of one release had stored after real use (`scripts/stored-device.mjs`). It is put into the
 // browser before the page opens. A test that fails here is a release that would lose somebody's
-// snowflakes: the app is what is mended, never the file.
+// snowflakes: the app is what is mended, never the file. The copies a release wrote, beside them, are
+// opened by `src/state/copyFile.test.ts`.
 
 const FOLDER = new URL('./stored/', import.meta.url);
+const isDevice = (name: string): boolean => name.endsWith('.json') && !name.startsWith('copy-');
 /** A page that is drawing: longer than its pictures and its saves take. */
 const SLOW_MS = 20_000;
 const SETTLED_MS = 1500;
@@ -93,7 +95,7 @@ function countLine(nth: number): string {
   return `Your ${nth}${ending} snowflake`;
 }
 
-for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json'))) {
+for (const file of readdirSync(FOLDER).filter(isDevice)) {
   const release = JSON.parse(readFileSync(new URL(file, FOLDER), 'utf8')) as Release;
   const name = file.replace('.json', '');
   const { current, highest } = release.work;
@@ -243,6 +245,10 @@ for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json')))
       await button(page, 'Unfold').click();
       await inMode(page, 'present');
       await expect(page.locator('.card')).toContainText(countLine(highest + 1));
+      await page.locator('.card .card-more summary').click();
+      await expect(page.getByRole('textbox', { name: 'Initials', exact: true })).toHaveValue(
+        release.settings['snowflake.initials'] ?? '',
+      );
       await expect
         .poll(async () => (await readDevice(page)).flakes.length, { timeout: SLOW_MS })
         .toBe(release.flakes.length + 1);

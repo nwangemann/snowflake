@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import stored100 from '../../e2e/stored/first-release.json?raw';
 import stored110 from '../../e2e/stored/1.1.0.json?raw';
+import stored120 from '../../e2e/stored/1.2.0.json?raw';
+import copy120 from '../../e2e/stored/copy-1.2.0.json?raw';
 import {
   replayDocument,
   SHARE_LIMITS,
@@ -74,6 +76,15 @@ function opened(text: string): OpenedCopy {
 const file = (fields: object): string =>
   JSON.stringify({ kind: COPY_KIND, version: COPY_VERSION, savedAt: SAVED_AT, ...fields });
 
+/** A paper's fingerprint, as `paperOf` in `e2e/stored/device.ts` takes it. */
+async function fingerprint(document: FlakeDocument): Promise<string> {
+  const paper = JSON.stringify(replayDocument(document).papers.at(-1));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(paper));
+  return [...new Uint8Array(digest).slice(0, 8)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 /** A document of a later release: an engine this one does not have. */
 const later = { version: 2, n: 6, cuts: [snip(0.2)] };
 
@@ -81,6 +92,7 @@ describe('a copy of what the releases left on a device', () => {
   for (const [release, text] of [
     ['1.0.0', stored100],
     ['1.1.0', stored110],
+    ['1.2.0', stored120],
   ] as const) {
     const device = JSON.parse(text) as {
       work: Record<string, unknown>;
@@ -113,6 +125,42 @@ describe('a copy of what the releases left on a device', () => {
         expect(replayDocument(flake.doc).papers.at(-1)).toEqual(
           replayDocument((toFlake(flakes[i]) as ShelfFlake).doc).papers.at(-1),
         );
+    });
+  }
+});
+
+// The file a visitor of that release has in a folder, and what the device it is of had stored. Neither
+// is written by the code under test: one that fails here is a copy that would no longer open.
+describe('a copy that a release wrote', () => {
+  for (const [release, stored, text] of [['1.2.0', stored120, copy120]] as const) {
+    const device = JSON.parse(stored) as {
+      work: { current: { doc: FlakeDocument; redo: CutSource[] }; highest: number };
+      flakes: (ShelfFlake & { draft?: string })[];
+      papers: Record<string, string>;
+    };
+
+    it(`of ${release} opens with every snowflake, number and date`, () => {
+      const copy = opened(text);
+      const expected = device.flakes.map((flake) => {
+        const { draft: _, ...kept } = flake;
+        return { ...kept, thumb: null };
+      });
+      expect(expected.length).toBe(10);
+      expect(copy.flakes).toEqual(expected);
+      expect(copy.table).toEqual(device.work.current);
+      expect(copy.highest).toBe(device.work.highest);
+      expect(copy.savedAt).toBe((JSON.parse(text) as { savedAt: number }).savedAt);
+      expect(copy.savedAt).toBeGreaterThan(Math.max(...expected.map((flake) => flake.createdAt)));
+      // What was put aside there is the work of a later release.
+      expect(copy).toMatchObject({ partial: [], unread: 1, lacking: 0, newer: 1 });
+    });
+
+    it(`of ${release} gives the papers it had`, async () => {
+      const copy = opened(text);
+      const papers: Record<string, string> = {};
+      for (const { id, doc: document } of [...copy.flakes, { ...copy.table!, id: 'table' }])
+        papers[id] = await fingerprint(document);
+      expect(papers).toEqual(device.papers);
     });
   }
 });

@@ -1,19 +1,26 @@
 // Makes the file of what a release leaves on a visitor's device, for the test that a later release
 // still opens it (e2e/stored.spec.ts):
 //
-//   npm run build && node scripts/stored-device.mjs --out e2e/stored/<release>.json [--shots <dir>]
+//   npm run build && node scripts/stored-device.mjs --out e2e/stored/<release>.json \
+//     --copy e2e/stored/copy-<release>.json [--shots <dir>]
 //
 // It serves the build, opens it in Chromium and uses it as a visitor does, with the mouse on the
 // controls and the paper, until the browser holds one of everything the app can store; then it reads
 // the browser's storage and writes it down. Surprise and the clock make every run another file, and
 // a file is the record of one release: a file that is there is never written over. A later release
-// adds its own beside it.
+// adds its own beside it. Only while its release is not out yet may a file that proves wrong be made
+// again: delete it, and its copy with it, and run the script once more. Once the release is out,
+// never.
+//
+// With `--copy` it then puts what it wrote down into an empty browser, presses Save a copy there and
+// keeps that file too, for the test that a later release still opens a copy (`copyFile.test.ts`). The
+// two belong together: the test holds the copy to the device it is of.
 //
 // Two things are arranged, because no visitor can bring them about at will: the saved work of a
 // newer release, which this one cannot read and sets aside, and a browser that will not draw a
-// picture.
+// picture, neither on the page nor in the worker that draws the missing ones.
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -32,16 +39,22 @@ const OTHER_TAB_MS = 2600;
 const STUCK_MS = 8000;
 const STEPS_A_SIDE = 12;
 
-const { values } = parseArgs({ options: { out: { type: 'string' }, shots: { type: 'string' } } });
+const { values } = parseArgs({
+  options: { out: { type: 'string' }, copy: { type: 'string' }, shots: { type: 'string' } },
+});
 if (!values.out) {
-  console.error('usage: node scripts/stored-device.mjs --out <file> [--shots <dir>]');
+  console.error(
+    'usage: node scripts/stored-device.mjs --out <file> [--copy <file>] [--shots <dir>]',
+  );
   process.exit(1);
 }
 const out = resolve(values.out);
-if (existsSync(out)) {
-  console.error(`${out} is there already: it is the record of a release and is never made again.`);
-  process.exit(1);
-}
+const copyOut = values.copy ? resolve(values.copy) : null;
+for (const file of [out, copyOut])
+  if (file && existsSync(file)) {
+    console.error(`${file} is there already: it is the record of a release.`);
+    process.exit(1);
+  }
 if (values.shots) mkdirSync(values.shots, { recursive: true });
 
 /** A port nothing is listening on. */
@@ -231,6 +244,11 @@ const REFUSE_PICTURES = `(() => {
 })()`;
 const ALLOW_PICTURES = `HTMLCanvasElement.prototype.toBlob = window.drawsPictures`;
 
+/** The worker that draws the pictures saved snowflakes lack, which would fill in those refused above. */
+const DRAWER = '**/shelfPicture.worker-*.js';
+
+const INITIALS = 'Zoë';
+
 const RIM = [
   [0.75, -0.05],
   [0.97, 0.22],
@@ -253,6 +271,7 @@ const LOOP = [
 ];
 
 async function makeEverything(context) {
+  await context.route(DRAWER, (route) => route.abort());
   const page = await context.newPage();
   page.setDefaultTimeout(STUCK_MS);
   page.on('pageerror', (error) => console.error(`page error: ${error.message}`));
@@ -348,6 +367,7 @@ async function makeEverything(context) {
   await me.press(me.card.locator('.card-try').getByRole('button', { name: 'Rays', exact: true }));
   await me.wait(500);
   await me.press(me.card.getByRole('button', { name: 'Keep it', exact: true }));
+  await me.card.getByRole('textbox', { name: 'Initials', exact: true }).fill(INITIALS);
   await me.wait(DRAWN_MS);
   await me.shot('4-decorated');
   await me.newSheet();
@@ -460,6 +480,25 @@ async function papersOf(device) {
   return papers;
 }
 
+/** The file Save a copy gives on this device. */
+async function copyOf(device) {
+  const context = await browser.newContext(PLACE);
+  const page = await context.newPage();
+  const me = visitor(page);
+  await openEmptyPage(page);
+  await fillDevice(page, device);
+  await me.open();
+  await me.press(page.locator('.menu-button'));
+  await me.press(me.button('See all'));
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    me.press(me.button('Save a copy')),
+  ]);
+  const text = readFileSync(await download.path(), 'utf8');
+  await context.close();
+  return text;
+}
+
 try {
   const context = await browser.newContext({
     ...PLACE,
@@ -491,8 +530,13 @@ ${device.flakes.map(line).join(',\n')}
 "papers": ${line(papers)}
 }
 `;
+  const copy = copyOut && (await copyOf(device));
   writeFileSync(out, text);
   console.log(`${out}: ${(text.length / 1024).toFixed(0)} KB`);
+  if (copy) {
+    writeFileSync(copyOut, copy);
+    console.log(`${copyOut}: ${(copy.length / 1024).toFixed(0)} KB`);
+  }
 } finally {
   await browser.close();
   await server.close();

@@ -116,6 +116,6 @@ The engine is the code, its numbers and the exact version of `clipper2-ts`. `eng
 
 - `src/core/document.golden.test.ts`: papers, ids, names and link texts as they were first made.
 - `src/core/codec.fixtures.ts`: links as they were sent. `npm run test:e2e:papers` opens them and compares papers in three browser engines with Node.
-- `e2e/stored`: everything a release leaves on a device, opened again by `e2e/stored.spec.ts`.
+- `e2e/stored`: everything a release leaves on a device, opened again by `e2e/stored.spec.ts`; and the copies of everything saved that releases wrote, opened again by `src/state/copyFile.test.ts`.
 
 A failure in one of these means snowflakes that people have would change or be lost. The code is mended, never the expected value.
