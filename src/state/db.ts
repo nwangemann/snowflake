@@ -316,8 +316,8 @@ export async function saveWork(
       next(s.getAllKeys(), (keys) => {
         const free = RESCUES.find((key) => !keys.includes(key));
         if (free === undefined) return;
-        s.put(value, free);
-        save();
+        // After it, as in `inTurn`.
+        next(s.put(value, free), save);
       });
     });
     return there;
@@ -345,8 +345,7 @@ export async function setWorkAside(saved: SavedWork, newer: WorkRecord | null): 
       next(s.getAllKeys(), (keys) => {
         const free = RESCUES.filter((key) => !keys.includes(key));
         if (free.length < papers.length) return;
-        papers.forEach((paper, i) => s.put(paper, free[i]));
-        s.delete(CURRENT);
+        inTurn([...papers.map((paper, i) => () => s.put(paper, free[i])), () => s.delete(CURRENT)]);
         done = true;
       });
     });

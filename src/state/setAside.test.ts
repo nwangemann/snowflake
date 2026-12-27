@@ -144,6 +144,19 @@ describe('a new sheet asked for on the fault page', () => {
     expect([work('current'), rescued()]).toEqual([saved, []]);
   });
 
+  it('loses nothing where a full browser carries out half of what it refused', async () => {
+    db.leaks = true;
+    db.refuses = (kind, _, key) => kind === 'put' && key.startsWith('rescue');
+    ask();
+    await open();
+    expect([work('current'), rescued()]).toEqual([saved, []]);
+    db.stores.work.set('current', strange);
+    await open();
+    s().commitCut(snip(0.2));
+    await wait(LONG_MS);
+    expect([work('current'), rescued()]).toEqual([strange, []]);
+  });
+
   it('is not opened without being asked for', async () => {
     await open();
     expect(s().history.doc).toEqual(saved.doc);
