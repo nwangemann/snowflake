@@ -11,7 +11,7 @@ import { documentId } from '../core/naming.ts';
 import { userCuts } from '../core/shapes.ts';
 import { NEW_SHEET_KEY, SHOWN_KEY, UNSAVED_KEY } from './constants.ts';
 import { toFlake, toRecord, type SavedWork, type ShelfFlake, type WorkRecord } from './db.ts';
-import { contains, sameFlake } from './shelf.ts';
+import { contains, holds, sameFlake } from './shelf.ts';
 
 /**
  * Leaves the paper this tab shows for the page that is loaded in its place, and for no other: a tab
@@ -183,5 +183,5 @@ export function placeOf({ table }: Unsaved, saved: SavedWork): 'table' | 'held' 
     table.bases.includes(documentId(doc)) ||
     contains(table.doc, doc);
   if (goesOver) return 'table';
-  return bare || contains(doc, table.doc) ? 'held' : 'aside';
+  return bare || holds(saved.record, table) ? 'held' : 'aside';
 }

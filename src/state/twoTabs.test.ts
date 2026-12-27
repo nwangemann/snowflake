@@ -56,6 +56,15 @@ const foldedRecord = (paper: { doc: FlakeDocument; redo: CutSource[] }) => ({
   folded: true,
 });
 
+/** What makes a record an unfolded one of this paper. */
+const flakeOf = (doc: FlakeDocument) => ({
+  id: id(doc),
+  doc,
+  folded: undefined,
+  redo: undefined,
+});
+const lastCut = (x: number) => JSON.stringify(paperOf(x).cuts[0]);
+
 let db: MemoryDb;
 let locks: MemoryLocks;
 let tabs: Tab[];
@@ -1054,4 +1063,61 @@ describe('a copy opened with two tabs open', () => {
     expect(first.s().shelf).toEqual([]);
     expect(shelf()).toEqual([]);
   });
+
+  it.each([
+    ['folded', { flakes: [], table: { doc: paperOf(0.3), redo: [] } }],
+    ['unfolded', { flakes: [{ ...snowflake, ...flakeOf(paperOf(0.3)) }], table: null }],
+  ])('loses no cut undone after it, when it has the paper %s', async (_, theirs) => {
+    for (const tab of [first, second]) {
+      const further = tab.cut(tab === first ? 0.8 : 0.6);
+      await wait(SAVED_MS);
+      await tab.s().mergeCopy(copy(theirs as Partial<OpenedCopy>));
+      tab.s().undo();
+      await wait(LONG_MS);
+      tab.s().startNew(8);
+      await wait(LONG_MS);
+      const cuts = further.cuts.map((cut) => JSON.stringify(cut));
+      const back = shelf().map(({ doc, redo }) =>
+        [...doc.cuts, ...(redo ?? []).toReversed()].map((cut) => JSON.stringify(cut)),
+      );
+      expect(back).toContainEqual(cuts);
+    }
+  });
+
+  it('gives no number twice when a snowflake deleted in the other tab is brought back', async () => {
+    const mine = first.cut(0.8);
+    await first.s().keepOnShelf(mine, null);
+    first.s().foldedBack();
+    first.s().startNew(6);
+    await wait(LONG_MS);
+    await second.s().refreshShelf();
+    await second.s().openFlake(id(mine));
+    await second.s().deleteFlake();
+    expect(shelf().filter(({ folded }) => !folded)).toEqual([]);
+    await first.s().mergeCopy(copy());
+    await second.s().undoDelete();
+    await wait(LONG_MS);
+    const numbers = shelf().flatMap(({ ordinal }) => ordinal ?? []);
+    expect(numbers.toSorted()).toEqual([1, 2]);
+  });
+});
+
+it('keeps the undone cuts of each of two tabs that come to the same paper', async () => {
+  const first = await openTab();
+  const second = await openTab();
+  await wait(LONG_MS);
+  first.cut(0.8);
+  second.cut(0.6);
+  await wait(LONG_MS);
+  first.s().undo();
+  second.s().undo();
+  await wait(LONG_MS);
+  await first.close();
+  await wait(LONG_MS);
+  await second.close();
+  await wait(LONG_MS);
+  const work = db.stores.work.get('current') as { doc: FlakeDocument; redo: CutSource[] };
+  const undone = [work, ...shelf()].flatMap(({ doc, redo }) => [...doc.cuts, ...(redo ?? [])]);
+  const has = (x: number) => undone.some((cut) => JSON.stringify(cut) === lastCut(x));
+  expect([has(0.8), has(0.6)]).toEqual([true, true]);
 });

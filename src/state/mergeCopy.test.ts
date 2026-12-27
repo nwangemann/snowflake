@@ -11,9 +11,12 @@ import {
   loadFlakes,
   loadHighest,
   mergeCopy,
+  removeFlake,
   removeFolded,
+  removeIfWork,
   restoreFlake,
   savePictures,
+  saveWork,
   toFlake,
   type ShelfFlake,
 } from './db.ts';
@@ -259,13 +262,127 @@ describe('a record that is changed after a copy came in', () => {
     expect(stored(a)).not.toHaveProperty('folded');
   });
 
-  it('is not written over by Undo of a Delete: what the copy had goes beside it', async () => {
+  it('is not written over by Undo of a Delete: what was deleted goes beside it', async () => {
     const deleted = toFlake(folded([a], cutsOf(b)))!;
     put({ ...deleted });
     await removeFolded(deleted.id);
     await mergeCopy(copyOf({ flakes: [folded([a], cutsOf(c))] }), deleted);
     expect(await restoreFlake(deleted)).toBe(true);
-    expect(stored(a)!.redo).toEqual(cutsOf(b));
-    expect(stored(a, c)).toMatchObject({ folded: true, redo: [] });
+    // What is saved by now stays; the undone cuts of the other are a paper of their own.
+    expect(stored(a)!.redo).toEqual(cutsOf(c));
+    expect(stored(a, b)).toMatchObject({ folded: true, redo: [] });
+  });
+});
+
+describe('undone cuts, when a paper is saved that is there already', () => {
+  const kept = (redo: CutSource[]) => toFlake(folded([a], redo))!;
+
+  it.each([
+    ['a folded paper', folded([a])],
+    ['a snowflake', record([a], 1, { ordinal: 1 })],
+  ])('go into the record where %s is there without any', async (_, there) => {
+    put(there);
+    expect(await keepFlake(kept(cutsOf(b, c)), null)).toBe('known');
+    expect(stored(a)).toEqual({ ...there, redo: cutsOf(b, c) });
+    expect(db.stores.flakes.size).toBe(1);
+    // One that has more keeps them.
+    await keepFlake(kept(cutsOf(c)), null);
+    expect(stored(a)!.redo).toEqual(cutsOf(b, c));
+  });
+
+  it('go beside it where it has others, or some only a later release can read', async () => {
+    for (const redo of [cutsOf(c), [later]]) {
+      db.stores.flakes.clear();
+      put(folded([a], redo));
+      await keepFlake(kept(cutsOf(b)), null);
+      expect(stored(a)!.redo).toEqual(redo);
+      expect(stored(a, b)).toMatchObject({ folded: true });
+    }
+  });
+
+  it('are kept from a tab in line too, whose own draft it may write over', async () => {
+    put(folded([a]));
+    await keepAside(kept(cutsOf(b)), [], 'tab');
+    expect(stored(a)).toEqual(folded([a], cutsOf(b)));
+    put(folded([a], cutsOf(b), { draft: 'tab' }));
+    await keepAside(kept(cutsOf(c)), [], 'tab');
+    expect(stored(a)).toEqual(folded([a], cutsOf(c), { draft: 'tab' }));
+  });
+
+  it('outlive the record when a tab that never saw them takes it away', async () => {
+    const seen = { id: idOf(a), redo: [] };
+    const further = { doc: doc(a, c), redo: [] };
+    put(folded([a], cutsOf(b)));
+    await saveWork(further, { takenUp: [seen] });
+    expect([stored(a), stored(a, b)?.folded]).toEqual([undefined, true]);
+
+    db.stores.flakes.clear();
+    put(folded([a], cutsOf(b)));
+    await keepAside(toFlake(folded([a, c]))!, [seen], 'tab');
+    expect([stored(a), stored(a, b)?.folded]).toEqual([undefined, true]);
+
+    db.stores.flakes.clear();
+    put(folded([a], cutsOf(b)));
+    db.stores.work.set('current', { doc: doc(a), redo: cutsOf(c) });
+    expect(await removeIfWork(idOf(a))).toBe(true);
+    expect([stored(a), stored(a, b)?.folded]).toEqual([undefined, true]);
+  });
+
+  it('go with the record when the tab knew them, or the paper has them', async () => {
+    const further = { doc: doc(a, c), redo: [] };
+    put(folded([a], cutsOf(b)));
+    await saveWork(further, { takenUp: [{ id: idOf(a), redo: cutsOf(b) }] });
+    expect(db.stores.flakes.size).toBe(0);
+    put(folded([a], cutsOf(c)));
+    await saveWork(further, { takenUp: [{ id: idOf(a), redo: [] }] });
+    expect(db.stores.flakes.size).toBe(0);
+  });
+
+  it('that another tab saved are in what a Delete hands over for Undo', async () => {
+    put(folded([a], cutsOf(b)), record([c], 1, { ordinal: 1, redo: cutsOf(a) }));
+    expect((await removeFolded(idOf(a)))?.was?.redo).toEqual(cutsOf(b));
+    expect((await removeFlake(idOf(c)))?.was?.redo).toEqual(cutsOf(a));
+    expect(db.stores.flakes.size).toBe(0);
+  });
+});
+
+const deletedOne = () => toFlake(record([a], 10, { ordinal: 2, redo: cutsOf(b) }))!;
+
+describe('a snowflake that is brought back', () => {
+  it('has its number again', async () => {
+    db.stores.work.set('highest', 5);
+    await restoreFlake(deletedOne());
+    expect(stored(a)).toMatchObject({ ordinal: 2, createdAt: 10 });
+    expect(await loadHighest()).toBe(5);
+  });
+
+  it('gets the next one when a copy in another tab gave its own away', async () => {
+    db.stores.work.set('highest', 2);
+    await mergeCopy(copyOf({ flakes: [record([c], 5, { ordinal: 2 })], highest: 2 }));
+    await restoreFlake(deletedOne());
+    expect([stored(c)!.ordinal, stored(a)!.ordinal, await loadHighest()]).toEqual([2, 3, 3]);
+  });
+
+  it('changes neither number nor date of the same one that came in meanwhile', async () => {
+    put(record([a], 99, { ordinal: 7 }));
+    await restoreFlake(deletedOne());
+    expect(stored(a)).toMatchObject({ ordinal: 7, createdAt: 99, redo: cutsOf(b) });
+  });
+
+  it('has its own number when it comes in from a copy here, whatever the copy says', async () => {
+    db.stores.work.set('highest', 2);
+    await mergeCopy(copyOf({ flakes: [record([a], 5, { ordinal: 1 })], highest: 9 }), deletedOne());
+    expect(stored(a)!.ordinal).toBe(2);
+  });
+
+  it('is unfolded again over its folded paper, and a folded one leaves a snowflake be', async () => {
+    put(folded([a], cutsOf(c)));
+    await restoreFlake(deletedOne());
+    expect(stored(a)).toMatchObject({ ordinal: 2, redo: cutsOf(c) });
+    expect(stored(a)).not.toHaveProperty('folded');
+    expect(stored(a, b)).toMatchObject({ folded: true });
+    await restoreFlake(toFlake(folded([a], cutsOf(b, c)))!);
+    expect(stored(a)).toMatchObject({ ordinal: 2, redo: cutsOf(b, c) });
+    expect(stored(a)).not.toHaveProperty('folded');
   });
 });

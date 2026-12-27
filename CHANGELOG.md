@@ -8,6 +8,7 @@
 - The open snowflake can be turned with the arrow keys, zoomed with `+` and `-`, and sent back with `0`.
 - The form of a file that holds a copy of everything saved is settled, and described in `docs/file-format.md`. What it holds can be merged into what a device has saved, with nothing there replaced. Nothing in the app writes or opens one yet.
 - A saved snowflake that was saved without its picture, as when storage was full, gets one on a later visit. It used to keep an empty box.
+- A snowflake cut further and taken back with Undo keeps those undone cuts among the saved ones when a new sheet takes its place. They used to be lost when the snowflake was saved already.
 - When the print template cannot be loaded, the card says so, and the second time says to reload the page. It used to say that the browser cannot print.
 
 ## 1.1.0

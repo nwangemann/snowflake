@@ -62,7 +62,17 @@ import {
 import { documentId, nameOf } from '../core/naming.ts';
 import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
 import type { OpenedCopy } from './copyFile.ts';
-import { beside, contains, merging, numbering, saving, type Merging } from './shelf.ts';
+import {
+  beside,
+  contains,
+  endsWith,
+  givesBack,
+  keeping,
+  merging,
+  numbering,
+  saving,
+  type Merging,
+} from './shelf.ts';
 
 const DB_NAME = 'snowflake';
 const DB_VERSION = 1;
@@ -227,23 +237,31 @@ function isThat(value: unknown, unreadable: Unreadable): boolean {
   return record === null || JSON.stringify(record) === JSON.stringify(unreadable.record);
 }
 
+/** A record that came to the table, with the undone cuts it had there: another tab may add some. */
+export type Taken = Pick<ShelfFlake, 'id' | 'redo'>;
+
 /**
  * Takes these records away where `paper`, which this transaction writes or has found written, holds
  * all that is in them; the others stay. Folded records only, unless `flake` says that an unfolded
- * one was cut further. A draft of the tab `draft` goes too: it is that tab's to write over.
+ * one was cut further. A draft of the tab `draft` goes too: it is that tab's to write over. Undone
+ * cuts that neither the paper nor the tab that took the record knows of were saved there by another
+ * tab since, and get a record of their own.
  */
 function supersede(
   flakes: IDBObjectStore,
-  paper: FlakeDocument,
-  ids: readonly string[],
+  paper: Pick<ShelfFlake, 'doc' | 'redo'>,
+  taken: readonly Taken[],
   { flake = false, draft }: { flake?: boolean; draft?: string } = {},
 ): void {
-  for (const id of ids)
-    next<unknown>(flakes.get(id), (value) => {
+  for (const known of taken)
+    next<unknown>(flakes.get(known.id), (value) => {
       const record = toFlake(value);
       if (!record || (!record.folded && !flake)) return;
       const mine = draft !== undefined && record.draft === draft;
-      if (mine || contains(paper, record.doc)) flakes.delete(id);
+      if (!mine && !contains(paper.doc, record.doc)) return;
+      flakes.delete(known.id);
+      if (!mine && record.redo?.length && !givesBack(paper, record))
+        addBeside(flakes, known, record);
     });
 }
 
@@ -251,7 +269,7 @@ function supersede(
  * Saves the working document; false when storage fails. All in one transaction:
  * - `over` is the work that could not be read: it is copied to a free key first, unless another
  *   save has already taken its place. When it cannot be copied nothing is written.
- * - `takenUp` are the ids of the folded records this paper came from: they are taken away by the
+ * - `takenUp` are the folded records this paper came from: they are taken away by the
  *   rule of `supersede`, `draft` being this tab.
  */
 export async function saveWork(
@@ -260,7 +278,7 @@ export async function saveWork(
     over,
     takenUp = [],
     draft,
-  }: { over?: Unreadable | undefined; takenUp?: readonly string[]; draft?: string } = {},
+  }: { over?: Unreadable | undefined; takenUp?: readonly Taken[]; draft?: string } = {},
 ): Promise<boolean> {
   let written = false;
   const stores: StoreName[] = takenUp.length > 0 ? [WORK, FLAKES] : [WORK];
@@ -270,12 +288,7 @@ export async function saveWork(
       const put = s.put(record, CURRENT);
       written = true;
       if (takenUp.length > 0)
-        supersede(
-          tx.objectStore(FLAKES),
-          record.doc,
-          takenUp,
-          draft === undefined ? {} : { draft },
-        );
+        supersede(tx.objectStore(FLAKES), record, takenUp, draft === undefined ? {} : { draft });
       return put;
     };
     if (!over) return save();
@@ -491,7 +504,8 @@ export async function holdPicture(flake: ShelfFlake): Promise<ShelfFlake> {
  * folded record of its own paper. With `replaces`, that entry makes way for this one, which takes
  * over its date and its number; any other flake newly unfolded is given the next number (`saving`
  * in `shelf.ts` is the rule). A folded record that is written over leaves its undone cuts to the
- * flake: it is still there only when no save of the working document has taken it. Says whether the
+ * flake: it is still there only when no save of the working document has taken it. A paper that is
+ * there already is given the undone cuts it lacks (`withUndone`). Says whether the
  * record is new on the shelf (`added`) or was there (`known`); null when storage fails.
  */
 export const keepFlake = (
@@ -517,12 +531,10 @@ async function keepRecord(
           const result = saving(toFlake(value), flake, toFlake(old), was);
           ({ outcome } = result);
           if (result.outcome === 'added' && replaces !== null)
-            supersede(flakes, flake.doc, [replaces], { flake: true });
+            supersede(flakes, flake, [{ id: replaces }], { flake: true });
           const { put } = result;
-          const undone = (value as Partial<ShelfFlake> | undefined)?.redo;
-          if (put && outcome === 'known')
-            flakes.put(changed(value, { draft: undefined, thumb: put.thumb }));
-          else if (put) flakes.put(put.redo || !undone?.length ? put : { ...put, redo: undone });
+          if (put && outcome === 'added') flakes.put(inPlaceOf(flakes, value, put));
+          else keepKnown(flakes, value, flake, put?.thumb);
           if (result.highest !== was) work.put(result.highest, HIGHEST);
         });
       if (replaces === null) decide(undefined);
@@ -535,26 +547,26 @@ async function keepRecord(
 
 /**
  * Keeps the paper being cut in a tab that does not save the working document, as the draft of the
- * tab `draft`, in place of the records it came from (`from`, ids, by the rule of `supersede`).
- * Nothing is written for a paper that is on the shelf already. One that is the working document gets
- * its record all the same: the tab that saves may undo it there the next moment. False when storage
- * fails.
+ * tab `draft`, in place of the records it came from (`from`, by the rule of `supersede`).
+ * A paper that is on the shelf already is only given the undone cuts it lacks. One that is the
+ * working document gets its record all the same: the tab that saves may undo it there the next
+ * moment. False when storage fails.
  */
 export async function keepAside(
   paper: ShelfFlake,
-  from: readonly string[],
+  from: readonly Taken[],
   draft: string,
 ): Promise<boolean> {
   const done = await run<unknown>(FLAKES, 'readwrite', (flakes) => {
     const same = flakes.get(paper.id);
     next<unknown>(same, (there) => {
-      if (there === undefined) flakes.put({ ...paper, draft });
-      // The same paper cut in two tabs in line: neither may write over it from now on.
       const known = toFlake(there);
-      if (known?.draft !== undefined && known.draft !== draft)
-        flakes.put(changed(there, { draft: undefined }));
-      const others = from.filter((id) => id !== paper.id);
-      supersede(flakes, paper.doc, others, { draft });
+      if (there === undefined) flakes.put({ ...paper, draft });
+      else if (known?.draft === draft) flakes.put(changed(there, { redo: paper.redo }));
+      // The same paper cut in two tabs in line: neither may write over it from now on.
+      else keepKnown(flakes, there, paper);
+      const others = from.filter(({ id }) => id !== paper.id);
+      supersede(flakes, paper, others, { draft });
     });
     return same;
   });
@@ -562,28 +574,102 @@ export async function keepAside(
 }
 
 /**
- * Puts a flake back as it was; false when storage fails. A folded paper that was unfolded meanwhile
- * in another tab stays the flake it has become.
+ * Puts a deleted record back; false when storage fails. What was saved in its place meanwhile, by
+ * another tab or from a copy, stays, and gains only what it lacks (`keeping`). A flake comes back with
+ * its number, unless that has been given to another since: then it gets the next one. All of it is
+ * looked up in the transaction that writes.
  */
 export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
   const done = await withOrWithoutPicture(settled(deleted), (flake) =>
-    run<unknown>(FLAKES, 'readwrite', (s) => {
-      const same = s.get(flake.id);
-      next<unknown>(same, (value) => {
-        const there = toFlake(value);
-        if (flake.folded && there && !there.folded) return;
-        s.put(flake);
-        // It came back from a copy meanwhile, perhaps with other undone cuts.
-        if (there) addBeside(s, flake, there);
-      });
-      return same;
+    transact([FLAKES, WORK], 'readwrite', (tx) => {
+      const flakes = tx.objectStore(FLAKES);
+      const work = tx.objectStore(WORK);
+      const all = flakes.getAll();
+      next(all, (values: ShelfFlake[]) =>
+        next<unknown>(work.get(HIGHEST), (stored) => {
+          const value = values.find(({ id }) => id === flake.id);
+          const { put, outcome } = keeping(toFlake(value), flake);
+          if (!put || outcome === 'known') {
+            keepKnown(flakes, value, flake, put?.thumb);
+            return;
+          }
+          const mine = put.ordinal;
+          if (mine === undefined) {
+            flakes.put(inPlaceOf(flakes, value, put));
+            return;
+          }
+          const others = values.flatMap(({ id, ordinal }) =>
+            id !== flake.id && isOrdinal(ordinal) ? [ordinal] : [],
+          );
+          const was = isOrdinal(stored) ? stored : 0;
+          const highest = others.reduce((a, b) => Math.max(a, b), was);
+          const ordinal = others.includes(mine) ? highest + 1 : mine;
+          flakes.put(inPlaceOf(flakes, value, { ...put, ordinal }));
+          if (ordinal > was) work.put(ordinal, HIGHEST);
+        }),
+      );
+      return all;
     }),
   );
   return done !== null;
 }
 
+/**
+ * The undone cuts for the record that is stored as `value`, now that `other`, the same paper, is to be
+ * kept as well. They are the longer list where one is the end of the other. Where the two went
+ * different ways, or those stored cannot be read here, they stay, and the others get a record of their
+ * own.
+ */
+function withUndone(
+  flakes: IDBObjectStore,
+  value: unknown,
+  other: Pick<ShelfFlake, 'doc' | 'redo' | 'createdAt'>,
+): unknown {
+  const { redo: stored } = value as { redo?: unknown };
+  const mine = stored === undefined ? [] : validateCuts(stored);
+  const others = other.redo ?? [];
+  if (endsWith(mine ?? [], others)) return stored;
+  if (mine && endsWith(others, mine)) return others;
+  addBeside(flakes, { redo: mine ?? [] }, other);
+  return stored;
+}
+
+/**
+ * What to write for `flake` where `value` is stored under its id: the flake, with the undone cuts of
+ * the folded paper it takes the place of.
+ */
+function inPlaceOf(flakes: IDBObjectStore, value: unknown, flake: ShelfFlake): object {
+  if (!toFlake(value)) return flake;
+  const redo = withUndone(flakes, value, flake);
+  return redo === undefined ? flake : { ...flake, redo };
+}
+
+/**
+ * Lets the record that is stored as `value` stay when `paper`, the same paper, is to be kept: it is no
+ * tab's draft any more, and gains the undone cuts it lacks, and the picture `thumb`. Nothing is
+ * written when that changes nothing.
+ */
+function keepKnown(
+  flakes: IDBObjectStore,
+  value: unknown,
+  paper: ShelfFlake,
+  thumb?: StoredPicture | null,
+): void {
+  const known = toFlake(value);
+  if (!known) return;
+  const redo = withUndone(flakes, value, paper);
+  const gains = !known.thumb && thumb ? { thumb } : {};
+  const { redo: stored, draft } = value as Record<string, unknown>;
+  if (draft === undefined && redo === stored && !('thumb' in gains)) return;
+  flakes.put(changed(value, { draft: undefined, redo, ...gains }));
+}
+
 /** Saves the undone cuts that `other` has and `known`, which is written, has not (`beside`). */
-function addBeside(flakes: IDBObjectStore, known: ShelfFlake, other: ShelfFlake): void {
+function addBeside(
+  flakes: IDBObjectStore,
+  known: Pick<ShelfFlake, 'redo'>,
+  other: Pick<ShelfFlake, 'doc' | 'redo' | 'createdAt'>,
+): void {
   const rest = beside(known, other);
   if (!rest) return;
   next<unknown>(flakes.get(rest.id), (value) => {
@@ -593,23 +679,37 @@ function addBeside(flakes: IDBObjectStore, known: ShelfFlake, other: ShelfFlake)
   });
 }
 
-/** Takes a flake off the shelf; false when storage fails. */
-export async function removeFlake(id: string): Promise<boolean> {
-  return (await run(FLAKES, 'readwrite', (s) => s.delete(id))) !== null;
+/** What was taken away, as it was stored, so that Undo brings all of it back; null when nothing was. */
+export interface Removed {
+  was: ShelfFlake | null;
 }
+
+/** Takes a flake off the shelf; null when storage fails. */
+export const removeFlake = (id: string): Promise<Removed | null> => remove(id, () => true);
 
 /**
  * Takes a folded paper's record off the shelf, when the record under this id is one: a flake that
- * was unfolded meanwhile stays. False when storage fails.
+ * was unfolded meanwhile stays. Null when storage fails.
  */
-export async function removeFolded(id: string): Promise<boolean> {
-  const done = await run(FLAKES, 'readwrite', (s) => {
-    next<unknown>(s.get(id), (value) => {
-      if (toFlake(value)?.folded) s.delete(id);
+export const removeFolded = (id: string): Promise<Removed | null> =>
+  remove(id, (there) => there?.folded === true);
+
+async function remove(
+  id: string,
+  mayGo: (there: ShelfFlake | null) => boolean,
+): Promise<Removed | null> {
+  const removed: Removed = { was: null };
+  const done = await run<unknown>(FLAKES, 'readwrite', (s) => {
+    const there = s.get(id);
+    next(there, (value) => {
+      const record = toFlake(value);
+      if (!mayGo(record)) return;
+      removed.was = record;
+      s.delete(id);
     });
-    return s.count();
+    return there;
   });
-  return done !== null;
+  return done && removed;
 }
 
 /**
@@ -623,7 +723,7 @@ export async function removeIfWork(id: string): Promise<boolean> {
     next<unknown>(current, (value) => {
       const work = toRecord(value);
       holds = work !== null && documentId(work.doc) === id;
-      if (work && holds) supersede(tx.objectStore(FLAKES), work.doc, [id]);
+      if (work && holds) supersede(tx.objectStore(FLAKES), work, [{ id }]);
     });
     return current;
   });

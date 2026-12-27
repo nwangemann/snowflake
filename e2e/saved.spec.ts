@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { decode } from '../src/core/codec.ts';
+import { documentId } from '../src/core/naming.ts';
 import {
+  act,
   AT_ONCE,
   button,
   card,
@@ -9,11 +11,14 @@ import {
   copied,
   DESKTOP,
   docOf,
+  freshSheet,
   historyOf,
   inMode,
+  openApp,
   read,
   stampAt,
   toast,
+  undo,
   unfold,
   whenOpen,
   whenSaved,
@@ -189,3 +194,41 @@ test('a deleted snowflake comes back by its Undo, and its number is not given ag
   await expect(card(page).locator('.card-over')).toHaveText(`Your ${HIGHEST + 2}th snowflake`);
   expect(errors).toEqual([]);
 });
+
+for (const side of ['folded', 'unfolded']) {
+  test(`a cut undone after a copy came in is kept with its paper, ${side} in the copy @every-engine`, async ({
+    page,
+  }) => {
+    const errors = await openApp(page);
+    await commit(page, stampAt('circle', 0.3, 0.05, 0.03));
+    const first = await docOf(page);
+    await commit(page, stampAt('circle', 0.5, 0.05, 0.03));
+    const both = (await docOf(page)).cuts;
+    await whenSaved(page);
+
+    const id = documentId(first);
+    const flake = { id, doc: first, name: '', createdAt: 5, ordinal: 1, thumb: null };
+    const copy = {
+      is: 'copy',
+      flakes: side === 'folded' ? [] : [flake],
+      partial: [],
+      table: side === 'folded' ? { doc: first, redo: [] } : null,
+      savedAt: 9,
+      highest: 1,
+      unread: 0,
+      newer: 0,
+    };
+    await act(page, `mergeCopy(${JSON.stringify(copy)})`);
+    expect((await stored(page)).map((there) => there.id)).toEqual([id]);
+
+    await undo(page).click();
+    await whenSaved(page);
+    await freshSheet(page);
+    await expect
+      .poll(async () =>
+        (await stored(page)).map(({ doc, redo }) => [...doc.cuts, ...(redo ?? []).toReversed()]),
+      )
+      .toEqual([both]);
+    expect(errors).toEqual([]);
+  });
+}

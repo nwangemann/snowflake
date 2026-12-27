@@ -24,6 +24,27 @@ export const contains = (later: FlakeDocument, earlier: FlakeDocument): boolean 
   later.cuts.length >= earlier.cuts.length &&
   sameFlake({ ...later, cuts: later.cuts.slice(0, earlier.cuts.length) }, earlier);
 
+/** A paper as it is with every undone cut made again: all that can be got back from it. */
+const whole = ({ doc, redo = [] }: Pick<ShelfFlake, 'doc' | 'redo'>): FlakeDocument => ({
+  ...doc,
+  cuts: [...doc.cuts, ...redo.toReversed()],
+});
+
+/** True when all that can be got back from `paper` can be got back from `kept`, by Undo and Redo. */
+export const givesBack = (
+  kept: Pick<ShelfFlake, 'doc' | 'redo'>,
+  paper: Pick<ShelfFlake, 'doc' | 'redo'>,
+): boolean => contains(whole(kept), whole(paper));
+
+/**
+ * True when `kept` is the paper `paper`, or was cut further from it, and has its undone cuts too:
+ * then `paper` need not be kept.
+ */
+export const holds = (
+  kept: Pick<ShelfFlake, 'doc' | 'redo'>,
+  paper: Pick<ShelfFlake, 'doc' | 'redo'>,
+): boolean => contains(kept.doc, paper.doc) && (!paper.redo?.length || givesBack(kept, paper));
+
 /**
  * The entry a flake unfolded now replaces: of those made in this session (id → document), the
  * one it carries on from with more cuts, the longest if several; null when it is a new flake. A
@@ -185,7 +206,7 @@ export function asFolded(work: WorkRecord, at: number): ShelfFlake | null {
 }
 
 /** True when `later` ends as `redo` does: whatever can be redone from `redo` can be from it. */
-const endsWith = (later: readonly CutSource[], redo: readonly CutSource[]): boolean =>
+export const endsWith = (later: readonly CutSource[], redo: readonly CutSource[]): boolean =>
   later.length >= redo.length &&
   (redo.length === 0 || JSON.stringify(later.slice(-redo.length)) === JSON.stringify(redo));
 
@@ -374,8 +395,11 @@ function renumbered(
 ): { numbers: Map<string, number>; highest: number } {
   const numbers = new Map<string, number>();
   const taken = new Map(here.numbers);
+  // One that was deleted here, and can still be brought back, has its number from here.
+  const owned = new Map([...here.numbers].map(([number, id]) => [id, number]));
   const without: string[] = [];
-  for (const { id, ordinal } of oldestFirst(newcomers.filter(counted))) {
+  for (const { id, ordinal: theirs } of oldestFirst(newcomers.filter(counted))) {
+    const ordinal = owned.get(id) ?? theirs;
     if (ordinal === undefined || (taken.get(ordinal) ?? id) !== id) without.push(id);
     else {
       taken.set(ordinal, id);
