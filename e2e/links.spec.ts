@@ -186,6 +186,14 @@ interface Away {
 /** How often the page has inflated a link itself, since it was loaded. */
 const inflations = (page: Page): Promise<number> => page.evaluate<number>('window.__inflated');
 
+/**
+ * How often the page notes that it had a turn. The holds looked for are hundreds of milliseconds long;
+ * turns without a pause would fill a trace with millions of tasks and keep a processor busy.
+ */
+const TURN_MS = 4;
+/** The page's own mark in a trace, where it ends its worker. */
+const WORKER_ENDED = 'worker-ended';
+
 /** From the next load on, the page notes how its workers fare and its own longest hold since. */
 const watchWorkers = (page: Page): Promise<unknown> =>
   page.addInitScript(`{
@@ -200,15 +208,14 @@ const watchWorkers = (page: Page): Promise<unknown> =>
     // The turns go on after the worker, so that work left for the page is seen as well.
     const watchTurns = (away) => {
       let last = performance.now();
-      const turns = new MessageChannel();
-      turns.port1.onmessage = () => {
+      const turn = () => {
         const now = performance.now();
         if (away.took) away.after = Math.max(away.after, now - last);
         else away.held = Math.max(away.held ?? 0, now - last);
         last = now;
-        turns.port2.postMessage(0);
+        setTimeout(turn, ${TURN_MS});
       };
-      turns.port2.postMessage(0);
+      setTimeout(turn, ${TURN_MS});
     };
     // Asked for in the address: how long the page's own start holds it, with no worker at all.
     window.__own = { took: 0, held: null, after: 0 };
@@ -224,7 +231,10 @@ const watchWorkers = (page: Page): Promise<unknown> =>
           if (data.is === 'papers') away.answered = true;
           if (data.is === 'cuts') away.most = Math.max(away.most, data.cuts.length);
         });
-        this.ended = () => (away.took = performance.now() - sent);
+        this.ended = () => {
+          performance.mark('${WORKER_ENDED}');
+          away.took = performance.now() - sent;
+        };
       }
       terminate() {
         this.ended();
@@ -254,6 +264,53 @@ const drawsSlowly = (browserName: string): boolean => !!process.env.CI && browse
 /** Six links of up to six seconds each, and Node's own replay of those that open. */
 const SLOW_LINKS_TIMEOUT_MS = 180_000;
 
+/** What is used of an entry in Chromium's trace; times in microseconds. */
+interface TraceEvent {
+  name: string;
+  pid: number;
+  tid: number;
+  ts: number;
+  dur?: number;
+  /** Of `dur`, what the thread itself ran for. */
+  tdur?: number;
+}
+const TRACED = ['toplevel', 'blink.user_timing'];
+
+/**
+ * Traces what `open` does, and tells the longest the page itself worked at one go from its worker's end
+ * on, in milliseconds. Nearly all of the hold there is the wait for the first picture from the graphics
+ * process, which every page on the machine shares: it says how busy the machine is, not whether the
+ * page replays. Only Chromium tells the two apart; null in the others.
+ */
+async function workedAfter(page: Page, name: string, open: () => Promise<void>) {
+  if (name !== 'chromium') {
+    await open();
+    return null;
+  }
+  const session = await page.context().browser()!.newBrowserCDPSession();
+  const events: TraceEvent[] = [];
+  session.on('Tracing.dataCollected', ({ value }) =>
+    events.push(...(value as unknown as TraceEvent[])),
+  );
+  await session.send('Tracing.start', {
+    transferMode: 'ReportEvents',
+    traceConfig: { includedCategories: TRACED, excludedCategories: ['*'] },
+  });
+  await open();
+  const whole = new Promise((done) => session.once('Tracing.tracingComplete', done));
+  await session.send('Tracing.end');
+  await whole;
+  await session.detach();
+  const end = events.find((event) => event.name === WORKER_ENDED)!;
+  const worked = events
+    .filter(({ pid, tid }) => pid === end.pid && tid === end.tid)
+    .filter(({ ts, dur = 0, tdur }) => tdur !== undefined && ts + dur >= end.ts)
+    .map(({ tdur }) => tdur! / 1000);
+  // The task that ended the worker is one of them.
+  expect(worked.length).toBeGreaterThan(0);
+  return Math.max(...worked);
+}
+
 // Whether one of these opens or is given up depends on how fast the machine and the engine are.
 test('a link that opens slowly leaves the page free, and opens whole or not at all @every-engine', async ({
   page,
@@ -268,15 +325,18 @@ test('a link that opens slowly leaves the page free, and opens whole or not at a
   for (const { key, link } of SLOW_LINKS) {
     await test.step(key, async () => {
       const doc = (await decode(link))!;
-      await arriveAt(page, linked(link));
-      const away = await page.evaluate<Away[]>('window.__away');
+      let away: Away[] = [];
+      const worked = await workedAfter(page, browserName, async () => {
+        await arriveAt(page, linked(link));
+        away = await page.evaluate<Away[]>('window.__away');
+      });
       expect(away, key).toHaveLength(1);
       const { took, held, after, answered } = away[0]!;
       // Replayed on the page, the last cut alone would hold it for most of the time. The scene's own
       // start may still be under way when the worker says that it runs.
       expect(held, key).not.toBeNull();
       expect(held!, key).toBeLessThan(own + took / 2);
-      if (!drawsSlowly(browserName)) expect(after, key).toBeLessThan(own + took / 2);
+      if (!drawsSlowly(browserName)) expect(worked ?? after, key).toBeLessThan(own + took / 2);
       expect(await inflations(page), key).toBe(0);
       if ((await read(page, 's.origin')) === 'shared') {
         expect(answered, key).toBe(true);

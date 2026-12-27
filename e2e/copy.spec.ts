@@ -39,6 +39,14 @@ async function saved(page: Page): Promise<Pick<Device, 'work' | 'flakes'>> {
   return { work, flakes: plain };
 }
 
+/**
+ * Keeps one listener for file choosers on the page. Without it Playwright stops catching them the moment
+ * `waitForEvent` has its one; Firefox may then not have opened that one yet, opens its real chooser
+ * instead, and that stays open and swallows the next press.
+ */
+const listenForChoosers = (page: Page) => page.on('filechooser', () => {});
+test.beforeEach(({ page }) => void listenForChoosers(page));
+
 const news = (page: Page) => page.locator('.copy-line');
 
 /** Opens the menu, and in it the view of all that is saved. */
@@ -98,6 +106,7 @@ test('a copy of everything saved is opened on an empty device @every-engine', as
 
   const context = await browser.newContext({ viewport: DESKTOP, reducedMotion: 'reduce' });
   const other = await context.newPage();
+  listenForChoosers(other);
   const otherErrors = await openApp(other);
   await button(other, 'Menu').click();
   await expect(button(other, 'Save a copy')).toHaveCount(0);
