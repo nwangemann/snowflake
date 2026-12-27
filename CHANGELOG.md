@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - With reduced motion, the open snowflake's card is simply there, and simply gone when it is hidden, with no slide.
 - A swipe up on the small handle brings a card that was swiped down back, as a tap on it does.
