@@ -11,6 +11,7 @@ import {
   type MemoryDb,
   type MemoryLocks,
 } from './db.fixtures.ts';
+import type { OpenedCopy } from './copyFile.ts';
 import type { ShelfFlake } from './db.ts';
 import type { AppState } from './store.ts';
 
@@ -988,4 +989,69 @@ it.each([
     look(', next visit');
     expect([...local.keys()].filter((key) => key.startsWith('snowflake.unsaved.'))).toEqual([]);
   }
+});
+
+describe('a copy opened with two tabs open', () => {
+  const nextToIt = { doc: paperOf(0.2, 0.4), redo: paperOf(0.6).cuts };
+  const snowflake = { ...foldedRecord({ doc: paperOf(0.4), redo: [] }), ordinal: 1 };
+  const flakes = [
+    { ...snowflake, folded: undefined, redo: undefined },
+    foldedRecord(other),
+  ] as unknown as ShelfFlake[];
+  const copy = (more: Partial<OpenedCopy> = {}): OpenedCopy => ({
+    is: 'copy',
+    flakes,
+    partial: [],
+    table: nextToIt,
+    savedAt: 9,
+    highest: 1,
+    unread: 0,
+    newer: 0,
+    ...more,
+  });
+  let first: Tab;
+  let second: Tab;
+  beforeEach(async () => {
+    first = await openTab();
+    second = await openTab();
+    await wait(LONG_MS);
+  });
+
+  it('comes in beside what both are cutting, and every paper is there at the next visit', async () => {
+    const mine = first.cut(0.8);
+    const theirs = second.cut(0.6);
+    const merged = second.s().mergeCopy(copy());
+    second.cut(0.75);
+    await wait(LONG_MS);
+    expect(await merged).toMatchObject({ came: 3, here: 0, refused: 0 });
+    expect(id(table()!)).toBe(id(mine));
+    expect(await first.s().mergeCopy(copy())).toMatchObject({ came: 0, here: 3 });
+    const last = second.s().history.doc;
+    expect(theirs.cuts).toHaveLength(2);
+    expect(await nextVisit()).toEqual(ids(mine, last, paperOf(0.4), other.doc, nextToIt.doc));
+  });
+
+  it('keeps a paper of the copy that the other tab was cutting and then cuts another way', async () => {
+    const theirs = second.cut(0.6);
+    await wait(SAVED_MS);
+    await first.s().mergeCopy(copy({ flakes: [], table: { doc: theirs, redo: [] } }));
+    second.s().undo();
+    const another = second.cut(0.7);
+    await wait(LONG_MS);
+    expect(await nextVisit()).toEqual(ids(saved.doc, theirs, another));
+  });
+
+  it('gives a snowflake unfolded in the other tab the number after those that came in', async () => {
+    await first.s().mergeCopy(copy({ highest: 4 }));
+    const theirs = second.cut(0.6);
+    await second.s().keepOnShelf(theirs, null);
+    expect(shelf().find((flake) => flake.id === id(theirs))?.ordinal).toBe(5);
+  });
+
+  it('says so when storage refuses, and shows nothing that is not saved', async () => {
+    db.refuses = (kind, store) => kind === 'put' && store === 'work';
+    expect(await first.s().mergeCopy(copy({ highest: 4 }))).toBe(null);
+    expect(first.s().shelf).toEqual([]);
+    expect(shelf()).toEqual([]);
+  });
 });

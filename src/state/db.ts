@@ -35,6 +35,12 @@
 // A picture never costs the paper it is of: where storage has no room for a record with its picture,
 // it is written without.
 //
+// A copy of everything saved, of this device or another, is merged into what is here in one
+// transaction (`mergeCopy`; `merging` in `shelf.ts` is the rule): all of it comes in, or nothing.
+//
+// A record that is changed is written as it is stored, with the change (`changed`). Read through
+// `toFlake` first it would lose undone cuts that only a later release can read.
+//
 // Only one tab saves the working document (`paperLock.ts`). A paper cut in another tab meanwhile is
 // kept on the shelf as that tab's `draft`, written anew after every change (`keepAside`). A draft is
 // to its tab what the working document is to the other: the tab may write over it, and only that
@@ -55,7 +61,8 @@ import {
 } from '../core/document.ts';
 import { documentId, nameOf } from '../core/naming.ts';
 import { PROTECT, PROTECT_ASKED_KEY } from './constants.ts';
-import { contains, numbering, saving } from './shelf.ts';
+import type { OpenedCopy } from './copyFile.ts';
+import { beside, contains, merging, numbering, saving, type Merging } from './shelf.ts';
 
 const DB_NAME = 'snowflake';
 const DB_VERSION = 1;
@@ -395,6 +402,15 @@ function next<T>(request: IDBRequest<T>, act: (value: T) => void): void {
   });
 }
 
+/**
+ * Makes these writes one after another, each once the one before it has succeeded. Asked for all at
+ * once, some of them land in Firefox although storage ran full and the transaction was undone.
+ */
+function inTurn(writes: readonly (() => IDBRequest)[], at = 0): void {
+  const write = writes[at];
+  if (write) next(write(), () => inTurn(writes, at + 1));
+}
+
 /** The highest number given to a flake so far, 0 when none was; null when storage fails. */
 export async function loadHighest(): Promise<number | null> {
   const found = await run<unknown>(WORK, 'readonly', (s) => s.get(HIGHEST));
@@ -430,6 +446,14 @@ export async function numberFlakes(): Promise<number | null> {
     return all;
   });
   return done && highest;
+}
+
+/** A record as it is stored, with these fields changed; one set to undefined is taken away. */
+function changed(stored: unknown, fields: Partial<Record<keyof ShelfFlake, unknown>>): object {
+  const record: Record<string, unknown> = { ...(stored as object), ...fields };
+  for (const [field, value] of Object.entries(fields))
+    if (value === undefined) delete record[field];
+  return record;
 }
 
 /** The record as one that is no tab's draft. */
@@ -495,8 +519,10 @@ async function keepRecord(
           if (result.outcome === 'added' && replaces !== null)
             supersede(flakes, flake.doc, [replaces], { flake: true });
           const { put } = result;
-          const undone = toFlake(value)?.redo ?? [];
-          if (put) flakes.put(put.redo || undone.length === 0 ? put : { ...put, redo: undone });
+          const undone = (value as Partial<ShelfFlake> | undefined)?.redo;
+          if (put && outcome === 'known')
+            flakes.put(changed(value, { draft: undefined, thumb: put.thumb }));
+          else if (put) flakes.put(put.redo || !undone?.length ? put : { ...put, redo: undone });
           if (result.highest !== was) work.put(result.highest, HIGHEST);
         });
       if (replaces === null) decide(undefined);
@@ -525,7 +551,8 @@ export async function keepAside(
       if (there === undefined) flakes.put({ ...paper, draft });
       // The same paper cut in two tabs in line: neither may write over it from now on.
       const known = toFlake(there);
-      if (known?.draft !== undefined && known.draft !== draft) flakes.put(settled(known));
+      if (known?.draft !== undefined && known.draft !== draft)
+        flakes.put(changed(there, { draft: undefined }));
       const others = from.filter((id) => id !== paper.id);
       supersede(flakes, paper.doc, others, { draft });
     });
@@ -544,12 +571,26 @@ export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
       const same = s.get(flake.id);
       next<unknown>(same, (value) => {
         const there = toFlake(value);
-        if (!flake.folded || !there || there.folded) s.put(flake);
+        if (flake.folded && there && !there.folded) return;
+        s.put(flake);
+        // It came back from a copy meanwhile, perhaps with other undone cuts.
+        if (there) addBeside(s, flake, there);
       });
       return same;
     }),
   );
   return done !== null;
+}
+
+/** Saves the undone cuts that `other` has and `known`, which is written, has not (`beside`). */
+function addBeside(flakes: IDBObjectStore, known: ShelfFlake, other: ShelfFlake): void {
+  const rest = beside(known, other);
+  if (!rest) return;
+  next<unknown>(flakes.get(rest.id), (value) => {
+    const there = toFlake(value);
+    if (value === undefined) flakes.put(rest);
+    else if (there) addBeside(flakes, there, rest);
+  });
 }
 
 /** Takes a flake off the shelf; false when storage fails. */
@@ -590,22 +631,86 @@ export async function removeIfWork(id: string): Promise<boolean> {
 }
 
 /**
- * Gives the folded paper under this id the picture it lacks, in one transaction. A record that
- * has gone meanwhile, was unfolded or has a picture is left alone. True when it was written.
+ * Merges a copy of everything saved into what is here, in one transaction over both stores: all of it
+ * is saved, or nothing has changed. `merging` in `shelf.ts` is the rule. What is new goes in with
+ * `add`, which cannot write over anything. `deleted` is a snowflake that can still be brought back: its
+ * number is not given to another. What was done, or null when storage fails.
  */
-export async function pictureFolded(id: string, thumb: ArrayBuffer): Promise<boolean> {
-  let written = false;
-  const done = await run(FLAKES, 'readwrite', (s) => {
-    const same = s.get(id);
-    next(same, (value) => {
-      const known = toFlake(value);
-      if (!known?.folded || known.thumb) return;
-      s.put({ ...known, thumb });
-      written = true;
-    });
-    return same;
+export async function mergeCopy(
+  copy: Pick<OpenedCopy, 'flakes' | 'table' | 'highest' | 'savedAt'>,
+  deleted: ShelfFlake | null = null,
+): Promise<Merging | null> {
+  let result: Merging | null = null;
+  const done = await transact([FLAKES, WORK], 'readwrite', (tx) => {
+    const flakes = tx.objectStore(FLAKES);
+    const work = tx.objectStore(WORK);
+    const merge = (values: readonly unknown[], current: unknown, stored: unknown): void => {
+      const known = new Map(values.map((value) => [(value as ShelfFlake).id, value]));
+      const numbers = new Map<number, string>();
+      for (const { id, ordinal } of [...(values as ShelfFlake[]), ...(deleted ? [deleted] : [])])
+        if (isOrdinal(ordinal) && !numbers.has(ordinal)) numbers.set(ordinal, id);
+      const was = isOrdinal(stored) ? stored : 0;
+      const merged = merging(copy, {
+        find: (id) => (known.has(id) ? toFlake(known.get(id)) : undefined),
+        numbers,
+        highest: was,
+        table: toRecord(current),
+      });
+      const unfolded = merged.unfold.map(({ id, createdAt, ordinal, variantOf }) =>
+        changed(known.get(id), {
+          folded: undefined,
+          draft: undefined,
+          // It is of the folded paper.
+          thumb: null,
+          createdAt,
+          ordinal,
+          variantOf,
+        }),
+      );
+      const settledOnes = merged.settle.map((id) => changed(known.get(id), { draft: undefined }));
+      inTurn([
+        ...merged.add.map((flake) => () => flakes.add(flake)),
+        ...[...unfolded, ...settledOnes].map((record) => () => flakes.put(record)),
+        ...(merged.highest === was ? [] : [() => work.put(merged.highest, HIGHEST)]),
+      ]);
+      result = merged;
+    };
+    const all = flakes.getAll();
+    next<unknown[]>(all, (values) =>
+      next<unknown>(work.get(CURRENT), (current) =>
+        next<unknown>(work.get(HIGHEST), (stored) => merge(values, current, stored)),
+      ),
+    );
+    return all;
   });
-  return done !== null && written;
+  return done && result;
+}
+
+/** A picture that was drawn for a record that had none. */
+export interface DrawnPicture {
+  id: string;
+  /** Whether it is of a folded paper: one that was unfolded meanwhile looks different. */
+  folded: boolean;
+  thumb: ArrayBuffer;
+}
+
+/**
+ * Gives records the pictures they lack, in one transaction. A record that has gone meanwhile, was
+ * unfolded or has a picture is left alone. The ids of those that were written; none when storage fails.
+ */
+export async function savePictures(pictures: readonly DrawnPicture[]): Promise<string[]> {
+  const written: string[] = [];
+  const done = await run(FLAKES, 'readwrite', (s) => {
+    for (const { id, folded, thumb } of pictures)
+      next<unknown>(s.get(id), (value) => {
+        const known = toFlake(value);
+        if (!known || known.thumb || Boolean(known.folded) !== folded) return;
+        s.put(changed(value, { thumb }));
+        written.push(id);
+      });
+    return s.count();
+  });
+  return done ? written : [];
 }
 
 /** Whether an earlier visit left the browser's question with the visitor; failing storage says no. */

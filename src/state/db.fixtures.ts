@@ -11,6 +11,11 @@ export interface MemoryDb {
   stores: Record<'work' | 'flakes', Entries>;
   /** Asked for every request, with what a `put` writes; true makes that one fail. */
   refuses: (kind: Kind, store: string, key: string, value?: unknown) => boolean;
+  /**
+   * True for a browser that, once storage is full, undoes a transaction and then still carries out
+   * what was asked of it before that, as Firefox does with many writes asked for at once.
+   */
+  leaks: boolean;
   /** Steps taken so far: every request answered and every transaction completed is one. */
   steps: number;
   /** The page closes in place of this step; Infinity for never. */
@@ -32,6 +37,7 @@ export function memoryDb(): MemoryDb {
   const db: MemoryDb = {
     stores: { work: new Map(), flakes: new Map() },
     refuses: () => false,
+    leaks: false,
     steps: 0,
     closesAt: Infinity,
     reopen: () => {
@@ -85,6 +91,15 @@ export function memoryDb(): MemoryDb {
           const copy = structuredClone(value);
           return ask('put', key, (e) => e.set(key, copy) && key, copy);
         },
+        add: (value: unknown) => {
+          const key = (value as { id: string }).id;
+          const copy = structuredClone(value);
+          const act = (e: Entries) => {
+            if (e.has(key)) throw new Error('there is one');
+            return e.set(key, copy) && key;
+          };
+          return ask('put', key, act, copy);
+        },
         delete: (key: string) => ask('delete', key, (e) => void e.delete(key)),
         count: () => ask('count', '', (e) => e.size),
         index: () => ({ getAll: all }),
@@ -101,6 +116,10 @@ export function memoryDb(): MemoryDb {
       }
       if (state.aborted) {
         undo();
+        const { refuses } = db;
+        db.refuses = () => false;
+        if (db.leaks) for (const act of waiting.splice(0)) act();
+        db.refuses = refuses;
         tx.dispatchEvent(new Event('abort'));
       } else if (step(mine)) tx.dispatchEvent(new Event('complete'));
       else undo();

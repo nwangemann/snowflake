@@ -78,7 +78,7 @@ async function pictureFolded(paper: ShelfFlake, known: History | null): Promise<
       known ??
       (await historyInSlices(paper.doc, [], { sliceMs: OPEN_REPLAY.sliceMs, abandonMs: Infinity }));
     const thumb = history && (await foldedThumbnail(history));
-    if (thumb) await useStore.getState().pictureFolded(paper.id, thumb);
+    if (thumb) await useStore.getState().savePictures([{ id: paper.id, folded: true, thumb }]);
   } catch {
     // A paper that cannot be drawn keeps its empty box.
   }

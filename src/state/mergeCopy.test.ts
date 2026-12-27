@@ -1,0 +1,271 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import stored100 from '../../e2e/stored/first-release.json?raw';
+import stored110 from '../../e2e/stored/1.1.0.json?raw';
+import { validateDocument, type CutSource, type FlakeDocument } from '../core/document.ts';
+import { documentId } from '../core/naming.ts';
+import { readCopy, writeCopy, type Held, type OpenedCopy } from './copyFile.ts';
+import { memoryDb, type MemoryDb } from './db.fixtures.ts';
+import {
+  keepAside,
+  keepFlake,
+  loadFlakes,
+  loadHighest,
+  mergeCopy,
+  removeFolded,
+  restoreFlake,
+  savePictures,
+  toFlake,
+  type ShelfFlake,
+} from './db.ts';
+
+// Merging a copy into the database, on a small one in memory that can refuse any request and close
+// the page at any step.
+
+const SAVED_AT = 1_800_000_000_000;
+
+const snip = (x: number): CutSource => ({
+  tool: 'scissors',
+  closed: false,
+  points: [
+    [x, -0.05],
+    [x + 0.125, 0.125],
+    [x + 0.25, -0.05],
+  ],
+  keep: 0,
+});
+const [a, b, c] = [snip(0.125), snip(0.25), snip(0.375)] as const;
+const doc = (...cuts: CutSource[]): FlakeDocument =>
+  validateDocument({ version: 1, n: 6, cuts }) as FlakeDocument;
+const idOf = (...cuts: CutSource[]) => documentId(doc(...cuts));
+const cutsOf = (...cuts: CutSource[]) => doc(...cuts).cuts;
+/** A cut only a later release can read. */
+const later = { tool: 'laser', power: 9 };
+
+const record = (cuts: CutSource[], createdAt: number, more: object = {}) => ({
+  id: idOf(...cuts),
+  doc: doc(...cuts),
+  name: 'Old name',
+  number: 7,
+  createdAt,
+  thumb: null,
+  ...more,
+});
+const folded = (cuts: CutSource[], redo: unknown[] = [], more: object = {}) =>
+  record(cuts, 50, { folded: true, redo, ...more });
+
+/** A copy, read from the file another device wrote. */
+const copyOf = (held: Partial<Held>): OpenedCopy => {
+  const read = readCopy(
+    writeCopy({ flakes: [], table: undefined, aside: [], highest: 0, ...held }, SAVED_AT)!,
+  );
+  if (read.is !== 'copy') throw new Error(read.is);
+  return read;
+};
+
+let db: MemoryDb;
+const put = (...flakes: ({ id: string } & Record<string, unknown>)[]) =>
+  flakes.forEach((flake) => db.stores.flakes.set(flake.id, structuredClone(flake)));
+const stored = (...cuts: CutSource[]) =>
+  db.stores.flakes.get(idOf(...cuts)) as (ShelfFlake & Record<string, unknown>) | undefined;
+const everything = () => structuredClone({ ...db.stores });
+
+beforeEach(() => {
+  db = memoryDb();
+  vi.stubGlobal('indexedDB', db.indexedDB);
+});
+
+/** What a device holds in this test, and a copy that touches every kind of it. */
+function fill(): OpenedCopy {
+  put(
+    record([a], 10, { ordinal: 1, thumb: new Uint8Array([1, 2, 3]).buffer, extra: 'kept' }),
+    folded([b], [later], { draft: 'tab', extra: 'kept' }),
+    folded([c], [later, a], { thumb: new Uint8Array([4]).buffer }),
+    { id: 'damaged', doc: { version: 99 }, ordinal: 2 },
+  );
+  db.stores.work.set('current', { doc: doc(a, b), redo: cutsOf(c) });
+  db.stores.work.set('highest', 2);
+  db.stores.work.set('rescue', { doc: { version: 99 } });
+  return copyOf({
+    flakes: [
+      record([a], 99, { ordinal: 5 }),
+      folded([b], [c]),
+      record([c], 20, { ordinal: 1 }),
+      record([a, c], 30, { ordinal: 2 }),
+      record([b, c], 40, { variantOf: 2 }),
+    ],
+    table: { doc: doc(c, a), redo: [] },
+    highest: 6,
+  });
+}
+
+describe('mergeCopy', () => {
+  it('brings all of it into an empty device', async () => {
+    const copy = copyOf({
+      flakes: [record([a], 10, { ordinal: 3 }), folded([b], cutsOf(c))],
+      table: { doc: doc(c), redo: [] },
+      highest: 4,
+    });
+    expect(await mergeCopy(copy)).toMatchObject({ came: 3, here: 0, refused: 0 });
+    expect(await loadHighest()).toBe(4);
+    expect(db.stores.work.has('current')).toBe(false);
+    expect((await loadFlakes())!.map(({ id }) => id)).toEqual([idOf(c), idOf(b), idOf(a)]);
+    expect(stored(a)).toMatchObject({ ordinal: 3, createdAt: 10 });
+    expect(stored(c)).toMatchObject({ folded: true, createdAt: SAVED_AT });
+  });
+
+  it('leaves what is here byte for byte, but for what the rule names', async () => {
+    const copy = fill();
+    const before = everything();
+    const merged = await mergeCopy(copy);
+    expect(merged).toMatchObject({ refused: 0, highest: 8 });
+    // Same id: left alone, unknown fields and all.
+    expect(stored(a)).toEqual(before.flakes.get(idOf(a)));
+    expect(db.stores.flakes.get('damaged')).toEqual(before.flakes.get('damaged'));
+    expect(db.stores.work.get('current')).toEqual(before.work.get('current'));
+    expect(db.stores.work.get('rescue')).toEqual(before.work.get('rescue'));
+    // A draft is no tab's any more, and keeps the undone cuts only a later release can read.
+    const { draft: _, ...settled } = before.flakes.get(idOf(b)) as Record<string, unknown>;
+    expect(stored(b)).toEqual(settled);
+    // Folded here and unfolded there: a snowflake now, with every undone cut it had here.
+    expect(stored(c)).toMatchObject({ createdAt: 20, redo: [later, a], thumb: null });
+    expect(stored(c)).not.toHaveProperty('folded');
+    // The undone cut that is not here leads to a paper the copy has. The numbers 1 and 2 are taken.
+    expect(stored(b, c)).toMatchObject({ variantOf: 8 });
+    expect(stored(c)!.ordinal).toBe(7);
+    expect(stored(a, c)!.ordinal).toBe(8);
+    expect(stored(c, a)).toMatchObject({ folded: true, createdAt: SAVED_AT });
+    expect(await loadHighest()).toBe(8);
+  });
+
+  it('changes nothing when the same file is opened again, in this tab or in two at once', async () => {
+    const copy = fill();
+    await mergeCopy(copy);
+    const after = everything();
+    expect(await mergeCopy(copy)).toMatchObject({ came: 0, add: [], unfold: [], settle: [] });
+    expect(everything()).toEqual(after);
+
+    db.stores.flakes.clear();
+    db.stores.work.clear();
+    const [first, second] = await Promise.all([mergeCopy(fill()), mergeCopy(copy)]);
+    expect([first!.came > 0, second!.came]).toEqual([true, 0]);
+    expect(everything()).toEqual(after);
+  });
+
+  it('is all or nothing, whichever request storage refuses', async () => {
+    const copy = fill();
+    const before = everything();
+    let refusals = 0;
+    for (let at = 0; ; at += 1) {
+      let asked = -1;
+      db.refuses = () => (asked += 1) === at;
+      const done = await mergeCopy(copy);
+      if (done) break;
+      refusals += 1;
+      expect(everything()).toEqual(before);
+    }
+    // Opening, three reads, and a write for each record and the highest number.
+    expect(refusals).toBeGreaterThan(8);
+    db.refuses = () => false;
+    expect(await mergeCopy(copy)).toMatchObject({ came: 0 });
+  });
+
+  it('leaves nothing where a browser goes on with what it was asked before it undid it all', async () => {
+    const copy = fill();
+    const before = everything();
+    db.leaks = true;
+    let writes = 0;
+    db.refuses = (kind) => kind === 'put' && (writes += 1) === 2;
+    expect(await mergeCopy(copy)).toBe(null);
+    expect(everything()).toEqual(before);
+  });
+
+  it('is all or nothing, wherever the page closes', async () => {
+    const copy = fill();
+    const before = everything();
+    for (let at = 0; ; at += 1) {
+      db.reopen();
+      db.closesAt = at;
+      const ended = await Promise.race([
+        mergeCopy(copy).then(() => true),
+        new Promise((resolve) => setTimeout(() => resolve(false), 5)),
+      ]);
+      if (ended) break;
+      expect(everything()).toEqual(before);
+    }
+    expect(everything()).not.toEqual(before);
+  });
+
+  it('gives a number that a deleted snowflake would come back with to no other', async () => {
+    const deleted = toFlake(record([b], 5, { ordinal: 3 }))!;
+    await mergeCopy(copyOf({ flakes: [record([a], 10, { ordinal: 3 })], highest: 3 }), deleted);
+    expect(stored(a)!.ordinal).toBe(4);
+  });
+
+  it('merges a copy of what a release left into another device and loses nothing', async () => {
+    for (const text of [stored100, stored110]) {
+      const { work, flakes } = JSON.parse(text) as {
+        work: Record<string, unknown>;
+        flakes: ShelfFlake[];
+      };
+      const copy = copyOf({ flakes, table: work.current, highest: work.highest });
+      fill();
+      const mine = everything();
+      await mergeCopy(copy);
+      for (const id of mine.flakes.keys()) expect(db.stores.flakes.has(id)).toBe(true);
+      const ordinals = [...db.stores.flakes.values()].flatMap(
+        (flake) => (flake as ShelfFlake).ordinal ?? [],
+      );
+      expect(new Set(ordinals).size).toBe(ordinals.length);
+      for (const { id, doc: document, folded: isFolded } of copy.flakes) {
+        const now = toFlake(db.stores.flakes.get(id))!;
+        expect(now.doc).toEqual(document);
+        if (!isFolded) expect(now.folded).toBeUndefined();
+      }
+      db.stores.flakes.clear();
+      db.stores.work.clear();
+    }
+  });
+});
+
+describe('a record that is changed after a copy came in', () => {
+  const picture = new Uint8Array([9]).buffer;
+
+  it('gets its picture without losing undone cuts only a later release can read', async () => {
+    put(folded([a], [later]), record([b], 1, { ordinal: 1, extra: 1 }), record([c], 2));
+    const ids = await savePictures([
+      { id: idOf(a), folded: true, thumb: picture },
+      { id: idOf(b), folded: false, thumb: picture },
+      // Unfolded since it was drawn, and gone since.
+      { id: idOf(c), folded: true, thumb: picture },
+      { id: 'gone', folded: true, thumb: picture },
+    ]);
+    expect(ids).toEqual([idOf(a), idOf(b)]);
+    expect(stored(a)).toEqual({ ...folded([a], [later]), thumb: picture });
+    expect(stored(b)).toEqual({ ...record([b], 1, { ordinal: 1, extra: 1 }), thumb: picture });
+    expect(stored(c)!.thumb).toBe(null);
+  });
+
+  it('keeps them too when it is kept again, unfolded, or taken from a tab', async () => {
+    const draft = folded([a], [later], { draft: 'tab' });
+    const settled = folded([a], [later]);
+    put(draft);
+    await keepFlake(toFlake(folded([a]))!, null);
+    expect(stored(a)).toEqual(settled);
+    put(draft);
+    await keepAside(toFlake(folded([a]))!, [], 'another');
+    expect(stored(a)).toEqual(settled);
+    await keepFlake(toFlake(record([a], 60))!, null);
+    expect(stored(a)).toMatchObject({ createdAt: 60, ordinal: 1, redo: [later] });
+    expect(stored(a)).not.toHaveProperty('folded');
+  });
+
+  it('is not written over by Undo of a Delete: what the copy had goes beside it', async () => {
+    const deleted = toFlake(folded([a], cutsOf(b)))!;
+    put({ ...deleted });
+    await removeFolded(deleted.id);
+    await mergeCopy(copyOf({ flakes: [folded([a], cutsOf(c))] }), deleted);
+    expect(await restoreFlake(deleted)).toBe(true);
+    expect(stored(a)!.redo).toEqual(cutsOf(b));
+    expect(stored(a, c)).toMatchObject({ folded: true, redo: [] });
+  });
+});

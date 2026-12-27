@@ -75,6 +75,7 @@ import {
   SCISSORS_MODE_KEY,
   START_WAIT_MS,
 } from './constants.ts';
+import type { OpenedCopy } from './copyFile.ts';
 import {
   holdPicture,
   keepAside,
@@ -82,16 +83,18 @@ import {
   loadFlakes,
   loadHighest,
   loadWork,
+  mergeCopy,
   numberFlakes,
-  pictureFolded,
   protect,
   removeFlake,
   removeFolded,
   removeIfWork,
   restoreFlake,
   sameWork,
+  savePictures,
   saveWork,
   setWorkAside,
+  type DrawnPicture,
   type SavedWork,
   type ShelfFlake,
   type Unreadable,
@@ -101,7 +104,15 @@ import { atOrder } from './dial.ts';
 import { keepWatch } from './keeping.ts';
 import { paperLock } from './paperLock.ts';
 import { historyInSlices, linkAway, refusalAway } from './replay.ts';
-import { carriesOn, contains, ordinalOf, putAway, sameFlake, takenBack } from './shelf.ts';
+import {
+  carriesOn,
+  contains,
+  ordinalOf,
+  putAway,
+  sameFlake,
+  takenBack,
+  type Merging,
+} from './shelf.ts';
 import {
   forgetFound,
   forgetNewSheet,
@@ -496,8 +507,13 @@ export interface AppState {
    * storage refused, and nothing has changed. The paper on the table is left alone.
    */
   deleteFolded: (id: string) => Promise<boolean>;
-  /** Gives a folded paper among the saved ones the picture it lacks; one that has gone gets none. */
-  pictureFolded: (id: string, thumb: ArrayBuffer) => Promise<void>;
+  /** Gives saved ones the pictures they lack; one that has gone or was unfolded gets none. */
+  savePictures: (pictures: readonly DrawnPicture[]) => Promise<void>;
+  /**
+   * Merges a copy of everything saved into what is here (`mergeCopy` in `db.ts`) and reads the saved
+   * ones again. The paper on the table is left alone. Null when storage refused, and nothing has changed.
+   */
+  mergeCopy: (copy: OpenedCopy) => Promise<Merging | null>;
   /** Puts the deleted flake, or folded paper, back on the shelf as it was. */
   undoDelete: () => Promise<void>;
   dismissDelete: () => void;
@@ -579,6 +595,15 @@ const keptFrom = new Map<string, number | null>();
 
 /** True once the browser has been asked, since the page opened, to keep what is saved. */
 let protectAsked = false;
+
+/**
+ * There is now a snowflake to lose: the browser is asked to keep what is saved, once a visit. Not
+ * waited for, since a browser may put the question to the visitor.
+ */
+function askToProtect(): void {
+  if (!protectAsked) void protect();
+  protectAsked = true;
+}
 
 /** True once the visitor has been told that a flake could not be put with the saved ones. */
 let flakeSaid = false;
@@ -815,10 +840,7 @@ export const useStore = create<AppState>()((set, get) => ({
     if (outcome === 'added') {
       if (replaces !== null) session.delete(replaces);
       session.set(id, doc);
-      // There is now a snowflake to lose: the browser is asked to keep what is saved, once a
-      // visit. Not waited for, since a browser may put the question to the visitor.
-      if (!protectAsked) void protect();
-      protectAsked = true;
+      askToProtect();
     }
     await get().refreshShelf();
     return outcome !== null;
@@ -934,13 +956,29 @@ export const useStore = create<AppState>()((set, get) => ({
     if (!get().shelf?.some((flake) => flake.id === id)) set({ deleted });
     return true;
   },
-  pictureFolded: async (id, thumb) => {
+  savePictures: async (pictures) => {
     // After the writes under way, so a record that is on its way out is not drawn for.
     await shelved();
-    if (!(await pictureFolded(id, thumb))) return;
-    const lacks = (flake: ShelfFlake) => flake.id === id && flake.folded && !flake.thumb;
+    const saved = new Set(await savePictures(pictures));
     const { shelf } = get();
-    if (shelf) set({ shelf: shelf.map((flake) => (lacks(flake) ? { ...flake, thumb } : flake)) });
+    if (!shelf || saved.size === 0) return;
+    const drawn = new Map(pictures.map((picture) => [picture.id, picture]));
+    set({
+      shelf: shelf.map((flake) => {
+        const picture = saved.has(flake.id) && !flake.thumb && drawn.get(flake.id);
+        if (!picture || picture.folded !== Boolean(flake.folded)) return flake;
+        return { ...flake, thumb: picture.thumb };
+      }),
+    });
+  },
+  mergeCopy: async (copy) => {
+    // After the writes under way, so that what this page has put away is among what is here.
+    await shelved();
+    const merged = await mergeCopy(copy, get().deleted);
+    if (merged && merged.came > 0) askToProtect();
+    await shelved();
+    await get().refreshShelf();
+    return merged;
   },
   undoDelete: async () => {
     const { deleted } = get();
