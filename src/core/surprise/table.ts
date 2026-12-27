@@ -11,6 +11,7 @@ export const SURPRISE_KINDS = [
   'notch',
   'trim',
   'bay',
+  'center',
   'pattern',
   'row',
   'edging',
@@ -249,6 +250,26 @@ export const SURPRISE = {
      * out toward the corner (a petal) or, below 0, into the arm (a slimmer one).
      */
     bow: [-0.35, 0.4],
+  },
+  /**
+   * The open center: a stroke across the wedge's tip from fold to fold, so the flake is open in
+   * the middle. It is only ever a sheet's second cut, when little is there yet to be cut near, and
+   * its radii keep what it takes inside `share`, as any other cut.
+   */
+  center: {
+    /** The share of sheets given one, and how many are built for one a guard lets by. */
+    chance: 0.25,
+    tries: 4,
+    /** How far from the center the opening reaches. */
+    radius: [0.1, 0.2],
+    /** The paper left round it, to the nearest cut there is: the ring the arms hang from. */
+    ring: 0.12,
+    /** How far it reaches on one fold, as a share of the other: 1 is round, less is a star. */
+    waist: [0.55, 1],
+    /** How far its side bows out (a petal) or, below 0, in, as a share of the side's length. */
+    bow: [-0.12, 0.3],
+    /** An open stroke that took the paper this far from the center opened it. */
+    tip: 0.02,
   },
   /** Pattern density (held to what leaves the bridge between holes), and the guide's corners. */
   density: [0.4, 0.9],

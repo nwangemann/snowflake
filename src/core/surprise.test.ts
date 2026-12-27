@@ -7,7 +7,16 @@ import type { CutSource } from './document.ts';
 import { bridgeWithin } from './calm.ts';
 import { DECOR_STYLE, type DecorSpec } from './decor.ts';
 import { removalOf, validateDocument } from './document.ts';
-import { GRID, joined, pieces, regionArea, toRings, unfold, type Region } from './paper.ts';
+import {
+  GRID,
+  containsPoint,
+  joined,
+  pieces,
+  regionArea,
+  toRings,
+  unfold,
+  type Region,
+} from './paper.ts';
 import {
   GUARD,
   SURPRISE,
@@ -356,7 +365,7 @@ describe('chooseSurprise', () => {
     () => {
       // A trim or a stamp hung on the rim goes before any other cut while a sheet is being shaped,
       // so few keep the plain outline they started from (an adorning cut leaves the rim): over 600
-      // sheets of every order and starting shape, 5% did.
+      // sheets of every order and starting shape, 7% did.
       let sheets = 0;
       let plain = 0;
       for (const n of OFFERED_ORDERS) {
@@ -421,6 +430,71 @@ describe('chooseSurprise', () => {
       for (let seed = 1; seed <= 12; seed++) {
         const found = chooseSurprise(history.plan, currentPaper(history), seeded(seed), history);
         if (typeof found !== 'string') expect(found.kind, `${n} points`).not.toBe('bay');
+      }
+    }
+  });
+
+  it('opens some sheets in the middle with their second cut, a solid ring round it', () => {
+    // The paper is measured along rays from the center: none lies near it in any direction, and the
+    // paper beyond is as wide as the ring, whatever the first cut was.
+    const SEEDS = 40;
+    // The scissors take a line about 0.001 wide, so the paper starts that far beyond the stroke.
+    const [CLEAR, LINE, RING] = [0.04, 0.005, 0.1];
+    for (const n of OFFERED_ORDERS) {
+      for (const shape of SHAPES) {
+        const where = `${n} points, ${shape}`;
+        let centers = 0;
+        for (let seed = 1; seed <= SEEDS; seed++) {
+          const random = seeded(seed * 1000 + n);
+          let history = newHistory(n, shape);
+          const { plan } = history;
+          for (const second of [false, true]) {
+            const before = currentPaper(history);
+            const found = chooseSurprise(plan, before, random, history);
+            if (typeof found === 'string') throw new Error(`${where}: ${found}`);
+            if (!second) expect(found.kind, where).not.toBe('center');
+            else if (found.kind === 'center') {
+              centers++;
+              expect(surpriseRefusal(plan, before, found.source, history), where).toBeNull();
+              const paper = currentPaper(commit(history, found.source));
+              const reach = Math.max(...found.guide.flat().map(([x, y]) => Math.hypot(x, y)));
+              for (let k = 1; k < 20; k++) {
+                const angle = (plan.omega * k) / 20;
+                const at = (radius: number): Vec2 => [
+                  radius * Math.cos(angle),
+                  radius * Math.sin(angle),
+                ];
+                expect(containsPoint(paper, at(CLEAR)), where).toBe(false);
+                expect(containsPoint(paper, at(reach + LINE)), where).toBe(true);
+                expect(containsPoint(paper, at(reach + RING)), where).toBe(true);
+              }
+            }
+            history = commit(history, found.source);
+          }
+        }
+        // Some, not all.
+        expect(centers / SEEDS, where).toBeGreaterThan(0.05);
+        expect(centers / SEEDS, where).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it('never opens the middle of a sheet with more than one cut, or one already open', () => {
+    for (const n of OFFERED_ORDERS) {
+      const fresh = newHistory(n);
+      const { plan } = fresh;
+      const [first, second] = crowdedCuts(plan, 'plain', 1);
+      const snip: CutSource = {
+        tool: 'scissors',
+        closed: false,
+        points: foldToFold(plan, 0.15),
+        keep: 0,
+      };
+      for (const history of [commit(commit(fresh, first!), second!), commit(fresh, snip)]) {
+        for (let seed = 1; seed <= 12; seed++) {
+          const found = chooseSurprise(plan, currentPaper(history), seeded(seed), history);
+          if (typeof found !== 'string') expect(found.kind, `${n} points`).not.toBe('center');
+        }
       }
     }
   });
@@ -586,7 +660,7 @@ describe('chooseSurprise', () => {
   it('still adorns a sheet whose earlier cut meets the rim', () => {
     // A cut made in full shifts the corner where an older cut meets the rim by a hair. On this
     // sheet that hair once read as a change to the rim, and every adorning cut was refused.
-    const random = seeded(1 * 1000 + 5);
+    const random = seeded(10 * 1000 + 5);
     let history = newHistory(5);
     const CUTS = 8;
     while (history.doc.cuts.length < CUTS) {
@@ -604,7 +678,7 @@ describe('chooseSurprise', () => {
     // With no allowance for the hair a full cut's clean-up moves the rim by, every candidate of a
     // round on this sheet passes when compared and is refused once cut in full, for the last of
     // these seeds; a later round finds one that stands.
-    const random = seeded(81 * 1000 + 6);
+    const random = seeded(127 * 1000 + 6);
     let history = newHistory(6);
     const CUTS = 7;
     while (history.doc.cuts.length < CUTS) {

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Surprise dares more: a little under half of its sheets now open with one large cut between the points, so the snowflake has real arms, slim ones or petals.
+- About a quarter of the sheets Surprise makes are opened in the middle: a star, a flower or a near circle, with a solid ring of paper round it.
 - When the print template cannot be loaded, the card says so, and the second time says to reload the page. It used to say that the browser cannot print.
 
 ## 1.1.0

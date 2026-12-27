@@ -59,3 +59,14 @@ A cut of at most 6% cannot give a flake arms, and every finished sheet was a pol
 - **It is the sheet's rim cut.** No trim and no stamp on the rim follows it.
 
 Over 600 seeded sheets (orders 4, 5, 6, 8 and 12, the three starting shapes) sheets with a bay took a median of 6 to 8 cuts before they were ready, 5 at least, against 6 to 9 without; choosing the bay itself takes 1 to 2 ms. On twenty sheets at 6 points the paper left when ready runs from 61% to 84% (79% to 84% before). The rim stays uncut before the decorations on 5% of sheets (7% before).
+
+## Amendment, 2026-12-27: some sheets are open in the middle
+
+Surprise never cut the tip of the wedge, so every flake it made had a solid middle. A sheet's second cut may now be an open center: an open stroke across the tip from fold to fold. One radius on each fold and a bowed side make it a star, a flower or a near circle.
+
+- **A draw of its own on the second cut**, for a quarter of sheets, whatever the first cut was. By then one cut at most lies near the center, so it nearly always fits, and it can follow a bay. The first cut stays the one that sets the silhouette.
+- **No share range of its own.** Its farthest point lies 0.1 to 0.2 from the center, where the sheet's own reach is 1. That takes well under 6% of the sheet, so every guard and the arc treat it as any other cut.
+- **A ring held by size.** It stops 0.12 short of the nearest cut, a bay's inner end included, so arms do not hang by a thread. Later cuts may thin that ring as they may any paper, down to the narrowest bridge.
+- **Read from the paper.** An open stroke that leaves the rim whole and takes the paper at the center is read as an open center, whoever made it. It is not a rim cut, so the silhouette is still to be shaped.
+
+Over 150 seeded sheets each at 6, 8 and 12 points, the share opened matched the chance drawn, about one in seven had both a bay and an open center when that chance was 0.3, and the paper left when ready was within two points of that of all sheets at the median. The opening takes one of the first cuts, so the rim stays uncut before the decorations a little more often: on 7% of 600 sheets, against 5%.

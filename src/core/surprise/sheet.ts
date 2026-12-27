@@ -15,7 +15,7 @@ import { DECOR_STYLE, type DecorSpec } from '../decor.ts';
 import type { CutSource, FlakeDocument } from '../document.ts';
 import { removalOf, replayDocument } from '../document.ts';
 import { hypot } from '../geom/vec.ts';
-import { applyCut, regionArea, sheetRegion } from '../paper.ts';
+import { applyCut, containsPoint, regionArea, sheetRegion } from '../paper.ts';
 import type { Region } from '../paper.ts';
 import { shapeSource, sheetRim, startingShape, type StartingShape } from '../shapes.ts';
 import type { StampId, StampPlacement } from '../stamps.ts';
@@ -134,17 +134,25 @@ function tookRim(plan: FoldPlan, shape: StartingShape, before: Region, after: Re
   return kept(before) - kept(after) >= SURPRISE.notchFloor;
 }
 
-/** What an open stroke that is no notch did to the paper: a trim, a bay, or neither (null). */
-export type RimStroke = 'trim' | 'bay' | null;
+/** True when a cut took the paper round the center, which was there before it. */
+function tookCenter(plan: FoldPlan, before: Region, after: Region): boolean {
+  const { tip } = SURPRISE.center;
+  const at: Vec2 = [tip * Math.cos(plan.omega / 2), tip * Math.sin(plan.omega / 2)];
+  return containsPoint(before, at) && !containsPoint(after, at);
+}
 
-/** Reads that from the paper before and after it: a bay takes more than any other cut may. */
-export function rimStroke(
+/** What an open stroke that is no notch did to the paper: a trim, a bay, an open center, or none. */
+export type OpenStroke = 'trim' | 'bay' | 'center' | null;
+
+/** Reads that from the paper before and after it: a bay takes more than any other cut may, and an open center leaves the rim whole. */
+export function openStroke(
   plan: FoldPlan,
   shape: StartingShape,
   before: Region,
   after: Region,
-): RimStroke {
-  if (!tookRim(plan, shape, before, after)) return null;
+): OpenStroke {
+  if (!tookRim(plan, shape, before, after))
+    return tookCenter(plan, before, after) ? 'center' : null;
   const share = (regionArea(before) - regionArea(after)) / startingSheet(plan, shape).area;
   return share > SURPRISE.share[1] ? 'bay' : 'trim';
 }
@@ -163,7 +171,7 @@ export function bayTaken(plan: FoldPlan, shape: StartingShape, context: Surprise
     papers ??= replayDocument(context.doc).papers;
     const before = papers[at]!;
     const after = papers[at + 1]!;
-    if (kindOf(plan, shape, cut, [], () => rimStroke(plan, shape, before, after)) === 'bay')
+    if (kindOf(plan, shape, cut, [], () => openStroke(plan, shape, before, after)) === 'bay')
       taken += (regionArea(before) - regionArea(after)) / startingSheet(plan, shape).area;
   }
   return Math.min(SURPRISE.bay.share[1], taken);
@@ -180,16 +188,15 @@ function decorKind({ style, where }: DecorSpec): SurpriseKind {
 
 /**
  * The kind of cut a stored source is, as Surprise names them; null for one it does not make: a
- * closed outline, or an open stroke that is no notch and leaves the rim whole (a snip across the
- * center). `earlier` holds the stamps cut clear of the edges before it; `inRim` says what the
- * cut did to the sheet's rim, and is asked only for a stroke that may be a trim or a bay.
+ * closed outline, or an open stroke that is no notch and leaves both the rim and the center whole. `earlier` holds the stamps cut clear of the edges before it; `didTo` says what the
+ * cut did to the paper, and is asked only for an open stroke that is no notch.
  */
 export function kindOf(
   plan: FoldPlan,
   shape: StartingShape,
   source: CutSource,
   earlier: readonly StampPlacement[],
-  inRim: () => RimStroke,
+  didTo: () => OpenStroke,
 ): SurpriseKind | null {
   const pastB = (p: Vec2): number => p[1] * Math.cos(plan.omega) - p[0] * Math.sin(plan.omega);
   if (source.tool === 'decor') return decorKind(source.spec);
@@ -202,13 +209,13 @@ export function kindOf(
   }
   if (source.closed || source.points.length === 0) return null;
   // A notch starts and ends outside the same fold edge. Any other open stroke is a trim or a bay
-  // if it cut the rim: its shape alone does not say, since a stroke from fold to fold frees either side.
+  // if it cut the rim, an open center if it took the tip: its shape alone does not say, since a stroke from fold to fold frees either side.
   const first = source.points[0]!;
   const last = source.points[source.points.length - 1]!;
   const out = SURPRISE.overshoot / 2;
   const notch = [pastA, pastB].some((past) => past(first) > out && past(last) > out);
   if (notch) return 'notch';
-  return inRim();
+  return didTo();
 }
 
 /** What the sheet already has: its palette, the kinds cut so far and the stamps' last sizes. */
@@ -230,14 +237,14 @@ export function styleOf(
   let rimCuts = 0;
   // The paper before and after each cut: the history's own, or replayed when there is none.
   let papers = context?.papers;
-  const rimStrokeAt = (index: number): RimStroke => {
+  const openStrokeAt = (index: number): OpenStroke => {
     if (!context) return null;
     papers ??= replayDocument(context.doc).papers;
     const at = context.doc.cuts.length - cuts.length + index;
-    return rimStroke(plan, shape, papers[at]!, papers[at + 1]!);
+    return openStroke(plan, shape, papers[at]!, papers[at + 1]!);
   };
   for (const [index, cut] of cuts.entries()) {
-    lastKind = kindOf(plan, shape, cut, stamps, () => rimStrokeAt(index));
+    lastKind = kindOf(plan, shape, cut, stamps, () => openStrokeAt(index));
     if (lastKind) counts[lastKind]++;
     if (cutsRim(plan, shape, cut, lastKind)) rimCuts++;
     if (cut.tool !== 'stamp') continue;

@@ -37,6 +37,7 @@
 //
 // Some sheets open with a bay (`SURPRISE.bay`): one large cut between two arms, held to a share
 // range of its own. It is the sheet's rim cut, and does not count in the paper taken.
+// Some, with a bay or without, are opened in the middle by their second cut (`SURPRISE.center`).
 //
 // The parts, each a module in `surprise/`: `table` (the kinds' names and every number),
 // `palette` (the sheet's stamps and motif, and what they measure), `sheet` (reading the document
@@ -267,8 +268,8 @@ export function chooseSurprise(
   const passes = (aim: Aim, built: SurpriseKind, made: Candidate): boolean => {
     // The cut is named as the sheet will remember it, so the next tap knows what it follows.
     const { cut } = made;
-    // An open stroke Surprise builds is a notch in a fold edge, or runs off the rim.
-    const stroke = built === 'bay' ? 'bay' : 'trim';
+    // An open stroke Surprise builds is a notch in a fold edge, crosses the tip, or runs off the rim.
+    const stroke = built === 'bay' || built === 'center' ? built : 'trim';
     cut.kind = kindOf(plan, shape, cut.source, style.stamps, () => stroke) ?? built;
     if (cut.kind === style.lastKind) return true;
     const key = JSON.stringify(cut.source);
@@ -348,10 +349,15 @@ export function chooseSurprise(
     passed.length = 0;
     return null;
   };
-  // Some sheets open with a bay, which gives the flake its arms.
-  if (!range && opens(ground, cuts.length) && random() < SURPRISE.bay.chance) {
-    const aim = takeAim(common, most, mostRoom(map, 1)[0]!);
-    for (let i = 0; i < SURPRISE.bay.tries && passed.length === 0; i++) attempt(aim, 'bay');
+  // Some sheets open with a bay, which gives the flake its arms, and some are opened in the
+  // middle by their second cut.
+  const special = opens(ground, cuts.length) ? 'bay' : cuts.length === 1 ? 'center' : null;
+  if (!range && special && random() < SURPRISE[special].chance) {
+    const [calmest] = mostRoom(map, 1);
+    const aim = calmest && takeAim(common, most, calmest);
+    if (aim)
+      for (let i = 0; i < SURPRISE[special].tries && passed.length === 0; i++)
+        attempt(aim, special);
     const cut = settle();
     if (cut) return cut;
   }

@@ -24,7 +24,7 @@ import { heldAs, heldTo, surpriseProgress, surpriseStage } from './arc.ts';
 import {
   kindOf,
   madeOn,
-  rimStroke,
+  openStroke,
   startingSheet,
   type Sheet,
   type SurpriseContext,
@@ -274,7 +274,7 @@ export function surpriseRefusal(
   if (!range && opens(ground, context ? madeOn(context.doc, shape).length : 0)) {
     const after = (): Region =>
       applyCut(plan, paper, removalOf(source, paper, plan), { keep: source.keep }).paper;
-    const kind = kindOf(plan, shape, source, [], () => rimStroke(plan, shape, paper, after()));
+    const kind = kindOf(plan, shape, source, [], () => openStroke(plan, shape, paper, after()));
     ground.range = heldAs(kind, ground.range);
   }
   return judge(ground, source, false, false).refused;

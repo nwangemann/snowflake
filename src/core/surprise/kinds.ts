@@ -366,6 +366,61 @@ function bayCandidate(aim: Aim, random: Random): Candidate {
   };
 }
 
+/** The farthest an open center may reach: a ring of paper stays between it and the nearest cut. */
+const centerRoom = (aim: Aim): number =>
+  Math.min(
+    SURPRISE.center.radius[1],
+    clearance(aim.map.outline, [0, 0], EDGE.cut) - SURPRISE.center.ring,
+  );
+
+/**
+ * An open center: a stroke across the wedge's tip from fold to fold, straight or bowed, nearer the
+ * center on one fold than on the other. Unfolded, it opens a star, a flower or a near circle. It
+ * is sized by the cuts round the center, not by the target.
+ */
+function centerCandidate(aim: Aim, random: Random): Candidate | null {
+  const { omega } = aim.plan;
+  const { radius, waist, bow } = SURPRISE.center;
+  const most = centerRoom(aim);
+  if (most < radius[0]) return null;
+  const reach = between(random, [radius[0], most]);
+  const near = between(random, waist);
+  const farOnA = random() < 0.5;
+  const p = polar(farOnA ? 1 : near, 0);
+  const q = polar(farOnA ? near : 1, omega);
+  const dx = q[0] - p[0];
+  const dy = q[1] - p[1];
+  const out = between(random, bow);
+  const side: Vec2[] = [];
+  for (let i = 0; i <= SURPRISE.arcPoints; i++) {
+    const t = i / SURPRISE.arcPoints;
+    const k = Math.sin(t * Math.PI) * out;
+    side.push([p[0] + dx * t + dy * k, p[1] + dy * t - dx * k]);
+  }
+  // Drawn at any size, then scaled so that its farthest point is where the opening reaches.
+  const scale = reach / Math.max(...side.map(([x, y]) => hypot(x, y)));
+  const line = side.map(([x, y]): Vec2 => [x * scale, y * scale]);
+  const first = line[0]!;
+  const last = line[line.length - 1]!;
+  const e = SURPRISE.overshoot;
+  // Both ends run past the paper's edge, square to their folds.
+  const path: Vec2[] = [
+    [first[0], first[1] - e],
+    ...line,
+    [last[0] - Math.sin(omega) * e, last[1] + Math.cos(omega) * e],
+  ];
+  return {
+    cut: {
+      source: { tool: 'scissors', closed: false, points: path, keep: 0 },
+      guide: [path],
+      closed: false,
+      kind: 'center',
+      target: aim.target,
+    },
+    use: reach / most,
+  };
+}
+
 /** The largest patch the room at the target holds with a bridge to spare round its holes. */
 const patchRoom = (aim: Aim): number => aim.room - SURPRISE.guards.bridge;
 
@@ -522,6 +577,13 @@ export const KINDS: Readonly<Record<SurpriseKind, Kind>> = {
     onPaper: false,
     fits: () => true,
     build: bayCandidate,
+  },
+  // Nor is this: a draw of its own on a sheet's second cut (`SURPRISE.center`).
+  center: {
+    weights: { shape: 0, detail: 0, adorn: 0 },
+    onPaper: false,
+    fits: (aim) => centerRoom(aim) >= SURPRISE.center.radius[0],
+    build: centerCandidate,
   },
   pattern: {
     weights: { shape: 0.1, detail: 0.2, adorn: 0 },
