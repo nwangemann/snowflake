@@ -154,7 +154,7 @@ test('the page names its icons and the picture of a pasted link, and they are th
 }) => {
   const html = await (await request.get(home)).text();
   const property = (name: string): string | undefined =>
-    new RegExp(`<meta property="${name}" content="([^"]*)"`).exec(html)?.[1];
+    new RegExp(`<meta\\s+property="${name}"\\s+content="([^"]*)"`).exec(html)?.[1];
   expect(property('og:url')).toBe(SITE);
   expect(property('og:image')).toBe(`${SITE}social-card.jpg`);
   for (const name of ['og:type', 'og:site_name', 'og:title', 'og:image:alt'])

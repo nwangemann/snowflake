@@ -38,7 +38,10 @@ function linkPreview(): Plugin {
     ['og:image:type', 'image/jpeg'],
     ['og:image:width', '1200'],
     ['og:image:height', '630'],
-    ['og:image:alt', 'A white paper snowflake with six feathered arms, at night.'],
+    [
+      'og:image:alt',
+      'The app’s name and what it is for, beside a white paper snowflake with six feathered arms, at night.',
+    ],
   ];
   return {
     name: 'link-preview',

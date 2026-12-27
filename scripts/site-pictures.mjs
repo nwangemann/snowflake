@@ -3,7 +3,7 @@
 //   node scripts/site-pictures.mjs [--out <dir>] [--repository <file>]
 //
 // - social-card.jpg (1200 × 630): what a pasted link shows. The snowflake below, cut and unfolded
-//   by the app, on its night window.
+//   by the app, on its night window, beside the opening screen's words.
 // - favicon-32.png: the mark, for browsers that take no SVG icon.
 // - apple-touch-icon.png (180 × 180): the mark on a full square, whose corners the phone rounds.
 //
@@ -26,6 +26,20 @@ const REPOSITORY = { width: 1280, height: 640 };
 /** How much of the picture's height the snowflake takes, and how far JPEG may go. */
 const FLAKE_SHARE = 0.9;
 const QUALITY = 0.88;
+/**
+ * The words on the card, in the app's own faces and sizes that still read when the card is shown a
+ * third as large. They stand left of the snowflake, whose middle is `flakeX` across the card.
+ */
+const WORDS = {
+  name: 'Snowflake',
+  flakeX: 868,
+  left: 72,
+  width: 470,
+  namePx: 92,
+  linePx: 44,
+  lineHeight: 1.3,
+  gapPx: 22,
+};
 /** The snowflake is drawn this many times larger and set down smaller, which smooths its edges. */
 const FINER = 2;
 const FAVICON_PX = 32;
@@ -90,11 +104,14 @@ async function openFlake() {
   return page;
 }
 
-/** The open snowflake on the night window, as a JPEG file's bytes. */
-async function drawCard(page, { width, height }) {
+/** The open snowflake on the night window, with `words` beside it if given, as a JPEG file's bytes. */
+async function drawCard(page, { width, height }, words = null) {
   const data = await page.evaluate(`(async () => {
     const { DEFAULT_BACKDROP, paintBackdrop } = await import('/src/scene/backdrop.ts');
     const { REVEAL_LOOK, SNAPSHOT } = await import('/src/scene/layout.ts');
+    const { colors, nameType } = await import('/src/design/tokens.ts');
+    const { ARRIVAL } = await import('/src/ui/constants.ts');
+    const words = ${JSON.stringify(words)};
     const canvas = document.createElement('canvas');
     canvas.width = ${width};
     canvas.height = ${height};
@@ -107,7 +124,30 @@ async function drawCard(page, { width, height }) {
     ctx.restore();
     const flake = window.__snow.stage.snapshot(${width * FINER}, ${height * FINER}, ${FLAKE_SHARE});
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(flake, 0, 0, ${width}, ${height});
+    ctx.drawImage(flake, words ? words.flakeX - ${width / 2} : 0, 0, ${width}, ${height});
+    if (words) {
+      const face = (size, weight, family) => weight + ' ' + size + 'px ' + family;
+      ctx.fillStyle = colors.ink;
+      const lineFont = face(words.linePx, 400, 'system-ui, sans-serif');
+      ctx.font = lineFont;
+      const lines = [''];
+      for (const word of ARRIVAL.line.split(' ')) {
+        const longer = (lines.at(-1) + ' ' + word).trim();
+        if (ctx.measureText(longer).width <= words.width) lines[lines.length - 1] = longer;
+        else lines.push(word);
+      }
+      const step = words.linePx * words.lineHeight;
+      let y = (${height} - words.namePx - words.gapPx - step * lines.length) / 2;
+      ctx.textBaseline = 'top';
+      ctx.font = face(words.namePx, nameType.weight, nameType.family);
+      ctx.fillText(words.name, words.left, y);
+      y += words.namePx + words.gapPx;
+      ctx.font = lineFont;
+      for (const line of lines) {
+        ctx.fillText(line, words.left, y);
+        y += step;
+      }
+    }
     return canvas.toDataURL('image/jpeg', ${QUALITY});
   })()`);
   return Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
@@ -133,7 +173,7 @@ function write(file, bytes) {
 
 try {
   const page = await openFlake();
-  write(join(out, 'social-card.jpg'), await drawCard(page, CARD));
+  write(join(out, 'social-card.jpg'), await drawCard(page, CARD, WORDS));
   if (values.repository) write(resolve(values.repository), await drawCard(page, REPOSITORY));
   write(join(out, 'favicon-32.png'), await drawMark(FAVICON_PX, false));
   write(join(out, 'apple-touch-icon.png'), await drawMark(TOUCH_PX, true));

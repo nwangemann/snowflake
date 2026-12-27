@@ -49,10 +49,10 @@ The script waits for the stage on `window.__snow` (the script handle, on in the 
 
 `node scripts/site-pictures.mjs` draws the three pictures in `public/` that the page's head names, in headless Chromium:
 
-- `social-card.jpg` (1200 × 630): what a pasted link shows. The app itself cuts and unfolds the snowflake written at the top of the script and paints its night window behind it.
+- `social-card.jpg` (1200 × 630): what a pasted link shows. The app itself cuts and unfolds the snowflake written at the top of the script and paints its night window behind it, with the app's name and the opening line (`ARRIVAL` in `src/ui/constants.ts`) at the left.
 - `favicon-32.png` and `apple-touch-icon.png` (180 × 180): the mark of `favicon.svg`, the second on a full square, whose corners the phone rounds.
 
-Run it again after a change to `favicon.svg`, to the paper's look or to the night window. `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake at 1280 × 640, the size GitHub shows for a repository.
+Run it again after a change to `favicon.svg`, to the paper's look, to the night window or to the opening line, which the page's title and `og:title` in `index.html` also hold (`scripts/link-preview.test.ts` compares them). `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake alone at 1280 × 640, the size GitHub shows for a repository.
 
 ## Pictures of the README
 
