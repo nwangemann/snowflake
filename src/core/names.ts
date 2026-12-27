@@ -40,7 +40,7 @@ export const NAME_WORDS = {
   Dell Orchard Garden Arbor Trellis Gate Lane Path Bridge Cottage Cabin Chimney
   Attic Porch Doorstep Lamp Wick Taper Spark Flicker Glimmer Shimmer Gleam Beacon
   Lighthouse Murmur Sigh Carol Hymn Song Ballad Sonnet Fable Story Rhyme Riddle
-  Secret Wish Promise Memory Dream Slumber Reverie Blanket Shawl Scarf Stocking Button
+  Secret Wish Promise Marvel Dream Slumber Reverie Blanket Shawl Scarf Snowman Button
   Yarn Tassel Trinket Keepsake Token Parcel Letter Postcard Envelope Wren Robin Finch
   Chickadee Dove Swan Heron Fox Hare Fawn Otter Ermine Reindeer Snowbird Acorn
   Chestnut Berry Holly Moss Lichen Willow Aspen Rowan Sled Skate Snowshoe Toboggan

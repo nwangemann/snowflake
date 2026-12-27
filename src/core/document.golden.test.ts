@@ -183,7 +183,7 @@ const GOLDEN: Record<string, Golden> = {
     points: 401,
     hash: '900cc338',
     id: '469ee0a-2fac2d70-31',
-    name: 'Glass Memory',
+    name: 'Glass Marvel',
     number: 20975,
   },
   fringed5: {
