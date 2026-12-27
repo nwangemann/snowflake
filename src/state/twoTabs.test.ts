@@ -1121,3 +1121,24 @@ it('keeps the undone cuts of each of two tabs that come to the same paper', asyn
   const has = (x: number) => undone.some((cut) => JSON.stringify(cut) === lastCut(x));
   expect([has(0.8), has(0.6)]).toEqual([true, true]);
 });
+
+it('keeps a cut undone in a tab in line on a snowflake that has another undone cut', async () => {
+  const paper = paperOf(0.5);
+  const flake = { ...foldedRecord({ doc: paper, redo: paperOf(0.7).cuts }), ordinal: 1 };
+  db.stores.flakes.set(flake.id, { ...flake, folded: undefined });
+  await openTab();
+  const second = await openTab();
+  await wait(LONG_MS);
+  await second.s().openFlake(flake.id);
+  second.s().keepCutting();
+  second.s().foldedBack();
+  const further = second.cut(0.8);
+  await wait(LONG_MS);
+  second.s().undo();
+  await wait(LONG_MS);
+  await second.close();
+  await wait(LONG_MS);
+  const back = shelf().map(({ doc, redo = [] }) => [...doc.cuts, ...redo.toReversed()]);
+  expect(back).toContainEqual(further.cuts);
+  expect(back).toContainEqual([...paper.cuts, ...paperOf(0.7).cuts]);
+});

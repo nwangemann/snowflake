@@ -17,6 +17,7 @@ import {
   restoreFlake,
   savePictures,
   saveWork,
+  setWorkAside,
   toFlake,
   type ShelfFlake,
 } from './db.ts';
@@ -385,4 +386,79 @@ describe('a snowflake that is brought back', () => {
     expect(stored(a)).toMatchObject({ ordinal: 2, redo: cutsOf(b, c) });
     expect(stored(a)).not.toHaveProperty('folded');
   });
+});
+
+const paperWith = (cuts: CutSource[], redo: CutSource[] = []) => toFlake(folded(cuts, redo))!;
+
+describe('a record that goes while others are kept', () => {
+  it('is not what an undone cut counts as kept in', async () => {
+    put(record([a], 1, { ordinal: 1, redo: cutsOf(c) }), folded([a, b], [], { draft: 'tab' }));
+    await keepAside(paperWith([a], cutsOf(b)), [{ id: idOf(a, b), redo: [] }], 'tab');
+    expect(stored(a)).toMatchObject({ ordinal: 1, redo: cutsOf(c) });
+    expect(stored(a, b)).toMatchObject({ folded: true, redo: [] });
+    expect(stored(a, b)).not.toHaveProperty('draft');
+  });
+
+  it('nor is the draft of another tab, which that tab may write over', async () => {
+    put(folded([a], cutsOf(c)), folded([a, b], [], { draft: 'other' }));
+    await keepFlake(paperWith([a], cutsOf(b)), null);
+    expect(stored(a, b)).toMatchObject({ folded: true });
+    expect(stored(a, b)).not.toHaveProperty('draft');
+  });
+
+  it('nor is one of several that go together', async () => {
+    // The first has an undone cut that another tab saved; the second, which holds it, goes too.
+    put(folded([a], cutsOf(b)), folded([a, b], [], { draft: 'tab' }));
+    const taken = [
+      { id: idOf(a), redo: [] },
+      { id: idOf(a, b), redo: [] },
+    ];
+    await saveWork({ doc: doc(a, c), redo: [] }, { takenUp: taken, draft: 'tab' });
+    expect([stored(a), stored(a, b)?.folded]).toEqual([undefined, true]);
+    expect(stored(a, b)).not.toHaveProperty('draft');
+  });
+
+  it('leaves two different undone cuts of one further paper both kept', async () => {
+    put(folded([a], cutsOf(b, c)));
+    // What is left of each is the paper [a, c], with undone cuts of its own.
+    await keepFlake(paperWith([a], cutsOf(a, c)), null);
+    await keepFlake(paperWith([a], cutsOf(snip(0.5), c)), null);
+    const back = [...db.stores.flakes.values()].map((value) => {
+      const { doc: kept, redo = [] } = value as ShelfFlake;
+      return JSON.stringify([...kept.cuts, ...redo.toReversed()]);
+    });
+    for (const cuts of [cutsOf(a, c, b), cutsOf(a, c, a), cutsOf(a, c, snip(0.5))])
+      expect(back).toContain(JSON.stringify(cuts));
+  });
+
+  it('is not taken for a paper whose own record cannot be read, unless that is written', async () => {
+    put({ id: idOf(a, b), doc: { version: 99 } }, folded([a], [], { draft: 'tab' }));
+    expect(await keepAside(paperWith([a, b]), [{ id: idOf(a), redo: [] }], 'tab')).toBe(true);
+    expect(stored(a)).toBeUndefined();
+    expect(toFlake(stored(a, b))).toMatchObject({ doc: doc(a, b), draft: 'tab' });
+  });
+
+  it('has undone cuts of a later release again after Delete and Undo', async () => {
+    put(record([a], 1, { ordinal: 1, redo: [later] }));
+    const removed = await removeFlake(idOf(a));
+    expect(stored(a)).toBeUndefined();
+    await restoreFlake(removed!.was!);
+    expect(stored(a)).toMatchObject({ ordinal: 1, redo: [later] });
+  });
+});
+
+it('sets the saved work aside too when the newer paper lacks its undone cuts', async () => {
+  const work = { doc: doc(a), redo: cutsOf(b) };
+  for (const [newer, copies] of [
+    [{ doc: doc(a), redo: [] }, 2],
+    [{ doc: doc(a), redo: cutsOf(b) }, 1],
+    [{ doc: doc(a, c), redo: [] }, 1],
+  ] as const) {
+    db.stores.work.clear();
+    db.stores.work.set('current', work);
+    const aside = { doc: newer.doc, redo: [...newer.redo] };
+    expect(await setWorkAside({ is: 'work', record: work }, aside)).toBe(true);
+    expect(db.stores.work.size).toBe(copies);
+    expect(db.stores.work.has('current')).toBe(false);
+  }
 });

@@ -67,6 +67,7 @@ import {
   contains,
   endsWith,
   givesBack,
+  goesOver,
   keeping,
   merging,
   numbering,
@@ -245,24 +246,32 @@ export type Taken = Pick<ShelfFlake, 'id' | 'redo'>;
  * all that is in them; the others stay. Folded records only, unless `flake` says that an unfolded
  * one was cut further. A draft of the tab `draft` goes too: it is that tab's to write over. Undone
  * cuts that neither the paper nor the tab that took the record knows of were saved there by another
- * tab since, and get a record of their own.
+ * tab since, and get a record of their own. So do `rests`, once every record that goes has gone: one
+ * of them may be what held a rest until now.
  */
 function supersede(
   flakes: IDBObjectStore,
   paper: Pick<ShelfFlake, 'doc' | 'redo'>,
   taken: readonly Taken[],
-  { flake = false, draft }: { flake?: boolean; draft?: string } = {},
+  { flake = false, draft }: { flake?: boolean; draft?: string | undefined } = {},
+  rests: readonly ShelfFlake[] = [],
 ): void {
-  for (const known of taken)
-    next<unknown>(flakes.get(known.id), (value) => {
-      const record = toFlake(value);
-      if (!record || (!record.folded && !flake)) return;
-      const mine = draft !== undefined && record.draft === draft;
-      if (!mine && !contains(paper.doc, record.doc)) return;
-      flakes.delete(known.id);
-      if (!mine && record.redo?.length && !givesBack(paper, record))
-        addBeside(flakes, known, record);
-    });
+  const [known, ...others] = taken;
+  if (!known) {
+    keepRests(flakes, rests);
+    return;
+  }
+  next<unknown>(flakes.get(known.id), (value) => {
+    const record = toFlake(value);
+    const mine = draft !== undefined && record?.draft === draft;
+    const goes =
+      record !== null &&
+      (record.folded === true || flake) &&
+      (mine || contains(paper.doc, record.doc));
+    if (goes) flakes.delete(known.id);
+    const rest = goes && !mine && !givesBack(paper, record) ? beside(known, record) : null;
+    supersede(flakes, paper, others, { flake, draft }, rest ? [...rests, rest] : rests);
+  });
 }
 
 /**
@@ -287,8 +296,7 @@ export async function saveWork(
     const save = () => {
       const put = s.put(record, CURRENT);
       written = true;
-      if (takenUp.length > 0)
-        supersede(tx.objectStore(FLAKES), record, takenUp, draft === undefined ? {} : { draft });
+      if (takenUp.length > 0) supersede(tx.objectStore(FLAKES), record, takenUp, { draft });
       return put;
     };
     if (!over) return save();
@@ -324,7 +332,7 @@ export async function setWorkAside(saved: SavedWork, newer: WorkRecord | null): 
     next<unknown>(there, (value) => {
       const now = asSaved(value);
       if (!sameWork(now, saved)) return;
-      const isHeld = now.is === 'work' && newer !== null && contains(newer.doc, now.record.doc);
+      const isHeld = now.is === 'work' && newer !== null && goesOver(newer, now.record);
       const papers: unknown[] = newer ? [newer] : [];
       if (now.is !== 'none' && !isHeld) papers.push(value);
       next(s.getAllKeys(), (keys) => {
@@ -530,11 +538,13 @@ async function keepRecord(
           const was = isOrdinal(stored) ? stored : 0;
           const result = saving(toFlake(value), flake, toFlake(old), was);
           ({ outcome } = result);
-          if (result.outcome === 'added' && replaces !== null)
-            supersede(flakes, flake, [{ id: replaces }], { flake: true });
           const { put } = result;
-          if (put && outcome === 'added') flakes.put(inPlaceOf(flakes, value, put));
-          else keepKnown(flakes, value, flake, put?.thumb);
+          const isNew = put !== null && outcome === 'added';
+          const rests = isNew
+            ? putInPlace(flakes, value, put)
+            : keepKnown(flakes, value, flake, put?.thumb);
+          const taken = isNew && replaces !== null ? [{ id: replaces }] : [];
+          supersede(flakes, flake, taken, { flake: true }, rests);
           if (result.highest !== was) work.put(result.highest, HIGHEST);
         });
       if (replaces === null) decide(undefined);
@@ -561,12 +571,14 @@ export async function keepAside(
     const same = flakes.get(paper.id);
     next<unknown>(same, (there) => {
       const known = toFlake(there);
-      if (there === undefined) flakes.put({ ...paper, draft });
-      else if (known?.draft === draft) flakes.put(changed(there, { redo: paper.redo }));
+      let rests: ShelfFlake[] = [];
+      // One that cannot be read holds nothing: the records this paper came from go below.
+      if (!known) flakes.put({ ...paper, draft });
+      else if (known.draft === draft) flakes.put(changed(there, { redo: paper.redo }));
       // The same paper cut in two tabs in line: neither may write over it from now on.
-      else keepKnown(flakes, there, paper);
+      else rests = keepKnown(flakes, there, paper);
       const others = from.filter(({ id }) => id !== paper.id);
-      supersede(flakes, paper, others, { draft });
+      supersede(flakes, paper, others, { draft }, rests);
     });
     return same;
   });
@@ -588,14 +600,20 @@ export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
       next(all, (values: ShelfFlake[]) =>
         next<unknown>(work.get(HIGHEST), (stored) => {
           const value = values.find(({ id }) => id === flake.id);
+          const unread = flake.redo?.length ? undefined : unreadUndone.get(flake.id);
           const { put, outcome } = keeping(toFlake(value), flake);
+          const write = (record: ShelfFlake) => {
+            if (value === undefined && unread !== undefined)
+              flakes.put(changed(record, { redo: unread }));
+            else keepRests(flakes, putInPlace(flakes, value, record));
+          };
           if (!put || outcome === 'known') {
-            keepKnown(flakes, value, flake, put?.thumb);
+            keepRests(flakes, keepKnown(flakes, value, flake, put?.thumb));
             return;
           }
           const mine = put.ordinal;
           if (mine === undefined) {
-            flakes.put(inPlaceOf(flakes, value, put));
+            write(put);
             return;
           }
           const others = values.flatMap(({ id, ordinal }) =>
@@ -604,7 +622,7 @@ export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
           const was = isOrdinal(stored) ? stored : 0;
           const highest = others.reduce((a, b) => Math.max(a, b), was);
           const ordinal = others.includes(mine) ? highest + 1 : mine;
-          flakes.put(inPlaceOf(flakes, value, { ...put, ordinal }));
+          write({ ...put, ordinal });
           if (ordinal > was) work.put(ordinal, HIGHEST);
         }),
       );
@@ -617,67 +635,72 @@ export async function restoreFlake(deleted: ShelfFlake): Promise<boolean> {
 /**
  * The undone cuts for the record that is stored as `value`, now that `other`, the same paper, is to be
  * kept as well. They are the longer list where one is the end of the other. Where the two went
- * different ways, or those stored cannot be read here, they stay, and the others get a record of their
- * own.
+ * different ways, or those stored cannot be read here, they stay, and `rests` has the others as a
+ * paper that must get a record of its own (`keepRests`).
  */
 function withUndone(
-  flakes: IDBObjectStore,
   value: unknown,
   other: Pick<ShelfFlake, 'doc' | 'redo' | 'createdAt'>,
-): unknown {
+): { redo: unknown; rests: ShelfFlake[] } {
   const { redo: stored } = value as { redo?: unknown };
   const mine = stored === undefined ? [] : validateCuts(stored);
   const others = other.redo ?? [];
-  if (endsWith(mine ?? [], others)) return stored;
-  if (mine && endsWith(others, mine)) return others;
-  addBeside(flakes, { redo: mine ?? [] }, other);
-  return stored;
+  if (mine && !endsWith(mine, others) && endsWith(others, mine)) return { redo: others, rests: [] };
+  const rest = beside({ redo: mine ?? [] }, other);
+  return { redo: stored, rests: rest ? [rest] : [] };
 }
 
 /**
- * What to write for `flake` where `value` is stored under its id: the flake, with the undone cuts of
- * the folded paper it takes the place of.
+ * Writes `flake` where `value` is stored under its id, with the undone cuts of the folded paper it
+ * takes the place of. What is still to be kept beside it.
  */
-function inPlaceOf(flakes: IDBObjectStore, value: unknown, flake: ShelfFlake): object {
-  if (!toFlake(value)) return flake;
-  const redo = withUndone(flakes, value, flake);
-  return redo === undefined ? flake : { ...flake, redo };
+function putInPlace(flakes: IDBObjectStore, value: unknown, flake: ShelfFlake): ShelfFlake[] {
+  const { redo, rests } = toFlake(value)
+    ? withUndone(value, flake)
+    : { redo: flake.redo, rests: [] };
+  flakes.put(redo === undefined ? flake : { ...flake, redo });
+  return rests;
 }
 
 /**
  * Lets the record that is stored as `value` stay when `paper`, the same paper, is to be kept: it is no
  * tab's draft any more, and gains the undone cuts it lacks, and the picture `thumb`. Nothing is
- * written when that changes nothing.
+ * written when that changes nothing. What is still to be kept beside it.
  */
 function keepKnown(
   flakes: IDBObjectStore,
   value: unknown,
   paper: ShelfFlake,
   thumb?: StoredPicture | null,
-): void {
-  const known = toFlake(value);
-  if (!known) return;
-  const redo = withUndone(flakes, value, paper);
-  const gains = !known.thumb && thumb ? { thumb } : {};
+): ShelfFlake[] {
+  const { redo, rests } = withUndone(value, paper);
+  const gains = !toFlake(value)?.thumb && thumb ? { thumb } : {};
   const { redo: stored, draft } = value as Record<string, unknown>;
-  if (draft === undefined && redo === stored && !('thumb' in gains)) return;
-  flakes.put(changed(value, { draft: undefined, redo, ...gains }));
+  if (draft !== undefined || redo !== stored || 'thumb' in gains)
+    flakes.put(changed(value, { draft: undefined, redo, ...gains }));
+  return rests;
 }
 
-/** Saves the undone cuts that `other` has and `known`, which is written, has not (`beside`). */
-function addBeside(
-  flakes: IDBObjectStore,
-  known: Pick<ShelfFlake, 'redo'>,
-  other: Pick<ShelfFlake, 'doc' | 'redo' | 'createdAt'>,
-): void {
-  const rest = beside(known, other);
+/**
+ * Keeps these papers, one after another, since two may be the same one. It is called when every
+ * record that this transaction takes away has been taken away: what it finds stays. A record that
+ * is there already is no tab's draft from then on, or that tab could write over it.
+ */
+function keepRests(flakes: IDBObjectStore, rests: readonly ShelfFlake[]): void {
+  const [rest, ...others] = rests;
   if (!rest) return;
   next<unknown>(flakes.get(rest.id), (value) => {
-    const there = toFlake(value);
-    if (value === undefined) flakes.put(rest);
-    else if (there) addBeside(flakes, there, rest);
+    const further = toFlake(value) ? keepKnown(flakes, value, rest) : [];
+    if (!toFlake(value)) flakes.put(rest);
+    keepRests(flakes, [...further, ...others]);
   });
 }
+
+/**
+ * Undone cuts that only a later release can read, of records this page has deleted, by id: a record
+ * that is brought back has them again.
+ */
+const unreadUndone = new Map<string, unknown>();
 
 /** What was taken away, as it was stored, so that Undo brings all of it back; null when nothing was. */
 export interface Removed {
@@ -705,6 +728,9 @@ async function remove(
       const record = toFlake(value);
       if (!mayGo(record)) return;
       removed.was = record;
+      const { redo } = (value ?? {}) as { redo?: unknown };
+      if (redo !== undefined && !validateCuts(redo)) unreadUndone.set(id, redo);
+      else unreadUndone.delete(id);
       s.delete(id);
     });
     return there;

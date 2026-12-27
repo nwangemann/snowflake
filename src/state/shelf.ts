@@ -46,6 +46,15 @@ export const holds = (
 ): boolean => contains(kept.doc, paper.doc) && (!paper.redo?.length || givesBack(kept, paper));
 
 /**
+ * True when `later` may be written where `earlier` is stored, and nowhere else: everything in it can
+ * be got back from `later`, or `later` was cut further from it, which gives up its undone cuts as any
+ * new cut does.
+ */
+export const goesOver = (later: WorkRecord, earlier: WorkRecord): boolean =>
+  givesBack(later, earlier) ||
+  (later.doc.cuts.length > earlier.doc.cuts.length && contains(later.doc, earlier.doc));
+
+/**
  * The entry a flake unfolded now replaces: of those made in this session (id → document), the
  * one it carries on from with more cuts, the longest if several; null when it is a new flake. A
  * flake whose cuts were undone and made differently is a new one, so the earlier is never lost.
