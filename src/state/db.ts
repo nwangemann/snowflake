@@ -463,11 +463,14 @@ export async function numberFlakes(): Promise<number | null> {
         const read = values.map(toFlake).filter((flake) => flake !== null);
         const result = numbering(read, was);
         // The record as it is stored gains the number: nothing else in it is touched.
-        for (const value of values) {
+        const numbered = values.flatMap((value) => {
           const ordinal = result.given.get(toFlake(value)?.id ?? '');
-          if (ordinal !== undefined) flakes.put({ ...(value as object), ordinal });
-        }
-        if (result.highest !== was) work.put(result.highest, HIGHEST);
+          return ordinal === undefined ? [] : [{ ...(value as object), ordinal }];
+        });
+        inTurn([
+          ...numbered.map((record) => () => flakes.put(record)),
+          ...(result.highest === was ? [] : [() => work.put(result.highest, HIGHEST)]),
+        ]);
         ({ highest } = result);
       }),
     );

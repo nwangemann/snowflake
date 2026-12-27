@@ -6,6 +6,7 @@ import { documentId } from '../core/naming.ts';
 import { readCopy, writeCopy, type Held, type OpenedCopy } from './copyFile.ts';
 import { memoryDb, type MemoryDb } from './db.fixtures.ts';
 import {
+  numberFlakes,
   keepAside,
   keepFlake,
   loadFlakes,
@@ -228,6 +229,21 @@ describe('mergeCopy', () => {
       db.stores.flakes.clear();
       db.stores.work.clear();
     }
+  });
+});
+
+describe('numberFlakes', () => {
+  it('leaves nothing where a browser goes on with what it was asked before it undid it all', async () => {
+    put(record([a], 1), record([b], 2), record([c], 3));
+    const before = everything();
+    db.leaks = true;
+    let writes = 0;
+    db.refuses = (kind) => kind === 'put' && (writes += 1) === 2;
+    expect(await numberFlakes()).toBe(null);
+    expect(everything()).toEqual(before);
+    db.refuses = () => false;
+    expect(await numberFlakes()).toBe(3);
+    expect([stored(a)!.ordinal, stored(b)!.ordinal, stored(c)!.ordinal]).toEqual([1, 2, 3]);
   });
 });
 
