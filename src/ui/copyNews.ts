@@ -67,7 +67,7 @@ export function opened(answer: CopyOpened): string {
     case 'refused':
       return `The copy could not be saved here. The device may be short of room. ${answer.unchanged ? SAFE : PERHAPS_GONE}`;
     case 'stopped':
-      return `Opening the copy was cut short. ${RELOAD} Nothing saved here is lost.`;
+      return `Opening the copy was cut short. ${RELOAD}`;
   }
 }
 

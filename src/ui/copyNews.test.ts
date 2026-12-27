@@ -34,10 +34,15 @@ describe('what is said of a copy', () => {
     );
   });
 
-  it('says of every other answer that what is saved is safe', () => {
+  it('says of a file it did not open that what is saved is safe', () => {
     for (const is of ['newer', 'large', 'broken', 'failed'] as const)
       expect(opened({ is })).toContain('What is saved here has not changed.');
-    expect(opened({ is: 'stopped' })).toContain('Nothing saved here is lost.');
+  });
+
+  it('says nothing of what is saved when the opening was cut short: nobody has looked', () => {
+    expect(opened({ is: 'stopped' })).toBe(
+      'Opening the copy was cut short. Reload the page, then open it again.',
+    );
   });
 
   it('says it of a refusal only when it was read back', () => {
