@@ -309,13 +309,20 @@ export function Card({ snapshot: draw }: { snapshot: Snapshot }) {
     scroller.scrollIntoView({ block: 'nearest' });
   };
 
+  const templateRefused = useRef(false);
   const printTemplate = async () => {
-    try {
-      // Printed without the template, the page would be empty.
-      if (!late) {
+    // Printed without the template, the page would be empty.
+    if (!late) {
+      try {
         await fetchCardPart();
-        await new Promise((drawn) => setTimeout(drawn));
+      } catch {
+        setMessage({ text: templateRefused.current ? PRINT.lateAgain : PRINT.late });
+        templateRefused.current = true;
+        return;
       }
+      await new Promise((drawn) => setTimeout(drawn));
+    }
+    try {
       window.print();
     } catch {
       setMessage({ text: PRINT.failed });

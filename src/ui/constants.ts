@@ -552,6 +552,9 @@ export const DRAWING_LABEL = 'Save drawing (SVG)';
 export const PRINT = {
   label: 'Print template',
   failed: 'This browser cannot print.',
+  /** When the template's late part could not be fetched for a press: the first time, then after. */
+  late: 'The template did not load. Try it again.',
+  lateAgain: 'Reload the page to get the template.',
   page: { width: 190, height: 250 },
   text: { title: 6, titleBase: 6, body: 3.6, leading: 5 },
   /** Line widths, and the fold lines' dashes. */

@@ -359,6 +359,21 @@ test.describe('on a wide screen', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a print template that cannot be fetched says so, then says to load the page again', async ({
+    page,
+  }) => {
+    await page.route(/\/cardPart-[^/]*\.js/, (route) => route.abort());
+    await page.addInitScript('window.printed = 0; window.print = () => { window.printed += 1; };');
+    await openFlake(page);
+    await playWithIt(page);
+    const press = () => button(card(page), 'Print template').click();
+    await press();
+    await expect(message(page)).toHaveText('The template did not load. Try it again.');
+    await press();
+    await expect(message(page)).toHaveText('Reload the page to get the template.');
+    expect(await page.evaluate('window.printed')).toBe(0);
+  });
+
   test('Save this one makes the kept order the paper, and Undo brings the first one back', async ({
     page,
   }) => {

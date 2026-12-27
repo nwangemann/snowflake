@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When the print template cannot be loaded, the card says so, and the second time says to reload the page. It used to say that the browser cannot print.
+
 ## 1.1.0
 
 - A first visit says what the page is: its name and one sentence stand beside the folded paper until the first cut.
