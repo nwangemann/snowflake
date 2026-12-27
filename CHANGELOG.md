@@ -7,6 +7,8 @@
 - Your initials can go on the pictures you save: up to three letters of any script, typed once under Play with it.
 - The open snowflake can be turned with the arrow keys, zoomed with `+` and `-`, and sent back with `0`.
 - Save a copy, under See all in the menu, puts everything you have saved into one file, and Open a copy brings it back on this device or another. What is there already stays as it is. `docs/file-format.md` describes the file.
+- Snowflake can be added to a home screen or installed from the browser, and then opens in a window of its own, with your own paper. It still needs the network to open.
+- A link opened in the installed app shows its snowflake. A page opened from an icon used to pass over the link when there was a paper of your own. An icon added earlier, while somebody's snowflake was on show, opens that snowflake again: add it anew.
 - A saved snowflake that was saved without its picture, as when storage was full, gets one on a later visit. It used to keep an empty box.
 - A paper is no longer lost when a new sheet is taken within a moment of its last cut and the browser, short of room, refuses once to put it among the saved ones.
 - A snowflake cut further and taken back with Undo keeps those undone cuts among the saved ones when a new sheet takes its place. They used to be lost when the snowflake was saved already.

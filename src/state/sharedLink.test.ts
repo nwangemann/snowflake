@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encode } from '../core/codec.ts';
 import type { CutSource, FlakeDocument } from '../core/document.ts';
 import { commit, newHistory } from '../core/history.ts';
-import { documentId } from '../core/naming.ts';
 import { AUTOSAVE_MS } from './constants.ts';
 import {
   memoryChannels,
@@ -44,7 +43,7 @@ let locks: ReturnType<typeof memoryLocks>;
 let local: Map<string, string>;
 let page: EventTarget;
 let location: { hash: string; pathname: string; search: string; reload: () => void };
-/** How often the page asked to be loaded again, and what an icon's page says of itself. */
+/** How often the page asked to be loaded again, and whether it says that it is an installed app. */
 let reloads = 0;
 let standalone = false;
 let app: typeof import('./store.ts');
@@ -64,6 +63,7 @@ async function load(): Promise<void> {
   const tab = locks.tab();
   ({ crash } = tab);
   const navigator = { ...tab.navigator, standalone };
+  const matchMedia = (query: string) => ({ matches: standalone && query.includes('standalone') });
   vi.stubGlobal('navigator', navigator);
   const history = {
     state: null,
@@ -71,7 +71,7 @@ async function load(): Promise<void> {
       location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
     },
   };
-  vi.stubGlobal('window', Object.assign(page, { location, history, navigator }));
+  vi.stubGlobal('window', Object.assign(page, { location, history, navigator, matchMedia }));
   vi.resetModules();
   app = await import('./store.ts');
   close = app.connectAutosave();
@@ -264,25 +264,39 @@ describe('a shared snowflake', () => {
   });
 });
 
-describe('a page opened from an icon that was made with a shared snowflake on show', () => {
+describe('a page that runs as an installed app', () => {
   beforeEach(() => (standalone = true));
 
-  it('shows it while there is nothing of the own', async () => {
-    db.stores.work.clear();
+  it('shows the snowflake of a link opened in it, and keeps the own paper', async () => {
     const link = await linkTo(gift);
-    await open(link);
-    expect(s().history.doc).toEqual(gift);
-    expect(location.hash).toBe(link);
+    for (let i = 0; i < 2; i += 1) {
+      await open(link);
+      expect(s()).toMatchObject({ origin: 'shared', mode: 'revealing' });
+      expect(s().history.doc).toEqual(gift);
+      expect(s().own?.doc).toEqual(mine.doc);
+      expect(location.hash).toBe(link);
+      await wait(AUTOSAVE_MS * 2);
+    }
+    expect(current()).toEqual(mine.doc);
+    expect(records()).toEqual([]);
   });
 
-  it('shows the own paper from then on', async () => {
-    await open(await linkTo(gift));
+  it('shows the snowflake of a link that is opened over the own paper, and the paper after it', async () => {
+    await open('');
+    s().commitCut(snip(0.7));
+    await goTo(await linkTo(gift));
+    expect(s()).toMatchObject({ origin: 'shared', mode: 'revealing' });
+    expect(s().own?.doc).toEqual(paperOf(0.3, 0.7));
+    revealed();
+    s().makeYourOwn();
+    await open();
+    expect(s()).toMatchObject({ origin: 'work', mode: 'cutting' });
+    expect(s().history.doc).toEqual(paperOf(0.3, 0.7));
+  });
+
+  it('shows the own paper at the address its icon opens, which holds no link', async () => {
+    await open('');
     expect(s()).toMatchObject({ origin: 'work', mode: 'cutting', linkProblem: null });
     expect(s().history.doc).toEqual(mine.doc);
-    expect(location.hash).toBe('');
-    s().commitCut(snip(0.7));
-    await wait(LONG_MS);
-    expect(current()).toEqual(paperOf(0.3, 0.7));
-    expect(records().map(({ id }) => id)).not.toContain(documentId(gift));
   });
 });

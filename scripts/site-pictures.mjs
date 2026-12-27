@@ -1,4 +1,4 @@
-// Draws the pictures the page's head names, from the app itself and from the mark in favicon.svg:
+// Draws the pictures the page's head and the web manifest name, from the app itself and from the mark in favicon.svg:
 //
 //   node scripts/site-pictures.mjs [--out <dir>] [--repository <file>]
 //
@@ -6,6 +6,8 @@
 //   by the app, on its night window, beside the opening screen's words.
 // - favicon-32.png: the mark, for browsers that take no SVG icon.
 // - apple-touch-icon.png (180 × 180): the mark on a full square, whose corners the phone rounds.
+// - icon-192.png and icon-512.png: the mark on its tile, for the installed app.
+// - icon-maskable-512.png: the mark smaller on a full square, which a phone cuts to its own shape.
 //
 // They go to `public/` unless `--out` names another folder. `--repository` writes one more picture,
 // the snowflake at 1280 × 640, to the file it names: the size a code host shows for a repository.
@@ -44,6 +46,14 @@ const WORDS = {
 const FINER = 2;
 const FAVICON_PX = 32;
 const TOUCH_PX = 180;
+/** The sizes Chromium asks of an app that can be installed. */
+const APP_PX = [192, 512];
+const MASKABLE_PX = 512;
+/**
+ * How large the mark is on the maskable icon, of its size on the others. Whatever lies outside a
+ * circle of four fifths of the icon's width may be cut away.
+ */
+const MASKABLE_SHARE = 0.85;
 
 /** A closed scissors cut from its corners as x, y pairs in paper units. */
 const cut = (...points) => ({ tool: 'scissors', closed: true, points, keep: 0 });
@@ -153,13 +163,17 @@ async function drawCard(page, { width, height }, words = null) {
   return Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
 }
 
-/** The mark at a size, as a PNG file's bytes; `square` fills the corners its tile leaves clear. */
-async function drawMark(side, square) {
+/**
+ * The mark at a size, as a PNG file's bytes; `square` fills the corners its tile leaves clear, and
+ * `share` draws the lines that much smaller about the middle.
+ */
+async function drawMark(side, square, share = 1) {
   const svg = readFileSync(join(PUBLIC, 'favicon.svg'), 'utf8');
   const mark = square ? svg.replace(/ rx="[^"]*"/, '') : svg;
   if (square && mark === svg) throw new Error('favicon.svg: expected a tile with round corners');
   const page = await browser.newPage({ viewport: { width: side, height: side } });
-  await page.setContent(`<style>body { margin: 0 } svg { display: block }</style>${mark}`);
+  const lines = `svg > g { transform: scale(${share}); transform-origin: 50% 50% }`;
+  await page.setContent(`<style>body { margin: 0 } svg { display: block } ${lines}</style>${mark}`);
   const picture = await page.screenshot({ omitBackground: !square });
   await page.close();
   return picture;
@@ -177,6 +191,9 @@ try {
   if (values.repository) write(resolve(values.repository), await drawCard(page, REPOSITORY));
   write(join(out, 'favicon-32.png'), await drawMark(FAVICON_PX, false));
   write(join(out, 'apple-touch-icon.png'), await drawMark(TOUCH_PX, true));
+  for (const side of APP_PX) write(join(out, `icon-${side}.png`), await drawMark(side, false));
+  const maskable = await drawMark(MASKABLE_PX, true, MASKABLE_SHARE);
+  write(join(out, `icon-maskable-${MASKABLE_PX}.png`), maskable);
 } finally {
   await browser.close();
   await server.close();

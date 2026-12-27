@@ -42,6 +42,7 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webmanifest': 'application/manifest+json',
 };
 
 /** The width and height a PNG file states. */
@@ -174,6 +175,62 @@ test('the page names its icons and the picture of a pasted link, and they are th
       expect(sizeOf(await answer.body()), path).toEqual(
         path.includes('32') ? [32, 32] : [180, 180],
       );
+  }
+});
+
+interface Manifest {
+  start_url: string;
+  scope: string;
+  icons: { src: string; sizes: string; purpose?: string }[];
+}
+
+test('the web manifest and its icons are there, and it opens the page without a link @every-engine', async ({
+  page,
+  request,
+}) => {
+  await page.goto(home);
+  const address = await page.locator('link[rel="manifest"]').getAttribute('href');
+  expect(address).toBe(`${FOLDER}manifest.webmanifest`);
+  const answer = await request.get(new URL(address!, home).href);
+  expect(answer.status()).toBe(200);
+  const manifest = (await answer.json()) as Manifest;
+  // Every address in it is read from the manifest's own.
+  const full = (path: string): string => new URL(path, answer.url()).href;
+  expect(full(manifest.start_url)).toBe(home);
+  expect(full(manifest.scope)).toBe(home);
+
+  expect(manifest.icons.map(({ sizes, purpose }) => [sizes, purpose ?? 'any'])).toEqual([
+    ['192x192', 'any'],
+    ['512x512', 'any'],
+    ['512x512', 'maskable'],
+  ]);
+  for (const { src, sizes } of manifest.icons) {
+    const icon = await request.get(full(src));
+    expect(icon.status(), src).toBe(200);
+    expect(sizeOf(await icon.body()).join('x'), src).toBe(sizes);
+  }
+});
+
+test('Chromium finds nothing that keeps the page from being installed', async ({
+  playwright,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'only Chromium says what it asks of an installed app');
+  // The whole browser, with a profile of its own: a private window can install nothing, and the
+  // small headless build does not look.
+  const context = await playwright.chromium.launchPersistentContext('', { channel: 'chromium' });
+  try {
+    const page = await context.newPage();
+    await page.goto(home);
+    const devtools = await context.newCDPSession(page);
+    const { url, errors } = await devtools.send('Page.getAppManifest');
+    expect(url).toBe(`${home}manifest.webmanifest`);
+    expect(errors).toEqual([]);
+    expect(await devtools.send('Page.getInstallabilityErrors')).toEqual({
+      installabilityErrors: [],
+    });
+  } finally {
+    await context.close();
   }
 });
 

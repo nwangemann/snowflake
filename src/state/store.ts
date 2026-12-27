@@ -184,19 +184,6 @@ function clearLink(text: string | null): void {
   }
 }
 
-/**
- * True when the page runs as an app of its own, opened from an icon. The icon keeps the address it
- * was made from, with the link in it if a shared flake was on show then, and there is no address bar.
- */
-function isFromIcon(): boolean {
-  try {
-    const { standalone } = window.navigator as { standalone?: boolean };
-    return standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-  } catch {
-    return false;
-  }
-}
-
 export type ToolId = 'scissors' | 'stamp' | 'pattern' | 'decor';
 
 /** A shelf of the Decorate tool: what kind of decoration a style is. */
@@ -1554,9 +1541,9 @@ function afterFolding(state: AppState): Partial<AppState> {
  * may (told from the document, before any replay) or that takes too long to rebuild. The link of a
  * flake that is shown stays in the address until Make your own, so a reload shows it again; one that
  * does not open leaves the address at once. A link that a newer release made (`newer`) stays there:
- * the page is an old copy, and loading it again brings the release that opens the link. Opened from
- * an icon, the page shows the visitor's own work where there is any: the icon may have been made
- * with a shared flake on show, and would open that one every time.
+ * the page is an old copy, and loading it again brings the release that opens the link. It makes no
+ * difference whether the page runs in a tab or as an installed app, whose icon opens the address
+ * without a link (`start_url` in `public/manifest.webmanifest`).
  * `readOwn` reads the saved work: null when there is none to use, or when the sheet has been touched
  * meanwhile (it is live after `START_WAIT_MS`).
  */
@@ -1571,13 +1558,6 @@ async function openPage(
     return;
   }
   openedLink = text;
-  const early = isFromIcon() ? await readOwn() : null;
-  if (!live()) return;
-  if (early) {
-    clearLink(text);
-    arrive(early, { mode: 'cutting' });
-    return;
-  }
   // A link that holds too much work is turned away before a cut is replayed; one that passes and still
   // takes too long is given up in the replay. Both are `heavy`.
   const { history: shared, refused } = await linkAway(text, { ...OPEN_REPLAY, live });

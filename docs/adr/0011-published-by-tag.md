@@ -15,7 +15,7 @@ What a visitor has is tied to the address: links hold it, and a browser keeps sa
 - The workflow reads the address from the repository's Pages settings. No address is written in the code.
 - A version tag publishes, or a run started by hand on `main`. A push to `main` does not, and a tag on a commit that is not on `main` is refused. All of `check.yml` runs first, on the same commit.
 - A test serves such a build from a folder, with a 404 for anything missing.
-- No web manifest and no service worker: the site is a page, not an installed app.
+- No service worker. (There was no web manifest either, until ADR 0015.)
 
 ## Consequences
 

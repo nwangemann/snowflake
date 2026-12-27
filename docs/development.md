@@ -31,7 +31,7 @@ Requires Node 24 or newer and npm.
   - `e2e/stored.spec.ts` checks that what an earlier release left on a visitor's device still opens. See "Stored devices" below.
   - `e2e/fault.spec.ts` causes what can keep the page from running (no WebGL, no JavaScript, a script that is missing, unreadable or stops, an error in the interface or in every frame, a lost context) and checks what the page says.
   - `e2e/firstLoad.spec.ts` fails when the JavaScript the page loads before it can start is over its 350 kB gzipped, or when Surprise, the Decorate part, the card's late part or the loupe is no longer a late chunk of its own: preloaded, imported at once, or moved into the first load. The line and the least size of each late chunk are at the top of the file.
-  - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; the icons and the tags of a pasted link are read back; and the license texts are there. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
+  - `e2e/pages.spec.ts` builds the app for an address with a folder in it and serves it as GitHub Pages does: under that folder alone, with a 404 for whatever is not there. The paper is cut, found after a reload, decorated, unfolded and sent as a link that opens and stays through a reload; the icons and the tags of a pasted link are read back; the web manifest, its icons and its start address are right under the folder, and Chromium's own install check finds nothing missing; and the license texts are there. Only this file would see a wrong address of a file, because `npm run preview` answers a missing file with the page.
 - `npm run docs:check`: every installed package has a row in `docs/dependencies.md` (and no row lacks a package), the README holds no development detail, and no comment in `src` carries a tag into a specification (`S` and a number): a comment says in words what it means.
 - `npm run format`: format everything with Prettier.
 
@@ -47,12 +47,13 @@ The script waits for the stage on `window.__snow` (the script handle, on in the 
 
 ## Icons and the picture of a link
 
-`node scripts/site-pictures.mjs` draws the three pictures in `public/` that the page's head names, in headless Chromium:
+`node scripts/site-pictures.mjs` draws the pictures in `public/` that the page's head and the web manifest name, in headless Chromium:
 
 - `social-card.jpg` (1200 × 630): what a pasted link shows. The app itself cuts and unfolds the snowflake written at the top of the script and paints its night window behind it, with the app's name and the opening line (`ARRIVAL` in `src/ui/constants.ts`) at the left.
 - `favicon-32.png` and `apple-touch-icon.png` (180 × 180): the mark of `favicon.svg`, the second on a full square, whose corners the phone rounds.
+- `icon-192.png` and `icon-512.png`: the mark on its tile, for the installed app. `icon-maskable-512.png`: the mark a little smaller on a full square, so that a phone can cut it to its own shape.
 
-Run it again after a change to `favicon.svg`, to the paper's look, to the night window or to the opening line, which the page's title and `og:title` in `index.html` also hold (`scripts/link-preview.test.ts` compares them). `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake alone at 1280 × 640, the size GitHub shows for a repository.
+Run it again after a change to `favicon.svg`, to the paper's look, to the night window or to the opening line, which the page's title and `og:title` in `index.html` also hold (`scripts/link-preview.test.ts` compares them). The manifest is `public/manifest.webmanifest`; `scripts/manifest.test.ts` holds its colors to `src/design/tokens.ts` and its words to the page's. `--out <dir>` writes somewhere else, for a look first. `--repository <file>` also writes the snowflake alone at 1280 × 640, the size GitHub shows for a repository.
 
 ## Pictures of the README
 
