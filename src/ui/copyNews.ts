@@ -48,6 +48,12 @@ export const handedOn = (outcome: PictureOutcome, fileName: string): string =>
   })[outcome];
 
 const SAFE = 'What is saved here has not changed.';
+/** After a merge that did not take place: what was read back, not what ought to be so. */
+const HELD = {
+  same: SAFE,
+  back: 'The browser had dropped what was saved here, and this page has put your snowflakes back.',
+  lost: 'What was saved here may be gone too. Make room, and keep this page open: it puts back what it can.',
+} as const;
 const RELOAD = 'Reload the page, then open it again.';
 
 /** What is said once a file has been opened. */
@@ -64,9 +70,9 @@ export function opened(answer: CopyOpened): string {
     case 'failed':
       return `The browser could not read this file. Please choose it again. ${SAFE}`;
     case 'refused':
-      return `The copy could not be saved here. The device may be short of room. ${SAFE}`;
+      return `The copy could not be saved here. The device may be short of room. ${HELD[answer.held]}`;
     case 'stopped':
-      return `Opening the copy was cut short. ${RELOAD} Nothing saved here is lost.`;
+      return `Opening the copy was cut short. ${answer.held === 'same' ? `${RELOAD} Nothing saved here is lost.` : HELD[answer.held]}`;
   }
 }
 

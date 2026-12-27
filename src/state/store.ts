@@ -80,20 +80,14 @@ import type { OpenedCopy } from './copyFile.ts';
 import type { NotStored } from './copyJob.ts';
 import {
   holdPicture,
-  keepAside,
-  keepFlake,
   loadFlakes,
   loadHighest,
   loadWork,
   mergeCopy,
   numberFlakes,
   protect,
-  removeFlake,
-  removeFolded,
   removeIfWork,
-  restoreFlake,
   sameWork,
-  savePictures,
   saveWork,
   setWorkAside,
   type DrawnPicture,
@@ -104,6 +98,23 @@ import {
   type WorkRecord,
 } from './db.ts';
 import { atOrder } from './dial.ts';
+import {
+  askOthers,
+  isMarked,
+  isWhole,
+  keepAside,
+  keepFlake,
+  listen,
+  mark,
+  readShelf,
+  removeFlake,
+  removeFolded,
+  restoreFlake,
+  savePictures,
+  stopListening,
+  takeOutcome,
+  tell,
+} from './dropped.ts';
 import { keepWatch } from './keeping.ts';
 import { paperLock } from './paperLock.ts';
 import { historyInSlices, linkAway, refusalAway } from './replay.ts';
@@ -201,23 +212,6 @@ function loadScissorsMode(): StrokeMode {
     return kept === 'exact' || kept === 'smooth' ? kept : DEFAULT_SCISSORS_MODE;
   } catch {
     return DEFAULT_SCISSORS_MODE;
-  }
-}
-
-/** Whether a first (a cut, an unfold) was marked on an earlier visit; storage that fails counts as not yet. */
-function isMarked(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function mark(key: string): void {
-  try {
-    localStorage.setItem(key, '1');
-  } catch {
-    // Storage that fails only means the first-visit words may show again next visit.
   }
 }
 
@@ -514,6 +508,11 @@ export interface AppState {
   mergeWith: <T extends Pick<Merging, 'came'>>(
     merge: (deleted: ShelfFlake | null) => Promise<T | null>,
   ) => Promise<T | null>;
+  /**
+   * What became of the saved ones as a merge was refused: read back and the `same`, dropped by the
+   * browser and put `back`, or perhaps `lost`.
+   */
+  afterRefusal: 'same' | 'back' | 'lost';
   /** Has what waits to be stored stored, and answers with what storage may not have all the same. */
   notStored: () => Promise<NotStored>;
   /** Puts the deleted flake, or folded paper, back on the shelf as it was. */
@@ -699,6 +698,7 @@ export const useStore = create<AppState>()((set, get) => ({
   shelf: [],
   takenUp: [],
   highest: 0,
+  afterRefusal: 'same',
   deleted: null,
   linkProblem: null,
   otherTab: false,
@@ -828,7 +828,7 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ mode: 'folding' });
   },
   refreshShelf: async () => {
-    const [shelf, highest] = await Promise.all([loadFlakes(), loadHighest()]);
+    const { flakes: shelf, highest } = await readShelf();
     set({ shelf: shelf && notTakenUp(shelf), highest: highest ?? get().highest });
   },
   keepOnShelf: async (doc, thumb) => {
@@ -840,7 +840,10 @@ export const useStore = create<AppState>()((set, get) => ({
     const flake = { id, doc, name, number, createdAt: Date.now(), thumb };
     const outcome = await keepFlake(flake, replaces);
     if (outcome === 'added') {
-      if (replaces !== null) session.delete(replaces);
+      if (replaces !== null) {
+        session.delete(replaces);
+        tell([replaces]);
+      }
       session.set(id, doc);
       askToProtect();
     }
@@ -979,10 +982,21 @@ export const useStore = create<AppState>()((set, get) => ({
   mergeWith: async (merge) => {
     // After the writes under way, so that what this page has put away is among what is here.
     await shelved();
-    const merged = await merge(get().deleted);
+    // Asked first: what comes in would hide that the browser has dropped the others.
+    const whole = await isWhole();
+    const { shelf: was } = get();
+    takeOutcome();
+    const merged = whole ? await merge(get().deleted) : null;
     if (merged && merged.came > 0) askToProtect();
     await shelved();
     await get().refreshShelf();
+    if (!merged) {
+      const { shelf } = get();
+      const same =
+        was !== null && was.every(({ id }) => shelf?.some((flake) => flake.id === id) ?? false);
+      const table = await isTableStored();
+      set({ afterRefusal: takeOutcome() ?? (same && shelf && table ? 'same' : 'lost') });
+    }
     return merged;
   },
   notStored: async () => {
@@ -1182,6 +1196,9 @@ let savesWork = (): boolean => true;
 /** Saves a change that is still waiting, and resolves once it is saved (`connectAutosave` sets it). */
 let saveNow = (): Promise<void> => Promise.resolve();
 
+/** Whether the work this tab has saved is still stored (`connectAutosave` sets it). */
+let isTableStored = (): Promise<boolean> => Promise.resolve(true);
+
 /** Resolves once every write begun for a replaced paper has been made and the shelf read again. */
 export const shelved = (): Promise<void> => shelving;
 
@@ -1260,8 +1277,10 @@ function shelve(before: History, after: History, offer: Discarded | null): void 
     for (const flake of taken) if (flake.draft !== undefined) await keepFlake(flake, null);
     // No save may follow for a paper that was there already: its record goes now if it is saved.
     // Only in the tab that saves the work: another could save over it and leave the paper nowhere.
-    if (before === after && back !== null && savesWork() && (await removeIfWork(back)))
+    if (before === after && back !== null && savesWork() && (await removeIfWork(back))) {
       letGo(taken);
+      tell(taken.map(({ id }) => id));
+    }
   });
 }
 
@@ -1286,6 +1305,7 @@ function setAside(paper: History, kept: () => void, refused: () => void): void {
       return;
     }
     letGo(from);
+    tell(from.map(({ id }) => id));
     kept();
   });
 }
@@ -1302,7 +1322,7 @@ function queueWrite(shelf: ShelfFlake[], next: ShelfFlake[], act: () => Promise<
   shelving = shelving.then(act).then(async () => {
     shelvingLeft -= 1;
     if (shelvingLeft > 0) return;
-    const read = await loadFlakes();
+    const { flakes: read } = await readShelf();
     if (shelvingLeft === 0) useStore.setState({ shelf: notTakenUp(read ?? shelfRead) });
   });
 }
@@ -1420,6 +1440,8 @@ function keptOrder(
 export async function openShelf(): Promise<void> {
   await numberFlakes();
   await useStore.getState().refreshShelf();
+  const { shelf, highest } = useStore.getState();
+  if (shelf?.length === 0 && highest === 0) askOthers();
 }
 
 /** True on a first visit until the first cut: nothing has been cut on this device yet. */
@@ -2026,7 +2048,9 @@ export function connectAutosave(): () => void {
     if (done) {
       letGo(takenUp);
       // One that the paper does not hold, as after an Undo, is still saved: the menu shows it.
-      const stays = takenUp.some((flake) => !holds(record, flake));
+      const left = takenUp.filter((flake) => holds(record, flake));
+      tell(left.map(({ id }) => id));
+      const stays = left.length < takenUp.length;
       const unread = useStore.getState().shelf === null;
       if ((stays || unread) && shelvingLeft === 0) void useStore.getState().refreshShelf();
       // Put away once, and on the table again since. Not one that has left it as this was saved: the
@@ -2043,6 +2067,8 @@ export function connectAutosave(): () => void {
       overWork = null;
       isStored();
     }
+    // The one write that says nothing of the saved ones: were they dropped, this is when it shows.
+    void isWhole();
     return done;
   };
   /** A save that did not take place is tried again, unless a newer change is waiting already. */
@@ -2256,6 +2282,22 @@ export function connectAutosave(): () => void {
     if (underWay > 0) await saving;
   };
   saveNow = flush;
+  isTableStored = async () => {
+    await flush();
+    return known?.saved.is !== 'work' || (await loadWork()).is === 'work';
+  };
+  /** The browser had dropped everything, and the saved ones are back: the paper on the table goes too. */
+  const afterDrop = () => {
+    if (!live) return;
+    if (shelvingLeft === 0) void useStore.getState().refreshShelf();
+    if (!lock.holds() || known?.saved.is !== 'work') return;
+    unsaved = true;
+    changes += 1;
+    if (!work()) return;
+    noteNow();
+    saveSoon();
+  };
+  listen(afterDrop);
   const showing = (): WorkRecord | null => {
     const paper = work();
     return paper && hasUserCuts(paper) ? { doc: paper.doc, redo: paper.redo } : null;
@@ -2265,6 +2307,7 @@ export function connectAutosave(): () => void {
     leaveUnsaved();
     if (!shown) leaveShown(lock.holds() ? null : showing());
     lock.leaving();
+    stopListening();
     // With nothing left to write the lock goes at once: a page that holds it may not be kept.
     const last = flush();
     if (underWay > 0) await last;
@@ -2279,6 +2322,7 @@ export function connectAutosave(): () => void {
   const comeBack = ({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
     away = false;
+    listen(afterDrop);
     if (!shown) leaveShown(null);
     if (useStore.getState().origin !== 'shared') lock.ask();
     void useStore.getState().refreshShelf();
@@ -2308,6 +2352,7 @@ export function connectAutosave(): () => void {
   return () => {
     live = false;
     clearTimeout(timer);
+    stopListening();
     watch.stop();
     lock.letGo();
     clearTimeout(waited);

@@ -162,16 +162,23 @@ export function memoryStorage(kept: Map<string, string>): Storage {
 }
 
 /** Channels in memory: what one tab posts reaches the others, in turn. */
-export function memoryChannels(): new () => EventTarget {
-  const open = new Set<EventTarget>();
+export function memoryChannels(): new (name: string) => EventTarget {
+  const open = new Set<EventTarget & { name: string }>();
   return class extends EventTarget {
-    constructor() {
+    constructor(name: string) {
       super();
+      this.name = name;
       open.add(this);
     }
-    postMessage(): void {
+    name: string;
+    postMessage(data: unknown): void {
       for (const other of open)
-        if (other !== this) queueMicrotask(() => other.dispatchEvent(new Event('message')));
+        if (other !== this && other.name === this.name)
+          queueMicrotask(() =>
+            other.dispatchEvent(
+              Object.assign(new Event('message'), { data: structuredClone(data) }),
+            ),
+          );
     }
     close(): void {
       open.delete(this);
@@ -192,31 +199,34 @@ export interface MemoryLocks {
 
 /** Web Locks in memory, as much of them as `paperLock.ts` uses: first come, first served. */
 export function memoryLocks(): MemoryLocks {
-  let holder: Asked | null = null;
+  /** By the lock's name. */
+  const holders = new Map<string, Asked>();
   let line: Asked[] = [];
   const serve = () => {
-    const first = line[0];
-    if (holder || !first) return;
-    line = line.slice(1);
-    holder = first;
+    const first = line.find(({ name }) => !holders.has(name));
+    if (!first) return;
+    line = line.filter((asked) => asked !== first);
+    holders.set(first.name, first);
     void Promise.resolve()
       .then(first.give)
       .finally(() => {
-        if (holder !== first) return;
-        holder = null;
+        if (holders.get(first.name) !== first) return;
+        holders.delete(first.name);
         serve();
       });
+    serve();
   };
-  const query = () => Promise.resolve({ held: holder ? [{ name: holder.name }] : [] });
+  const query = () => Promise.resolve({ held: [...holders.keys()].map((name) => ({ name })) });
   const tab = () => {
     const mine = {};
     const request = (
       name: string,
-      { signal }: { signal: AbortSignal },
-      held: () => Promise<void>,
+      ...given: [{ signal: AbortSignal }, () => Promise<void>] | [() => Promise<void>]
     ): Promise<void> =>
       new Promise((resolve, reject) => {
-        const asked: Asked = { tab: mine, name, give: () => held().then(resolve) };
+        const held = given.at(-1) as () => Promise<void>;
+        const signal = given.length === 2 ? given[0].signal : new AbortController().signal;
+        const asked: Asked = { tab: mine, name, give: () => held().then(resolve, reject) };
         signal.addEventListener('abort', () => {
           if (!line.includes(asked)) return;
           line = line.filter((other) => other !== asked);
@@ -227,7 +237,7 @@ export function memoryLocks(): MemoryLocks {
       });
     const crash = () => {
       line = line.filter((asked) => asked.tab !== mine);
-      if (holder?.tab === mine) holder = null;
+      for (const [name, asked] of holders) if (asked.tab === mine) holders.delete(name);
       serve();
     };
     return { navigator: { locks: { request, query } as unknown as LockManager }, crash };

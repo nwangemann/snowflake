@@ -101,7 +101,7 @@ export function CopyTools({
               currentTarget.value = '';
               return opened(answer);
             };
-            void run(COPY.opening, job, opened({ is: 'stopped' }));
+            void run(COPY.opening, job, opened({ is: 'stopped', held: 'same' }));
           }}
         />
       </div>

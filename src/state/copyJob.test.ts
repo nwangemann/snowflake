@@ -124,7 +124,9 @@ describe('a copy on the page', () => {
     if (made.is !== 'made') throw new Error(made.is);
     db.stores.flakes.clear();
     db.refuses = (kind) => kind === 'put';
-    expect(await openCopyAway(made.file)).toEqual({ is: 'refused' });
+    // What this page had read is not there any more.
+    expect(await openCopyAway(made.file)).toEqual({ is: 'refused', held: 'lost' });
+    expect(await openCopyAway(made.file)).toEqual({ is: 'refused', held: 'same' });
     expect(db.stores.flakes.size).toBe(0);
     db.refuses = () => true;
     expect(await makeCopyAway(AT)).toEqual({ is: 'failed' });

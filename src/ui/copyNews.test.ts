@@ -13,6 +13,8 @@ const merged = (counts: object) =>
     ...counts,
   });
 
+const said = (held: 'same' | 'back' | 'lost') => opened({ is: 'refused', held });
+
 describe('what is said of a copy', () => {
   it('names the file by the day', () => {
     expect(copyFileName(new Date(2027, 0, 5, 23, 59))).toBe('snowflakes-2027-01-05.json');
@@ -35,8 +37,18 @@ describe('what is said of a copy', () => {
   });
 
   it('says of every other answer that what is saved is safe', () => {
-    for (const is of ['newer', 'large', 'broken', 'failed', 'refused'] as const)
+    for (const is of ['newer', 'large', 'broken', 'failed'] as const)
       expect(opened({ is })).toContain('What is saved here has not changed.');
-    expect(opened({ is: 'stopped' })).toContain('Nothing saved here is lost.');
+    expect(opened({ is: 'stopped', held: 'same' })).toContain('Nothing saved here is lost.');
+  });
+
+  it('says that nothing has changed after a refusal only when that was read back', () => {
+    expect(said('same')).toContain('What is saved here has not changed.');
+    expect(said('back')).toContain('has put your snowflakes back.');
+    expect(said('lost')).toContain('What was saved here may be gone too.');
+    for (const held of ['back', 'lost'] as const) {
+      expect(said(held)).not.toContain('has not changed');
+      expect(opened({ is: 'stopped', held })).not.toContain('Nothing saved here is lost.');
+    }
   });
 });
