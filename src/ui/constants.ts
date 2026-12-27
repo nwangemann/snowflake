@@ -650,6 +650,7 @@ export const INITIALS = {
  */
 export const ARRIVAL = {
   line: 'Cut this folded paper. Unfold a snowflake that is yours alone.',
+  name: 'Snowflake',
   fadeMs: 600,
 } as const;
 

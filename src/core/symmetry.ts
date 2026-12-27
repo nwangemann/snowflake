@@ -134,7 +134,8 @@ export function hingeMatrix(beta: number, z: number, angle: number): Mat4 {
 
 // ---------------------------------------------------------------- the plan
 
-function wedgeOutline(n: SymmetryOrder): Vec2[] {
+/** The folded wedge's outline for an order: all a view needs to fit the paper on a screen. */
+export function wedgeOutline(n: SymmetryOrder): Vec2[] {
   const omega = Math.PI / n;
   if (SHEET_SIDES[n] === n) {
     // The rim runs from a corner to the midpoint of a side: a right angle at the B end.

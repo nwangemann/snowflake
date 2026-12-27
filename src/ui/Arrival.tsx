@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { selectIntro, useStore } from '../state/store.ts';
 import { ARRIVAL } from './constants.ts';
 
-const APP_NAME = 'Snowflake';
-
 /** A first visit's opening words are on show: nothing has been cut on this device yet. */
 const useIntro = (): boolean => useStore(selectIntro);
 
@@ -14,7 +12,7 @@ export function Arrival() {
   if (!first) return null;
   return (
     <div className="arrival" data-gone={!intro}>
-      <h1>{APP_NAME}</h1>
+      <h1>{ARRIVAL.name}</h1>
       <p>{ARRIVAL.line}</p>
     </div>
   );
@@ -25,7 +23,7 @@ export function ArrivalSpoken() {
   if (useIntro()) return null;
   return (
     <div className="visually-hidden">
-      <h1>{APP_NAME}</h1>
+      <h1>{ARRIVAL.name}</h1>
       <p>{ARRIVAL.line}</p>
     </div>
   );

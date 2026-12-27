@@ -70,10 +70,13 @@ export interface ViewFrame {
   hull: Vec2[];
 }
 
+/** What fitting the folded paper on a screen needs of a fold plan. */
+export type WedgePlan = Pick<FoldPlan, 'omega' | 'wedge'>;
+
 export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The group's turn about z for a fold plan: the wedge points down the screen. */
-export function wedgeAngle(plan: FoldPlan): number {
+export function wedgeAngle(plan: WedgePlan): number {
   return Math.PI / 2 - plan.omega / 2;
 }
 
@@ -135,7 +138,7 @@ function turn(p: Vec2, angle: number): [number, number] {
 }
 
 /** The wedge outline's bounds after the group's turn. */
-export function wedgeBounds(plan: FoldPlan): Bounds {
+export function wedgeBounds(plan: WedgePlan): Bounds {
   const angle = wedgeAngle(plan);
   const b: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const p of plan.wedge) {
@@ -154,7 +157,7 @@ export function wedgeBounds(plan: FoldPlan): Bounds {
  * and the home view (zoom 1, the wedge centered in the free area).
  */
 export function fitView(
-  plan: FoldPlan,
+  plan: WedgePlan,
   width: number,
   height: number,
   insets: Insets = barInsets(width, height),

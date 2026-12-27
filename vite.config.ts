@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import type { Plugin } from 'vite';
+import { build, type Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 import type { Reporter } from 'vitest/node';
 import { licenses } from './scripts/licenses.ts';
@@ -90,6 +90,47 @@ function appFiles(): Plugin {
   };
 }
 
+/** Where `index.html` takes the first paint's script: right after the element it draws into. */
+const FIRST_PAINT_PLACE = '<!-- first-paint -->';
+const FIRST_PAINT_ENTRY = fileURLToPath(new URL('./src/firstPaint.ts', import.meta.url));
+
+/**
+ * `src/firstPaint.ts`, bundled alone and written into the page, so it runs before the app's script
+ * has arrived. The dev server loads it as a module instead.
+ */
+function firstPaint(): Plugin {
+  return {
+    name: 'first-paint',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html, ctx) {
+        if (html.split(FIRST_PAINT_PLACE).length !== 2)
+          throw new Error(`index.html: expected one ${FIRST_PAINT_PLACE}`);
+        if (ctx.server)
+          return html.replace(
+            FIRST_PAINT_PLACE,
+            '<script type="module" src="/src/firstPaint.ts"></script>',
+          );
+        const built = await build({
+          configFile: false,
+          logLevel: 'silent',
+          build: {
+            write: false,
+            lib: { entry: FIRST_PAINT_ENTRY, formats: ['iife'], name: 'snowFirst' },
+          },
+        });
+        const [result] = Array.isArray(built) ? built : [built];
+        const code = result && 'output' in result ? result.output[0].code : null;
+        if (!code) throw new Error('first-paint: nothing was built');
+        return html.replace(
+          FIRST_PAINT_PLACE,
+          () => `<script data-part="first-paint">${code.trim()}</script>`,
+        );
+      },
+    },
+  };
+}
+
 /** Names the tests that failed once more, last of all, where the end of a long output still has them. */
 const failedLast: Reporter = {
   onTestRunEnd(files) {
@@ -105,7 +146,7 @@ const failedLast: Reporter = {
 
 export default defineConfig({
   base: site?.pathname ?? '/',
-  plugins: [react(), appFiles(), linkPreview(), licenses()],
+  plugins: [react(), appFiles(), firstPaint(), linkPreview(), licenses()],
   // The version the `?perf` readout shows, read from package.json at build time.
   define: { APP_VERSION: JSON.stringify(version) },
   resolve: {
