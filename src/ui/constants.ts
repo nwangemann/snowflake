@@ -63,7 +63,7 @@ export const LINK_PROBLEM: Readonly<Record<LinkProblem, string>> = {
   heavy: 'That snowflake was too detailed to open.',
   newer: 'This page is too old for that link. Reload it.',
   shelf: 'That snowflake could not be opened.',
-  work: 'This page is too old for your saved paper. Reload it.',
+  work: 'This page is too old for your paper. Reload it.',
 };
 
 /** The card for a flake opened from a link: its line, and its primary action. */

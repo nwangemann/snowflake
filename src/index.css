@@ -728,7 +728,8 @@ button[data-quiet]:focus-visible {
   padding: 0 16px;
 }
 
-/* It asks for something to be done, so it is whole on a phone too, on two lines. */
+/* They ask for something to be done, so they are whole on a phone too, on two lines. */
+.toast.link-notice,
 .toast.save-notice {
   height: auto;
   min-height: var(--dock-line);
