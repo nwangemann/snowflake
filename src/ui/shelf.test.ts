@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CutSource } from '../core/document.ts';
 import { commit, currentPaper, newHistory, type History } from '../core/history.ts';
+import { documentId } from '../core/naming.ts';
 import type { Region } from '../core/paper.ts';
+import type { ShelfFlake } from '../state/db.ts';
 import { selectShownPaper, useStore } from '../state/store.ts';
 import { savePicture } from './picture.ts';
 import { connectShelf, keepShown, ofFinished } from './shelf.ts';
@@ -138,5 +140,48 @@ describe('a flake whose reveal has just ended', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(s().refusedFlake !== null).toBe(said);
     expect(s().saveNews?.what).toBe(said ? 'flake' : undefined);
+  });
+});
+
+describe('saved ones without a picture', () => {
+  /** What the workers were sent. */
+  let asked: unknown[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    asked = [];
+    vi.stubGlobal(
+      'Worker',
+      class extends EventTarget {
+        constructor() {
+          super();
+          setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: {} })), 1);
+        }
+        postMessage(paper: unknown): void {
+          asked.push(paper);
+        }
+        terminate(): void {}
+      },
+    );
+    useStore.setState(useStore.getInitialState(), true);
+    stops = [connectShelf(snapshot)];
+  });
+  afterEach(() => {
+    for (const stop of stops) stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('are drawn from their documents, but for the one the stage has just unfolded', async () => {
+    const { doc } = open();
+    const { doc: other } = commit(newHistory(8), snip(0.3));
+    const record = (document: typeof doc) =>
+      ({ id: documentId(document), doc: document, createdAt: 1, thumb: null }) as ShelfFlake;
+    const { refreshShelf } = s();
+    useStore.setState({ refreshShelf: async () => {} });
+    s().setMode('present');
+    useStore.setState({ shelf: [record(doc), record(other)] });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asked).toEqual([{ doc: other, folded: false }]);
+    useStore.setState({ refreshShelf });
   });
 });

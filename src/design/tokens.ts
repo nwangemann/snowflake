@@ -12,6 +12,8 @@ export const colors = {
   ember: '#3A2620',
   /** Paper white, slightly warm. */
   paper: '#F6F4EF',
+  /** Paper as the stage's light leaves it on an open flake lying flat, in its pictures. */
+  paperLit: '#EEEBE5',
   /** The creases of a sheet drawn small in the interface. */
   crease: '#C4BCB4',
   /** Cut edges. */

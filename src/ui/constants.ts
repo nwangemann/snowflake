@@ -127,6 +127,17 @@ export const SHELF = {
    * so the drawing shares no frame with the reveal's last.
    */
   pictureDelayMs: 600,
+  /**
+   * Pictures drawn from documents, in a worker (`shelfPictures.ts`): the time it has to say that it
+   * runs; the time one picture may take, which a slow phone stays well under with anything that was
+   * cut by hand; the time one that took longer may take once all the others are drawn; how many of
+   * those given up end the drawing for this visit; and how many pictures are saved at a time.
+   */
+  startMs: 10_000,
+  drawMs: 2_000,
+  heavyMs: 20_000,
+  giveUps: 3,
+  pictureBatch: 8,
   /** A new flake that storage has not taken this long after its reveal is taken not to be saved. */
   answerMs: 5000,
 } as const;

@@ -48,7 +48,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const newestFirst = (flakes: readonly StoredFlake[]): StoredFlake[] =>
   flakes.toSorted((a, b) => b.createdAt - a.createdAt);
 
-/** The records without the pictures that folded papers may gain once they have been seen. */
+/** The records without the pictures that those which had none may gain once they have been seen. */
 const withoutDrawn = (flakes: readonly StoredFlake[], drawn: ReadonlySet<string>): StoredFlake[] =>
   flakes.map((flake) => (drawn.has(flake.id) ? { ...flake, thumb: null } : flake));
 
@@ -99,8 +99,8 @@ for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json')))
   const { current, highest } = release.work;
   const folded = release.flakes.filter((flake) => flake.folded);
   const open = release.flakes.filter((flake) => !flake.folded);
-  /** Folded papers without a picture get one as they are seen: the one thing opening adds. */
-  const undrawn = new Set(folded.filter((flake) => !flake.thumb).map((flake) => flake.id));
+  /** Records without a picture get one as they are seen: the one thing opening adds. */
+  const undrawn = new Set(release.flakes.filter((flake) => !flake.thumb).map((flake) => flake.id));
 
   test.describe(`${name} @every-engine`, () => {
     test('opening the page shows all of it and changes nothing', async ({ page }) => {
@@ -137,12 +137,13 @@ for (const file of readdirSync(FOLDER).filter((name) => name.endsWith('.json')))
         ]),
       );
       await expect(page.locator('#menu-shelf')).toHaveText(`Saved snowflakes ${open.length}`);
-      for (const { id, thumb } of open)
-        await expect(entry(page, id).locator('img')).toHaveCount(thumb ? 1 : 0);
 
       // Every picture that was missing has been drawn, and every save that could follow has been made.
-      for (const { id } of folded)
-        await expect(entry(page, id).locator('img')).toHaveCount(1, { timeout: SLOW_MS });
+      for (const { id } of release.flakes) {
+        const picture = entry(page, id).locator('img');
+        await expect(picture).toHaveCount(1, { timeout: SLOW_MS });
+        await expect(picture).not.toHaveJSProperty('naturalWidth', 0);
+      }
       await page.waitForTimeout(SETTLED_MS);
       const { papers: _papers, ...was } = release;
       expect(await stored(page, undrawn)).toEqual(was);
