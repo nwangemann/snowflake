@@ -33,20 +33,21 @@ Each snowflake gets a name and a number, and is kept on your device. On its card
 
 On a touch screen, one finger uses the tool, two fingers move and zoom the paper, a tap with two fingers is Undo and a tap with three is Redo.
 
-| Key                              | What it does                                 |
-| -------------------------------- | -------------------------------------------- |
-| `S`, `T`, `P`                    | Scissors, Stamps, Decorate                   |
-| `R`                              | Surprise                                     |
-| `E`                              | Smooth or Exact                              |
-| `U`                              | Unfold                                       |
-| `Enter`, `Esc`                   | Cut or drop what is waiting                  |
-| Arrows, `[` `]`, `+` `-`         | Move, turn and resize a waiting stamp        |
-| `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo, Redo                                   |
-| Mouse wheel, `+` `-`, `0`        | Zoom in and out, and back to the whole paper |
-| Space and drag                   | Move the paper                               |
-| `M`                              | Sound on or off                              |
+| Key                              | What it does                                       |
+| -------------------------------- | -------------------------------------------------- |
+| `S`, `T`, `P`                    | Scissors, Stamps, Decorate                         |
+| `R`                              | Surprise                                           |
+| `E`                              | Smooth or Exact                                    |
+| `U`                              | Unfold                                             |
+| `Enter`, `Esc`                   | Cut or drop what is waiting                        |
+| Arrows, `[` `]`, `+` `-`         | Move, turn and resize a waiting stamp              |
+| `Cmd/Ctrl+Z`, `Shift+Cmd/Ctrl+Z` | Undo, Redo                                         |
+| Mouse wheel, `+` `-`, `0`        | Zoom in and out, and back to the whole paper       |
+| Arrows, `+` `-`, `0`             | Turn and zoom the open snowflake, and send it back |
+| Space and drag                   | Move the paper                                     |
+| `M`                              | Sound on or off                                    |
 
-You can make, unfold, save and share a snowflake with the keyboard alone. Cutting freehand, brushing a decoration onto one part of the paper, moving the paper, and turning or zooming the open snowflake need a mouse or a finger. [Features](docs/features.md) describes it all in detail.
+You can make, unfold, save and share a snowflake with the keyboard alone. Cutting freehand, brushing a decoration onto one part of the paper and moving the paper need a mouse or a finger. [Features](docs/features.md) describes it all in detail.
 
 ## Privacy
 

@@ -20,7 +20,8 @@ import {
 } from './scene/view.ts';
 import { createConductor } from './ui/conductor.ts';
 import { attachInput, type InputHandle } from './ui/input/pointerInput.ts';
-import { attachTurnInput } from './ui/input/turnInput.ts';
+import { attachTurnInput, type TurnPort } from './ui/input/turnInput.ts';
+import { attachTurnKeys } from './ui/input/turnKeys.ts';
 import { attachSkipInput } from './ui/input/skipInput.ts';
 import { DECOR_STYLE, DECOR_STYLES } from './core/decor.ts';
 import { Arrival, ArrivalSpoken } from './ui/Arrival.tsx';
@@ -434,12 +435,18 @@ export function App() {
         },
         enabled: keysEnabled,
       });
-      const stopTurn = attachTurnInput(overlay.current, {
+      const turn: TurnPort = {
         enabled: () => view.isPresenting() && store().mode === 'present',
         drag: (dx, dy, t) => view.presentDrag(dx, dy, t),
         release: (t) => view.presentRelease(t),
         zoom: (factor) => view.presentZoom(factor),
         reset: () => view.presentReset(),
+      };
+      const stopTurn = attachTurnInput(overlay.current, turn);
+      const stopTurnKeys = attachTurnKeys({
+        ...turn,
+        enabled: () => turn.enabled() && !document.querySelector('dialog[open]'),
+        coasts: () => !reducedMotion(),
       });
       // Any press or key while the reveal plays skips to the open flake.
       const stopSkip = attachSkipInput({
@@ -449,6 +456,7 @@ export function App() {
       stopInput = () => {
         stopSkip();
         stopTurn();
+        stopTurnKeys();
         pointer.dispose();
         stopKeys();
         stopToolKeys();

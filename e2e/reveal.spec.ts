@@ -16,8 +16,8 @@ import {
 import type { Vec2 } from '../src/core/symmetry.ts';
 
 // The loop itself: the reveal and how long it takes, the open flake turned in the hand and left
-// alone, folded back, unfolded again, and the reveal skipped. Then the same by the keys alone, with
-// reduced motion. `app.ts` waits for the reveal; here it is what is measured.
+// alone, folded back, unfolded again, and the reveal skipped. Then the open flake by keys, and the
+// loop by the keys alone, with reduced motion. `app.ts` waits for the reveal; here it is what is measured.
 
 /** Radians. */
 const degrees = (n: number): number => (n * Math.PI) / 180;
@@ -107,17 +107,25 @@ const seconds = (page: Page, from: string, to: string): Promise<number> =>
  */
 const holdClock = (page: Page): Promise<unknown> =>
   page.evaluate(`(async () => {
-    const own = { frame: requestAnimationFrame, set: setTimeout, clear: clearTimeout };
+    const own = { frame: requestAnimationFrame, cancel: cancelAnimationFrame, set: setTimeout, clear: clearTimeout };
     const clock = { now: 0, frames: [], timers: new Map(), id: 1e9, own };
     window.__clock = clock;
-    window.requestAnimationFrame = (call) => (clock.frames.push(call), ++clock.id);
+    window.requestAnimationFrame = (call) => {
+      clock.frames.push(Object.assign((now) => call(now), { id: ++clock.id }));
+      return clock.id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      const at = clock.frames.findIndex((frame) => frame.id === id);
+      if (at >= 0) clock.frames.splice(at, 1);
+      else own.cancel.call(window, id);
+    };
     window.setTimeout = (call, ms = 0, ...rest) => {
       clock.timers.set(++clock.id, { at: clock.now + ms, call: () => call(...rest) });
       return clock.id;
     };
     window.clearTimeout = (id) => void (clock.timers.delete(id) || own.clear.call(window, id));
     clock.stamp = (event) => Object.defineProperty(event, 'timeStamp', { value: clock.now });
-    for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup'])
       window.addEventListener(type, clock.stamp, true);
     // What was asked for before still comes by the page's own clock: this one starts after it.
     for (let i = 0; i < 2; i++) await new Promise((done) => own.frame.call(window, done));
@@ -141,9 +149,10 @@ const letClockGo = (page: Page): Promise<unknown> =>
     const behind = clock.now - performance.now();
     if (behind > 0) await new Promise((done) => own.set.call(window, done, behind));
     window.requestAnimationFrame = own.frame;
+    window.cancelAnimationFrame = own.cancel;
     window.setTimeout = own.set;
     window.clearTimeout = own.clear;
-    for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup'])
       window.removeEventListener(type, stamp, true);
     for (const { at, call } of clock.timers.values()) setTimeout(call, at - clock.now);
     for (const call of clock.frames) requestAnimationFrame(call);
@@ -175,6 +184,39 @@ const focused = (page: Page): Promise<string> =>
   page.evaluate(
     "(document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent).trim()",
   );
+
+/** The key held for `ms` of the stopped clock; how the flake lay before it was let go. */
+async function hold(page: Page, key: string, ms: number): Promise<Pose> {
+  await page.keyboard.down(key);
+  await run(page, ms);
+  const held = await pose(page);
+  await page.keyboard.up(key);
+  return held;
+}
+
+/**
+ * On the stopped clock, asks for less motion or not. WebKit tells a query the page already holds only
+ * as it draws, so two of the page's own frames go by.
+ */
+async function lessMotion(page: Page, less: boolean): Promise<void> {
+  await page.emulateMedia({ reducedMotion: less ? 'reduce' : 'no-preference' });
+  await page.evaluate(`(async () => {
+    const { frame } = window.__clock.own;
+    for (let i = 0; i < 2; i++) await new Promise((done) => frame.call(window, done));
+  })()`);
+}
+
+/** Opens a flake at rest, on the stopped clock. */
+async function openFlake(page: Page): Promise<string[]> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = await openApp(page);
+  await commit(page, stampAt('circle', 0.5, 0.13, 0.07));
+  await commit(page, stampAt('heart', 0.75, 0.2, 0.08));
+  await unfold(page);
+  await expect.poll(() => focused(page)).toBe('Keep cutting');
+  await holdClock(page);
+  return errors;
+}
 
 test.describe('with the mouse', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -326,6 +368,92 @@ test.describe('with the mouse', () => {
     expect(await seconds(page, 'revealing', 'present')).toBeLessThan(1.5);
     await pause(page, 500);
     expect(await read(page, '[s.mode, s.history.doc.cuts.length]')).toEqual(['present', 1]);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('the open flake by keys', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  const STEP = degrees(10);
+
+  test('the arrows turn it, + and - zoom and 0 sends it home @every-engine', async ({ page }) => {
+    const errors = await openFlake(page);
+    const from = await pose(page);
+
+    // A tap turns it one step, the way the arrow points, and with less motion it stays there.
+    const steps = [
+      ['ArrowRight', 1, 0],
+      ['ArrowDown', 0, 1],
+      ['ArrowLeft', -1, 0],
+      ['ArrowUp', 0, -1],
+    ] as const;
+    for (const [key, x, y] of steps) {
+      const before = await pose(page);
+      await page.keyboard.press(key);
+      await run(page, 600);
+      const after = await pose(page);
+      expect(after.yaw - before.yaw).toBeCloseTo(x * STEP, 5);
+      expect(after.pitch - before.pitch).toBeCloseTo(y * STEP, 5);
+    }
+
+    // Held it goes on turning. With less motion it stops as the key comes up.
+    const slow = await hold(page, 'ArrowRight', 800);
+    expect(slow.yaw - from.yaw).toBeGreaterThan(degrees(45));
+    await run(page, 400);
+    expect((await pose(page)).yaw).toBeCloseTo(slow.yaw, 6);
+
+    // Without that it coasts on a little and stops; after a tap it does not.
+    await lessMotion(page, false);
+    const tapped = await pose(page);
+    await page.keyboard.press('ArrowRight');
+    await run(page, 600);
+    expect((await pose(page)).yaw - tapped.yaw).toBeCloseTo(STEP, 5);
+    const thrown = await hold(page, 'ArrowRight', 800);
+    await run(page, 3000);
+    const coasted = await pose(page);
+    expect(coasted.yaw - thrown.yaw).toBeGreaterThan(degrees(10));
+    expect(coasted.yaw - thrown.yaw).toBeLessThan(degrees(60));
+
+    await page.keyboard.press('+');
+    expect((await pose(page)).far).toBeCloseTo(from.far / 1.25, 5);
+    await page.keyboard.press('-');
+    await page.keyboard.press('-');
+    expect((await pose(page)).far).toBeCloseTo(from.far * 1.25, 5);
+    await lessMotion(page, true);
+    await page.keyboard.press('0');
+    await run(page, 1500);
+    const home = await pose(page);
+    expect(home.far).toBeCloseTo(from.far, 5);
+    expect(offFace(home.yaw)).toBeLessThan(1e-3);
+    await letClockGo(page);
+
+    // Folded back, the same keys are the cutting view's again.
+    await page.keyboard.press('Enter');
+    await inMode(page, 'cutting');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('+');
+    expect((await pose(page)).presenting).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('a control keeps the keys it uses @every-engine', async ({ page }) => {
+    const errors = await openFlake(page);
+    await letClockGo(page);
+    const from = await pose(page);
+    const dots = page.getByRole('slider', { name: 'How it grew' });
+    await dots.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(dots).toHaveAttribute('aria-valuenow', '1');
+    await page.locator('.card-more > summary').click();
+    const field = page.getByRole('textbox', { name: 'Initials' });
+    await field.focus();
+    await page.keyboard.press('0');
+    await page.keyboard.press('-');
+    await page.keyboard.press('ArrowLeft');
+    await expect(field).toHaveValue('0-');
+    await pause(page, 400);
+    const { yaw, pitch, far } = await pose(page);
+    expect([yaw, pitch, far]).toEqual([from.yaw, from.pitch, from.far]);
     expect(errors).toEqual([]);
   });
 });
