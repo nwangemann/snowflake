@@ -1341,6 +1341,9 @@ export async function openShelf(): Promise<void> {
   await useStore.getState().refreshShelf();
 }
 
+/** True on a first visit until the first cut: nothing has been cut on this device yet. */
+export const selectIntro = (s: AppState): boolean => !s.introSeen && !hasUserCuts(s.history);
+
 /** True while the sheet, as it is now, has nothing more for Surprise to cut (see `surpriseHeld`). */
 export const selectSurpriseReady = (s: AppState): boolean => s.surpriseHeld === s.history;
 

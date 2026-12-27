@@ -11,7 +11,7 @@ import { workOfCut, type CutSource } from '../../core/document.ts';
 import type { History } from '../../core/history.ts';
 import { currentPaper, tryCut, type TriedCut } from '../../core/history.ts';
 import { applyCut, type Region } from '../../core/paper.ts';
-import { strokeToCut, type StrokeCut, type StrokeMode } from '../../core/stroke.ts';
+import { strokeToCut, type Carry, type StrokeCut, type StrokeMode } from '../../core/stroke.ts';
 import type { Vec2 } from '../../core/symmetry.ts';
 import { screenToPaper, unitPerPixel } from '../../scene/view.ts';
 import type { ScreenPoint } from '../input/pointerInput.ts';
@@ -26,6 +26,8 @@ export interface ScissorsDeps {
   history: () => History;
   commit: (source: CutSource, tried?: TriedCut) => void;
   mode: () => StrokeMode;
+  /** Which ends that stop inside the paper are carried on to its edge. */
+  carry: () => Carry;
   notify: (notice: Notice) => void;
   reducedMotion: () => boolean;
   /** A stroke that cut nothing (it shook instead); `tangled` when the hint has said why. */
@@ -75,6 +77,7 @@ export function createScissors(deps: ScissorsDeps): Tool {
       deps.mode(),
       unitPerPixel(frame, view),
       h.plan.omega / 2,
+      deps.carry(),
     );
     if (!cut) return null;
     const source: CutSource = { tool: 'scissors', closed: cut.closed, points: cut.path, keep: 0 };

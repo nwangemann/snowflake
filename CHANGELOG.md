@@ -4,6 +4,7 @@
 
 - A first visit says what the page is: its name and one sentence stand beside the folded paper until the first cut.
 - Behind a first visitor's folded paper, faint lines show the whole sheet it is folded from.
+- The first stroke of a first visit cuts even when it stops inside the paper: it is carried on to the edge.
 
 ## 1.0.0
 

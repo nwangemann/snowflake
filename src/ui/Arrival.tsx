@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { hasUserCuts } from '../core/history.ts';
-import { useStore } from '../state/store.ts';
+import { selectIntro, useStore } from '../state/store.ts';
 import { ARRIVAL } from './constants.ts';
 
 const APP_NAME = 'Snowflake';
 
 /** A first visit's opening words are on show: nothing has been cut on this device yet. */
-const useIntro = (): boolean => useStore((s) => !s.introSeen && !hasUserCuts(s.history));
+const useIntro = (): boolean => useStore(selectIntro);
 
 /** What the page is, beside the paper on a first visit. It fades at the first cut. */
 export function Arrival() {

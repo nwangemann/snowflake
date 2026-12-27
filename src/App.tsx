@@ -75,7 +75,13 @@ import { createLateDecorate, type LatePart } from './ui/tools/lateDecorate.ts';
 import { createLateSurprise } from './ui/tools/lateSurprise.ts';
 import { StampOverlay } from './ui/tools/stampOverlay.ts';
 import { ScissorsOverlay } from './ui/tools/scissorsOverlay.ts';
-import { connectAutosave, selectSurpriseReady, useStore, type ToolId } from './state/store.ts';
+import {
+  connectAutosave,
+  selectIntro,
+  selectSurpriseReady,
+  useStore,
+  type ToolId,
+} from './state/store.ts';
 
 const APP_VARS = {
   ...ARRIVAL_VARS,
@@ -333,6 +339,8 @@ export function App() {
           history,
           commit,
           mode: () => store().scissorsMode,
+          // Until a first cut is made, a stroke that stops inside the paper still makes one.
+          carry: () => (selectIntro(store()) ? 'any' : 'near'),
           notify: setNotice,
           reducedMotion,
           onMiss: (tangled) => (tangled ? onMiss : onNoStroke)(),

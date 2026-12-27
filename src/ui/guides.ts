@@ -1,10 +1,10 @@
 // What the paper has let go of, worked out from the history: `joined` says whether the cut sheet
 // still unfolds into one piece, and the largest piece says which fold lines it still touches.
 
-import { currentPaper, hasUserCuts, type History } from '../core/history.ts';
+import { currentPaper, type History } from '../core/history.ts';
 import { sheetLines, sheetMarks, startingShape } from '../core/shapes.ts';
 import { pieces } from '../core/paper.ts';
-import { useStore } from '../state/store.ts';
+import { selectIntro, useStore } from '../state/store.ts';
 import type { GuideOverlay } from './tools/guideOverlay.ts';
 
 export interface Looseness {
@@ -36,7 +36,8 @@ export function loosenessOf(h: History): Looseness {
 /** Keeps the overlay's guides in step with the store; returns the stop function. */
 export function connectGuides(overlay: GuideOverlay): () => void {
   const show = () => {
-    const { history, mode, introSeen } = useStore.getState();
+    const state = useStore.getState();
+    const { history, mode } = state;
     const cutting = mode === 'cutting';
     const { looseA, looseB } = loosenessOf(history);
     const shape = startingShape(history.doc);
@@ -46,7 +47,7 @@ export function connectGuides(overlay: GuideOverlay): () => void {
       looseB: cutting && looseB,
       marks: sheetMarks(history.plan, shape),
       sheet: sheetLines(history.plan, shape),
-      labels: cutting && !introSeen && !hasUserCuts(history),
+      labels: cutting && selectIntro(state),
     });
   };
   show();

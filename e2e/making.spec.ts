@@ -56,6 +56,19 @@ const wobbled = (path: readonly Vec2[]): Vec2[] =>
     i === 0 ? [x, y] : [x + Math.sin(i * 1.7) * WOBBLE_PX, y + Math.cos(i * 1.3) * WOBBLE_PX],
   );
 
+test('a first stroke that stops in the paper is carried on, and a later one is not', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drag(page, await toScreen(page, line(...HALFWAY, 20)));
+  await expect.poll(() => cutCount(page)).toBe(1);
+  await undo(page).click();
+  await expect.poll(() => cutCount(page)).toBe(0);
+  await drag(page, await toScreen(page, line(...HALFWAY, 20)));
+  await expect(page.getByText('Cut all the way across, or close a loop.')).toBeVisible();
+  expect(await cutCount(page)).toBe(0);
+});
+
 test('the scissors cut across the paper, miss halfway, and are taken back @every-engine', async ({
   page,
 }) => {
