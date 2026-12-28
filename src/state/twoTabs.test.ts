@@ -1051,6 +1051,25 @@ describe('a copy opened with two tabs open', () => {
     expect(await nextVisit()).toEqual(ids(saved.doc, theirs, another));
   });
 
+  it.each([
+    ['saved', SAVED_MS],
+    ['not saved yet', 0],
+  ])(
+    'keeps a paper of the copy that lies on the table with every cut undone, the Undo %s',
+    async (_, ms) => {
+      expect(first.s().history.doc).toEqual(saved.doc);
+      first.s().undo();
+      expect(first.s().history.doc.cuts).toEqual([]);
+      await wait(ms);
+      const theirs = copy({ flakes: [], table: { doc: saved.doc, redo: [] } });
+      expect(await first.s().mergeCopy(theirs)).toMatchObject({ came: 1, here: 0 });
+      expect(await first.s().mergeCopy(theirs)).toMatchObject({ came: 0, here: 1 });
+      first.s().startNew(8);
+      await wait(LONG_MS);
+      expect(await nextVisit()).toEqual(ids(saved.doc));
+    },
+  );
+
   it('gives a snowflake unfolded in the other tab the number after those that came in', async () => {
     await first.s().mergeCopy(copy({ highest: 4 }));
     const theirs = second.cut(0.6);

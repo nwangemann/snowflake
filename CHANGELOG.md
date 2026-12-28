@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A first visit shows the folded paper and the opening words at once, before the rest of the page has loaded. On a slow connection it used to stay dark for a few seconds.
+- Open a copy keeps a paper of the copy that lies on your table with every cut undone. It used to count as here already, and was gone once a new sheet took its place.
 - The menu's saved snowflakes are there much sooner for somebody who has saved hundreds, and the page no longer stands still while it reads them.
 
 ## 1.2.0

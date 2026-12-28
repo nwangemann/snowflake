@@ -229,8 +229,23 @@ describe('merging a copy: the paper on the table', () => {
       highest: 0,
       here: 1,
     });
+  });
+
+  it('is put among the saved ones when the table here has it with every cut undone', () => {
+    // Such a sheet is not put away when another takes its place, so the table does not hold it.
     const undone = workOf([], [b, a]);
-    expect(merging(copy([], 0, undone), here([], { table: undone })).add).toEqual([]);
+    for (const theirs of [undone, workOf([a], [b]), workOf([a])]) {
+      const result = merging(copy([], 0, theirs), here([], { table: undone }));
+      expect(result.add).toEqual([
+        folded([a], theirs.redo.length > 0 || theirs === undone ? [b] : [], {
+          createdAt: SAVED_AT,
+        }),
+      ]);
+      expect(result).toMatchObject({ came: 1, here: 0 });
+    }
+    // Opened again, it is here.
+    const again = merging(copy([], 0, undone), here([folded([a], [b])], { table: undone }));
+    expect(again).toMatchObject({ add: [], came: 0, here: 1 });
   });
 
   it('brings the undone cuts the table here lacks under an id the table will not take away', () => {

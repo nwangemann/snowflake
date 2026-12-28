@@ -10,7 +10,6 @@ import {
   type MemoryDb,
 } from './db.fixtures.ts';
 import type { ShelfFlake, WorkRecord } from './db.ts';
-import { asFolded } from './shelf.ts';
 
 // Saved work under random use. A seeded visitor cuts, undoes, takes new sheets and takes them back,
 // unfolds, brings saved papers to the table, deletes, opens copies of other devices and reloads,
@@ -342,18 +341,10 @@ async function visit(seed: number): Promise<Outcome> {
     } else {
       const copy = copyOf(roll);
       db.refuses = () => false;
-      // A copy's paper that the table holds as undone cuts only counts as here already, and such
-      // a sheet is not put away when another takes its place. The table is the one that is stored,
-      // which a moment after a change is still the one before.
-      const undone = [table(), db.stores.work.get('current') as WorkRecord | undefined].map(
-        (work) => (work?.doc.cuts.length === 0 ? asFolded(work, 0)?.id : undefined),
-      );
       const merged = copy.is === 'copy' ? await s().mergeCopy(copy) : null;
       if (copy.is === 'copy' && merged && merged.refused === 0) {
         const papers = [...copy.flakes, ...(copy.table ? [copy.table] : [])];
-        for (const paper of papers)
-          if (!undone.includes(asFolded({ doc: paper.doc, redo: paper.redo ?? [] }, 0)?.id))
-            owe({ doc: paper.doc, redo: paper.redo ?? [] }, at);
+        for (const paper of papers) owe({ doc: paper.doc, redo: paper.redo ?? [] }, at);
       }
     }
     if (waitMs > 0) await wait(waitMs);

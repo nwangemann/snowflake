@@ -296,7 +296,8 @@ export interface Merging {
  *   (`beside`). The record itself is not given them: a tab may have that paper on the table, and
  *   would take the record away with its next save.
  * - The paper on the copy's table comes in as a folded paper. One that is on the table here is not
- *   put among the saved ones too.
+ *   put among the saved ones too, unless every cut of the table's was undone: that sheet is not put
+ *   away when it leaves, and the copy's paper would go with it.
  * - A snowflake keeps its number unless another here has it. Then it gets the next one after the highest
  *   given on either device, the oldest first. An order kept from the dial follows the snowflake it
  *   is an order of; its mark is null where that one is not in the copy.
@@ -308,7 +309,8 @@ export function merging(
   const added = new Map<string, ShelfFlake>();
   const unfolded = new Map<string, ShelfFlake>();
   const settle = new Set<string>();
-  const onTable = here.table && asFolded(here.table, 0);
+  // A sheet with every cut undone is not put away when another takes its place, so it holds nothing.
+  const onTable = here.table && userCuts(here.table.doc) > 0 ? asFolded(here.table, 0) : null;
   const find = (id: string) => added.get(id) ?? unfolded.get(id) ?? here.find(id);
   /** Puts one paper in its place: whether it is new here, and what is left of it for another place. */
   const place = (flake: ShelfFlake): { isNew: boolean; rest: ShelfFlake | null } | null => {

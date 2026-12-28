@@ -977,7 +977,9 @@ export const useStore = create<AppState>()((set, get) => ({
   },
   mergeCopy: (copy) => get().mergeWith((deleted) => mergeCopy(copy, deleted)),
   mergeWith: async (merge) => {
-    // After the writes under way, so that what this page has put away is among what is here.
+    // After the save of the table, which the merge reads as it is stored, and the writes under way,
+    // so that what this page has put away is among what is here.
+    await saveNow();
     await shelved();
     const merged = await merge(get().deleted);
     if (merged && merged.came > 0) askToProtect();
